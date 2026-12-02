@@ -256,6 +256,7 @@ export function DualTrackPrismChart({
           {/* Release Deploy Pins */}
           {releaseMarkers.map((rel) => {
             const rx = xAt(rel.idx);
+            const nearRight = rel.idx >= safeBuckets.length - 2;
             return (
               <g key={rel.release_tag + rel.idx}>
                 <line
@@ -270,8 +271,9 @@ export function DualTrackPrismChart({
                 />
                 <circle cx={rx} cy={padT + 4} r="3.5" fill="var(--spec-crawler)" />
                 <text
-                  x={rx + 6}
+                  x={nearRight ? rx - 7 : rx + 7}
                   y={padT + 8}
+                  textAnchor={nearRight ? 'end' : 'start'}
                   fontSize="11"
                   fontWeight="600"
                   fill="var(--spec-crawler)"
@@ -343,7 +345,7 @@ export function DualTrackPrismChart({
 
         {hoverIdx !== null && activeBucket && (
           <div
-            className="pointer-events-none absolute top-2 z-20 w-56 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 text-[13px] shadow-[var(--shadow-hud)]"
+            className="pointer-events-none absolute top-2 z-20 hidden w-56 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 text-[13px] shadow-[var(--shadow-hud)] sm:block"
             style={{
               left: hoverIdx > safeBuckets.length / 2 ? '16px' : undefined,
               right: hoverIdx <= safeBuckets.length / 2 ? '16px' : undefined,

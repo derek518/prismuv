@@ -49,8 +49,8 @@ export function AppHeader({ user, sites, activeSiteId, period, onPeriodChange }:
   return (
     <>
       <header className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
-        <div className="mx-auto flex h-14 max-w-[1380px] items-center justify-between gap-3 px-4 sm:px-6">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="mx-auto flex max-w-[1380px] flex-wrap items-center justify-between gap-x-3 gap-y-2 px-4 py-2.5 sm:h-14 sm:flex-nowrap sm:py-0 sm:px-6">
+          <div className="flex items-center gap-2.5 min-w-0">
             <Link href="/app" className="shrink-0">
               <PrismMark size={24} />
             </Link>
@@ -65,7 +65,7 @@ export function AppHeader({ user, sites, activeSiteId, period, onPeriodChange }:
                 if (v === '__fleet__') router.push('/app');
                 else router.push(`/app/sites/${v}`);
               }}
-              className="max-w-[180px] truncate rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[13px] font-medium text-[var(--ink-primary)] outline-none"
+              className="hidden sm:block max-w-[190px] truncate rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[13px] font-medium text-[var(--ink-primary)] outline-none"
             >
               <option value="__fleet__">Fleet Matrix ({sites.length})</option>
               {sites.map((s) => (
@@ -78,7 +78,7 @@ export function AppHeader({ user, sites, activeSiteId, period, onPeriodChange }:
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="hidden items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[13px] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] md:inline-flex"
+              className="hidden items-center gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[13px] text-[var(--ink-secondary)] hover:border-[var(--border-strong)] lg:inline-flex"
             >
               <Search className="h-3.5 w-3.5" />
               <span>Jump...</span>
@@ -87,11 +87,11 @@ export function AppHeader({ user, sites, activeSiteId, period, onPeriodChange }:
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Period segmented control */}
+            {/* Desktop Period segmented control */}
             <div
               role="group"
               aria-label="Time window"
-              className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[13px]"
+              className="hidden sm:inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[13px]"
             >
               {PERIOD_OPTIONS.map((opt) => (
                 <button
@@ -139,6 +139,48 @@ export function AppHeader({ user, sites, activeSiteId, period, onPeriodChange }:
                 <LogOut className="h-3.5 w-3.5" />
               </button>
             )}
+          </div>
+
+          {/* Mobile compact controls row (< 640px) */}
+          <div className="flex w-full items-center justify-between gap-2 sm:hidden">
+            <select
+              aria-label="Mobile active workspace view"
+              value={activeSiteId || '__fleet__'}
+              onChange={(e) => {
+                const v = e.target.value;
+                if (v === '__fleet__') router.push('/app');
+                else router.push(`/app/sites/${v}`);
+              }}
+              className="min-w-0 flex-1 truncate rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-1 text-[13px] font-medium text-[var(--ink-primary)] outline-none"
+            >
+              <option value="__fleet__">Fleet ({sites.length})</option>
+              {sites.map((s) => (
+                <option key={s.site_id} value={s.site_id}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+
+            <div
+              role="group"
+              aria-label="Mobile time window"
+              className="inline-flex shrink-0 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12.5px]"
+            >
+              {PERIOD_OPTIONS.map((opt) => (
+                <button
+                  key={opt.key}
+                  type="button"
+                  onClick={() => onPeriodChange(opt.key)}
+                  className={`rounded px-2 py-0.5 font-medium ${
+                    period === opt.key
+                      ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
+                      : 'text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
           </div>
         </div>
         <div className="prism-hairline w-full" />

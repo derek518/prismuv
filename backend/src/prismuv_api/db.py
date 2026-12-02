@@ -1076,19 +1076,26 @@ class PrismRepository:
             elif dim == "ai_ref":
                 rows = conn.execute(
                     """
-                    SELECT ai_ref_source AS key,
-                           COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv,
-                           COUNT(*) FILTER (WHERE event = 'pageview')::int AS raw_pv,
-                           COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_pv,
-                           COUNT(DISTINCT visitor_id) FILTER (WHERE event = %s AND verdict = 'clean')::int AS conversions,
-                           COALESCE(SUM(revenue_usd) FILTER (WHERE verdict = 'clean'), 0)::float AS revenue_usd
-                    FROM events
-                    WHERE site_id = %s AND ts >= %s AND ts <= %s AND ai_ref_source IS NOT NULL
-                    GROUP BY ai_ref_source
+                    WITH conv_vids AS (
+                        SELECT DISTINCT visitor_id
+                        FROM events
+                        WHERE site_id = %s AND ts >= %s AND ts <= %s
+                          AND event = %s AND verdict = 'clean'
+                    )
+                    SELECT e.ai_ref_source AS key,
+                           COUNT(DISTINCT e.visitor_id) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean')::int AS clean_uv,
+                           COUNT(*) FILTER (WHERE e.event = 'pageview')::int AS raw_pv,
+                           COUNT(*) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean')::int AS clean_pv,
+                           COUNT(DISTINCT cv.visitor_id) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean')::int AS conversions,
+                           COALESCE(SUM(e.revenue_usd) FILTER (WHERE e.verdict = 'clean'), 0)::float AS revenue_usd
+                    FROM events e
+                    LEFT JOIN conv_vids cv ON cv.visitor_id = e.visitor_id
+                    WHERE e.site_id = %s AND e.ts >= %s AND e.ts <= %s AND e.ai_ref_source IS NOT NULL
+                    GROUP BY e.ai_ref_source
                     ORDER BY clean_uv DESC
                     LIMIT %s
                     """,
-                    (goal_event, site_id, start, end, limit),
+                    (site_id, start, end, goal_event, site_id, start, end, limit),
                 ).fetchall()
             else:
                 rows = conn.execute(
