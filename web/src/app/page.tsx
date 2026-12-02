@@ -104,7 +104,7 @@ export default function LandingPage() {
                 type="button"
                 onClick={toggleLang}
                 aria-label="Toggle language"
-                className="inline-flex items-center gap-1.5 rounded-md border border-white/15 bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[#EBF4F3] hover:bg-white/10"
+                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md border border-white/15 bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[#EBF4F3] hover:bg-white/10"
               >
                 <Languages className="h-3.5 w-3.5 text-emerald-400" />
                 <span>{lang === 'en' ? '中文' : 'EN'}</span>
@@ -132,8 +132,8 @@ export default function LandingPage() {
         </header>
 
         {/* Hero Copy + Live 60fps Interactive Canvas */}
-        <div className="mx-auto grid max-w-7xl gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:items-center lg:py-16">
-          <div className="lg:col-span-5">
+        <div className="mx-auto grid max-w-7xl grid-cols-1 gap-10 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:items-center lg:py-16">
+          <div className="min-w-0 lg:col-span-5">
             <h1 className="font-display text-[clamp(2.15rem,4.1vw,3.35rem)] font-bold leading-[1.08] tracking-[-0.03em] text-white">
               {tr(
                 'Split noisy web traffic into verified human truth.',
@@ -178,7 +178,7 @@ export default function LandingPage() {
             </div>
           </div>
 
-          <div className="lg:col-span-7">
+          <div className="min-w-0 lg:col-span-7">
             <OpticalBeamCanvas />
           </div>
         </div>

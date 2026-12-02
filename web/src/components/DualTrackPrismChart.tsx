@@ -116,22 +116,24 @@ export function DualTrackPrismChart({
     if (!releases.length || !safeBuckets.length) return [];
     const times = safeBuckets.map((b) => new Date(b.bucket).getTime()).filter((t) => !Number.isNaN(t));
     if (!times.length) return [];
-    return releases
-      .map((r) => {
-        const rt = new Date(r.deployed_at).getTime();
-        if (Number.isNaN(rt)) return null;
-        let bestIdx = 0;
-        let bestDiff = Math.abs(times[0] - rt);
-        for (let i = 1; i < times.length; i++) {
-          const d = Math.abs(times[i] - rt);
-          if (d < bestDiff) {
-            bestDiff = d;
-            bestIdx = i;
-          }
+    const byIdx = new Map<number, ReleasePin & { idx: number }>();
+    for (const r of releases) {
+      const rt = new Date(r.deployed_at).getTime();
+      if (Number.isNaN(rt)) continue;
+      let bestIdx = 0;
+      let bestDiff = Math.abs(times[0] - rt);
+      for (let i = 1; i < times.length; i++) {
+        const d = Math.abs(times[i] - rt);
+        if (d < bestDiff) {
+          bestDiff = d;
+          bestIdx = i;
         }
-        return { ...r, idx: bestIdx };
-      })
-      .filter((x): x is ReleasePin & { idx: number } => Boolean(x));
+      }
+      if (!byIdx.has(bestIdx)) {
+        byIdx.set(bestIdx, { ...r, idx: bestIdx });
+      }
+    }
+    return Array.from(byIdx.values());
   }, [releases, safeBuckets]);
 
   const active = hoverIdx !== null ? safeBuckets[hoverIdx] : null;
@@ -269,6 +271,7 @@ export function DualTrackPrismChart({
 
           {releasePins.map((pin) => {
             const rx = xAt(pin.idx);
+            const pinLeft = pin.idx >= Math.max(1, safeBuckets.length - 2);
             return (
               <g key={`${pin.release_tag}-${pin.idx}`}>
                 <line
@@ -282,7 +285,12 @@ export function DualTrackPrismChart({
                   opacity="0.6"
                 />
                 <circle cx={rx} cy={padT + 6} r="4.5" fill="var(--bg-surface)" stroke="var(--spec-crawler)" strokeWidth="2" />
-                <text x={rx + 7} y={padT + 9} className="fill-[var(--spec-crawler)] font-mono text-[10px] font-semibold">
+                <text
+                  x={pinLeft ? rx - 8 : rx + 7}
+                  y={padT + 9}
+                  textAnchor={pinLeft ? 'end' : 'start'}
+                  className="fill-[var(--spec-crawler)] font-mono text-[10px] font-semibold"
+                >
                   {pin.release_tag}
                 </text>
               </g>
@@ -338,43 +346,51 @@ export function DualTrackPrismChart({
         </svg>
 
         {hoverIdx !== null && active && (
-          <div
-            className="pointer-events-none absolute top-2 z-10 w-60 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 text-[12px]"
-            style={{
-              boxShadow: 'var(--shadow-hud)',
-              left: hoverIdx > safeBuckets.length / 2 ? '16px' : undefined,
-              right: hoverIdx <= safeBuckets.length / 2 ? '16px' : undefined,
-            }}
-          >
-            <div className="mb-1.5 flex items-center justify-between border-b border-[var(--border-hairline)] pb-1">
-              <span className="font-semibold text-[var(--ink-primary)]">{active.label}</span>
-              <span className="tabular font-medium text-[var(--spec-human)]">
-                {active.total_pv > 0 ? `${Math.round((active.clean_pv / active.total_pv) * 100)}%` : '100%'} {tr('Pure', '纯度')}
-              </span>
+          <>
+            <div
+              className="pointer-events-none absolute top-2 z-10 hidden w-60 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 text-[12px] sm:block"
+              style={{
+                boxShadow: 'var(--shadow-hud)',
+                left: hoverIdx > safeBuckets.length / 2 ? '16px' : undefined,
+                right: hoverIdx <= safeBuckets.length / 2 ? '16px' : undefined,
+              }}
+            >
+              <div className="mb-1.5 flex items-center justify-between border-b border-[var(--border-hairline)] pb-1">
+                <span className="font-semibold text-[var(--ink-primary)]">{active.label}</span>
+                <span className="tabular font-medium text-[var(--spec-human)]">
+                  {active.total_pv > 0 ? `${Math.round((active.clean_pv / active.total_pv) * 100)}%` : '100%'} {tr('Pure', '纯度')}
+                </span>
+              </div>
+              <div className="space-y-1">
+                <div className="flex justify-between">
+                  <span className="text-[var(--ink-secondary)]">{tr('Raw Requests', '原始浏览')}</span>
+                  <span className="tabular font-medium">{active.total_pv.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--spec-human)]">{tr('Verified Human', '真实人类')}</span>
+                  <span className="tabular font-semibold">{active.clean_pv.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--spec-crawler)]">{tr('AI & Search Crawlers', 'AI 爬虫')}</span>
+                  <span className="tabular font-medium">{active.crawler_pv.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--spec-suspect)]">{tr('Suspect', '可疑')}</span>
+                  <span className="tabular font-medium">{active.suspect_pv.toLocaleString()}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--spec-bot)]">{tr('Bot IVT', '机器流量')}</span>
+                  <span className="tabular font-medium">{active.bot_pv.toLocaleString()}</span>
+                </div>
+              </div>
             </div>
-            <div className="space-y-1">
-              <div className="flex justify-between">
-                <span className="text-[var(--ink-secondary)]">{tr('Raw Requests', '原始浏览')}</span>
-                <span className="tabular font-medium">{active.total_pv.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--spec-human)]">{tr('Verified Human', '真实人类')}</span>
-                <span className="tabular font-semibold">{active.clean_pv.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--spec-crawler)]">{tr('AI & Search Crawlers', 'AI 爬虫')}</span>
-                <span className="tabular font-medium">{active.crawler_pv.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--spec-suspect)]">{tr('Suspect', '可疑')}</span>
-                <span className="tabular font-medium">{active.suspect_pv.toLocaleString()}</span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-[var(--spec-bot)]">{tr('Bot IVT', '机器流量')}</span>
-                <span className="tabular font-medium">{active.bot_pv.toLocaleString()}</span>
-              </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 text-[11.5px] sm:hidden">
+              <span className="font-semibold">{active.label}</span>
+              <span className="tabular text-[var(--spec-human)]">{active.clean_pv} clean</span>
+              <span className="tabular text-[var(--ink-muted)]">{active.total_pv} raw</span>
+              <span className="tabular text-[var(--spec-bot)]">{active.bot_pv} bot</span>
             </div>
-          </div>
+          </>
         )}
       </div>
     </div>

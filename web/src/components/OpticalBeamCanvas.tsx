@@ -401,7 +401,7 @@ export function OpticalBeamCanvas() {
   const purityPct = ((stats.clean / Math.max(1, stats.clean + stats.blocked)) * 100).toFixed(1);
 
   return (
-    <div className="marine-card overflow-hidden">
+    <div className="marine-card min-w-0 w-full overflow-hidden">
       {/* Control Stage Header */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 px-4 py-3 text-[12px]">
         <div className="flex flex-wrap items-center gap-1.5">
@@ -471,7 +471,7 @@ export function OpticalBeamCanvas() {
       </div>
 
       {/* Live Canvas */}
-      <div ref={containerRef} className="relative bg-[#040A14]">
+      <div ref={containerRef} className="relative min-w-0 w-full overflow-hidden bg-[#040A14]">
         <canvas ref={canvasRef} className="block w-full" />
 
         {/* Live Telemetry Counters Strip */}
@@ -500,8 +500,8 @@ export function OpticalBeamCanvas() {
       </div>
 
       {/* Live Classification Ticker */}
-      <div className="flex items-center justify-between gap-3 border-t border-white/10 bg-[#040A14] px-4 py-2 text-[12px]">
-        <div className="flex min-w-0 items-center gap-2">
+      <div className="flex min-w-0 items-center justify-between gap-3 overflow-hidden border-t border-white/10 bg-[#040A14] px-4 py-2 text-[12px]">
+        <div className="flex min-w-0 flex-1 items-center gap-2 overflow-hidden">
           <span
             className="h-2 w-2 shrink-0 rounded-full"
             style={{ backgroundColor: LANE_COLORS[activeTicker.lane] }}

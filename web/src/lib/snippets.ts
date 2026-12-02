@@ -33,7 +33,12 @@ export function buildFrameworkSnippet(tab: FrameworkTab, opts: SnippetOptions): 
       return `// app/layout.tsx (Next.js App Router)
 import Script from 'next/script';
 
-const ERROR_STUB = \`(function(q){window.__eq=q;addEventListener('error',function(e){if(!e.target||e.target===window)q.push(['e',e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])});addEventListener('unhandledrejection',function(e){q.push(['r',e.reason])})})([]);window.pvuv=window.pvuv||function(){(window.pvuv.q=window.pvuv.q||[]).push(arguments)}\`;
+const ERROR_STUB = [
+  '(function(q){window.__eq=q;',
+  'addEventListener("error",function(e){if(!e.target||e.target===window)q.push(["e",e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])});',
+  'addEventListener("unhandledrejection",function(e){q.push(["r",e.reason])})})([]);',
+  'window.pvuv=window.pvuv||function(){(window.pvuv.q=window.pvuv.q||[]).push(arguments)};',
+].join('');
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

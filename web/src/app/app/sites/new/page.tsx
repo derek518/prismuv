@@ -177,7 +177,7 @@ export default function NewSiteWizardPage() {
                   onChange={(e) => setAdguardMode(e.target.value as AdGuardMode)}
                   className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[14px] outline-none"
                 >
-                  <option value="shadow">shadow ({tr('Recommended observe mode', '推荐：只审计不拦截')})</option>
+                  <option value="shadow">shadow ({tr('Observe · Recommended', '仅审计 · 推荐')})</option>
                   <option value="loose">loose</option>
                   <option value="balanced">balanced</option>
                   <option value="strict">strict</option>
