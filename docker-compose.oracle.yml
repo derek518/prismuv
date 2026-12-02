@@ -1,0 +1,10 @@
+services:
+  api:
+    networks:
+      - prismuv_net
+      - autosite_hub_net
+
+networks:
+  autosite_hub_net:
+    external: true
+    name: autosite-cloud-hub_autosite_net

@@ -1,0 +1,51 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+    )
+
+    database_url: str = "postgresql://prismuv:change_me_pg_password@localhost:5432/prismuv"
+    public_base_url: str = "http://127.0.0.1:18200"
+
+    session_secret: str = "dev-session-secret-change-in-production"
+    ip_salt_secret: str = "dev-ip-salt-secret-change-in-production"
+    edge_ingest_secret: str = ""
+    cookie_secure: bool = False
+
+    google_client_id: str = ""
+    google_client_secret: str = ""
+    google_redirect_uri: str = ""
+
+    admin_email: str = "admin@prismuv.com"
+    admin_name: str = "PrismUV Admin"
+    admin_password: str = ""
+
+    raw_retention_days: int = 90
+    scheduler_enabled: bool = True
+
+    autosite_hub_url: str = ""
+    autosite_hub_token: str = ""
+
+    prismuv_schema_path: Path = Path("/app/db/schema.sql")
+    prismuv_sdk_path: Path = Path("/app/sdk/dist/f.js")
+
+    api_host: str = "0.0.0.0"
+    api_port: int = 8000
+
+    @property
+    def google_oauth_enabled(self) -> bool:
+        return bool(self.google_client_id.strip() and self.google_client_secret.strip())
+
+    @property
+    def effective_google_redirect_uri(self) -> str:
+        if self.google_redirect_uri.strip():
+            return self.google_redirect_uri.strip()
+        return f"{self.public_base_url.rstrip('/')}/auth/google/callback"

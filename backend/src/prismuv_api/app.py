@@ -1,0 +1,82 @@
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from prismuv_api.batcher import EventBatcher
+from prismuv_api.config import Settings
+from prismuv_api.db import PrismRepository
+from prismuv_api.routes.auth_routes import build_auth_dependencies, create_auth_router
+from prismuv_api.routes.ingest import create_ingest_router
+from prismuv_api.routes.public_live import create_public_live_router
+from prismuv_api.routes.sites import create_sites_router
+from prismuv_api.scheduler import create_scheduler
+
+
+def create_app(
+    settings: Settings | None = None,
+    repo: PrismRepository | None = None,
+    start_scheduler: bool | None = None,
+) -> FastAPI:
+    cfg = settings or Settings()
+    owns_repo = repo is None
+    db_repo = repo or PrismRepository(cfg.database_url, schema_path=cfg.prismuv_schema_path)
+    batcher = EventBatcher(db_repo)
+
+    use_scheduler = cfg.scheduler_enabled if start_scheduler is None else start_scheduler
+    scheduler = create_scheduler(db_repo, cfg) if use_scheduler else None
+
+    @asynccontextmanager
+    async def lifespan(app_instance: FastAPI):
+        if cfg.admin_password.strip():
+            admin = db_repo.ensure_admin_user(cfg.admin_email, cfg.admin_name, cfg.admin_password)
+            if admin:
+                db_repo.bootstrap_default_site(
+                    owner_user_id=admin["id"],
+                    site_id="lokadrop",
+                    name="LokaDrop Matrix",
+                    domains=["lokadrop.com", "www.lokadrop.com"],
+                    public_share_slug="lokadrop",
+                )
+        batcher.start()
+        if scheduler is not None:
+            scheduler.start()
+        app_instance.state.batcher = batcher
+        try:
+            yield
+        finally:
+            if scheduler is not None:
+                scheduler.shutdown(wait=False)
+            await batcher.stop()
+            if owns_repo:
+                db_repo.close()
+
+    app = FastAPI(
+        title="PrismUV Observatory API",
+        version="1.0.0",
+        lifespan=lifespan,
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+    )
+
+    resolve_optional_user, require_user, require_site_access = build_auth_dependencies(db_repo, cfg)
+
+    app.include_router(create_auth_router(db_repo, cfg, resolve_optional_user, require_user))
+    app.include_router(create_ingest_router(db_repo, batcher, cfg))
+    app.include_router(create_public_live_router(db_repo))
+    app.include_router(create_sites_router(db_repo, cfg, require_user, require_site_access))
+
+    @app.get("/health")
+    def health() -> dict[str, object]:
+        ok = db_repo.health_check()
+        return {"status": "ok" if ok else "degraded", "service": "prismuv-api"}
+
+    return app

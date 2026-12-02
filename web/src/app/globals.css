@@ -1,0 +1,177 @@
+@import "tailwindcss";
+
+:root,
+[data-theme="daylight"] {
+  --bg-canvas: #f5f6f8;
+  --bg-surface: #ffffff;
+  --bg-inset: #eef1f5;
+  --bg-elevated: #ffffff;
+  --ink-primary: #0b0f17;
+  --ink-secondary: #475467;
+  --ink-muted: #5b6678;
+  --border-hairline: #dce2ec;
+  --border-strong: #c7d0df;
+
+  --accent-ink: #0b0f17;
+  --accent-ink-fg: #ffffff;
+
+  /* 4-band Optical Spectrum (strictly semantic data verdicts) */
+  --spec-human: #059669;
+  --spec-human-soft: rgba(5, 150, 105, 0.12);
+  --spec-crawler: #2563eb;
+  --spec-crawler-soft: rgba(37, 99, 235, 0.12);
+  --spec-suspect: #d97706;
+  --spec-suspect-soft: rgba(217, 119, 6, 0.14);
+  --spec-bot: #dc2626;
+  --spec-bot-soft: rgba(220, 38, 38, 0.12);
+
+  --prism-beam: linear-gradient(90deg, #059669 0%, #2563eb 52%, #d97706 82%, #dc2626 100%);
+  --grid-dot: rgba(15, 23, 42, 0.055);
+  --shadow-card: 0 1px 2px rgba(11, 15, 23, 0.04), 0 8px 24px rgba(11, 15, 23, 0.04);
+  --shadow-hud: 0 14px 36px rgba(11, 15, 23, 0.12);
+
+  --text-heading: clamp(1.375rem, 2vw, 1.75rem);
+  --text-body: 0.9375rem;
+  --text-sm: 0.8125rem;
+}
+
+[data-theme="darkroom"] {
+  --bg-canvas: #080b10;
+  --bg-surface: #0f131c;
+  --bg-inset: #151b26;
+  --bg-elevated: #171e2b;
+  --ink-primary: #f3f6fa;
+  --ink-secondary: #a4b1c5;
+  --ink-muted: #8b9bb0;
+  --border-hairline: #1e2636;
+  --border-strong: #2d384f;
+
+  --accent-ink: #f3f6fa;
+  --accent-ink-fg: #080b10;
+
+  --spec-human: #10b981;
+  --spec-human-soft: rgba(16, 185, 129, 0.16);
+  --spec-crawler: #3b82f6;
+  --spec-crawler-soft: rgba(59, 130, 246, 0.16);
+  --spec-suspect: #f59e0b;
+  --spec-suspect-soft: rgba(245, 158, 11, 0.16);
+  --spec-bot: #ef4444;
+  --spec-bot-soft: rgba(239, 68, 68, 0.16);
+
+  --prism-beam: linear-gradient(90deg, #10b981 0%, #3b82f6 52%, #f59e0b 82%, #ef4444 100%);
+  --grid-dot: rgba(243, 246, 250, 0.06);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.35);
+  --shadow-hud: 0 18px 44px rgba(0, 0, 0, 0.65);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html {
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  font-size: 16px;
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+body {
+  margin: 0;
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  font-size: var(--text-body);
+  line-height: 1.55;
+  background-color: var(--bg-canvas);
+  color: var(--ink-primary);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: clip;
+}
+
+.font-display {
+  font-family: var(--font-display), var(--font-sans), sans-serif;
+  letter-spacing: -0.03em;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.optical-grid-bg {
+  background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+}
+
+.prism-hairline {
+  height: 1.5px;
+  background: var(--prism-beam);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--accent-ink);
+  color: var(--accent-ink-fg);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  padding: 0.625rem 1.125rem;
+  border-radius: 6px;
+  border: 1px solid var(--accent-ink);
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+}
+
+.btn-primary:hover {
+  opacity: 0.9;
+  transform: translateY(-1px);
+}
+
+.btn-primary:active {
+  transform: translateY(0);
+}
+
+.btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  padding: 0.625rem 1rem;
+  border-radius: 6px;
+  border: 1px solid var(--border-hairline);
+  cursor: pointer;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.btn-secondary:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-inset);
+}
+
+.panel {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  box-shadow: var(--shadow-card);
+}
+
+.panel-inset {
+  background-color: var(--bg-inset);
+  border: 1px solid var(--border-hairline);
+  border-radius: 6px;
+}

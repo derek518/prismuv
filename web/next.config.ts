@@ -1,0 +1,17 @@
+import type { NextConfig } from 'next';
+
+const internalApi = (process.env.INTERNAL_API_URL || 'http://127.0.0.1:18210').replace(/\/+$/, '');
+
+const nextConfig: NextConfig = {
+  output: 'standalone',
+  async rewrites() {
+    return [
+      { source: '/v1/:path*', destination: `${internalApi}/v1/:path*` },
+      { source: '/auth/:path*', destination: `${internalApi}/auth/:path*` },
+      { source: '/t/:path*', destination: `${internalApi}/t/:path*` },
+      { source: '/f.js', destination: `${internalApi}/f.js` },
+    ];
+  },
+};
+
+export default nextConfig;

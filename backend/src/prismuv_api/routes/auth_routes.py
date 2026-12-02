@@ -1,0 +1,242 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import secrets
+import time
+from typing import Any
+from urllib.parse import urlencode
+
+import httpx
+from fastapi import APIRouter, Cookie, Depends, Header, HTTPException, Query, Request, Response, status
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
+
+from prismuv_api.auth import (
+    generate_session_token,
+    sign_ephemeral_payload,
+    verify_ephemeral_payload,
+    verify_password,
+)
+from prismuv_api.config import Settings
+from prismuv_api.db import PrismRepository
+
+SESSION_COOKIE = "prismuv_session"
+PKCE_COOKIE = "prismuv_oauth_pkce"
+
+
+class LoginRequest(BaseModel):
+    email: str
+    password: str
+
+
+def build_auth_dependencies(repo: PrismRepository, settings: Settings):
+    def resolve_optional_user(
+        prismuv_session: str | None = Cookie(default=None),
+        authorization: str | None = Header(default=None),
+    ) -> dict[str, Any] | None:
+        if authorization:
+            parts = authorization.split(" ", 1)
+            if len(parts) == 2 and parts[0].lower() == "bearer":
+                raw_tok = parts[1].strip()
+                user = repo.get_user_by_api_token(raw_tok)
+                if user:
+                    return user
+        if prismuv_session:
+            user = repo.get_user_by_session_token(prismuv_session)
+            if user:
+                return user
+        return None
+
+    def require_user(user: dict[str, Any] | None = Depends(resolve_optional_user)) -> dict[str, Any]:
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Authentication required",
+            )
+        return user
+
+    def require_site_access(site_id: str, user: dict[str, Any], write: bool = False) -> dict[str, Any]:
+        site = repo.get_site(site_id)
+        if not site or site["status"] != "active":
+            raise HTTPException(status_code=404, detail="Site not found")
+        if site["owner_user_id"] != user["id"] and user.get("role") != "admin":
+            raise HTTPException(status_code=403, detail="Forbidden")
+        scoped_site = user.get("scoped_site_id")
+        if scoped_site and scoped_site != site_id:
+            raise HTTPException(status_code=403, detail="API token is scoped to another site")
+        if write and user.get("token_scope") == "read":
+            raise HTTPException(status_code=403, detail="Read-only API token cannot modify site settings")
+        return site
+
+    return resolve_optional_user, require_user, require_site_access
+
+
+def create_auth_router(repo: PrismRepository, settings: Settings, resolve_optional_user, require_user) -> APIRouter:
+    router = APIRouter(prefix="/auth", tags=["auth"])
+
+    def _set_session_cookie(response: Response, raw_token: str) -> None:
+        response.set_cookie(
+            key=SESSION_COOKIE,
+            value=raw_token,
+            httponly=True,
+            secure=settings.cookie_secure,
+            samesite="lax",
+            path="/",
+            max_age=30 * 86400,
+        )
+
+    @router.get("/providers")
+    def get_providers() -> dict[str, Any]:
+        return {
+            "google_oauth": settings.google_oauth_enabled,
+            "admin_login": bool(settings.admin_password.strip()),
+            "google_redirect_uri": settings.effective_google_redirect_uri,
+        }
+
+    @router.get("/google/start")
+    def google_start(format: str | None = Query(default=None)):
+        if not settings.google_oauth_enabled:
+            if format == "json":
+                raise HTTPException(
+                    status_code=501,
+                    detail="Google OAuth is not configured yet (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)",
+                )
+            return RedirectResponse(url="/login?error=google_not_configured", status_code=302)
+
+        state = secrets.token_urlsafe(24)
+        code_verifier = secrets.token_urlsafe(48)
+        digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+        code_challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+        signed = sign_ephemeral_payload(
+            {"state": state, "cv": code_verifier, "exp": int(time.time()) + 600},
+            settings.session_secret,
+        )
+        params = urlencode(
+            {
+                "client_id": settings.google_client_id.strip(),
+                "redirect_uri": settings.effective_google_redirect_uri,
+                "response_type": "code",
+                "scope": "openid email profile",
+                "state": state,
+                "code_challenge": code_challenge,
+                "code_challenge_method": "S256",
+                "access_type": "online",
+                "prompt": "select_account",
+            }
+        )
+        resp = RedirectResponse(url=f"https://accounts.google.com/o/oauth2/v2/auth?{params}", status_code=302)
+        resp.set_cookie(
+            key=PKCE_COOKIE,
+            value=signed,
+            httponly=True,
+            secure=settings.cookie_secure,
+            samesite="lax",
+            path="/auth/google",
+            max_age=600,
+        )
+        return resp
+
+    @router.get("/google/callback")
+    async def google_callback(
+        code: str | None = Query(default=None),
+        state: str | None = Query(default=None),
+        error: str | None = Query(default=None),
+        prismuv_oauth_pkce: str | None = Cookie(default=None),
+    ):
+        if error or not code or not state:
+            return RedirectResponse(url="/login?error=google_denied", status_code=302)
+
+        ephem = verify_ephemeral_payload(prismuv_oauth_pkce or "", settings.session_secret)
+        if not ephem or ephem.get("state") != state or int(ephem.get("exp", 0)) < int(time.time()):
+            return RedirectResponse(url="/login?error=oauth_state_invalid", status_code=302)
+
+        async with httpx.AsyncClient(timeout=12.0) as client:
+            tok_resp = await client.post(
+                "https://oauth2.googleapis.com/token",
+                data={
+                    "client_id": settings.google_client_id.strip(),
+                    "client_secret": settings.google_client_secret.strip(),
+                    "code": code,
+                    "code_verifier": ephem["cv"],
+                    "grant_type": "authorization_code",
+                    "redirect_uri": settings.effective_google_redirect_uri,
+                },
+            )
+            if tok_resp.status_code != 200:
+                return RedirectResponse(url="/login?error=token_exchange_failed", status_code=302)
+            access_token = tok_resp.json().get("access_token")
+            if not access_token:
+                return RedirectResponse(url="/login?error=token_missing", status_code=302)
+
+            ui_resp = await client.get(
+                "https://openidconnect.googleapis.com/v1/userinfo",
+                headers={"Authorization": f"Bearer {access_token}"},
+            )
+            if ui_resp.status_code != 200:
+                return RedirectResponse(url="/login?error=userinfo_failed", status_code=302)
+            profile = ui_resp.json()
+
+        email = str(profile.get("email") or "").strip().lower()
+        sub = str(profile.get("sub") or "").strip()
+        if not email or not sub:
+            return RedirectResponse(url="/login?error=email_missing", status_code=302)
+
+        user = repo.upsert_google_user(
+            email=email,
+            name=str(profile.get("name") or email.split("@")[0]),
+            avatar_url=profile.get("picture"),
+            google_sub=sub,
+            is_admin=(email == settings.admin_email.strip().lower()),
+        )
+        raw_session, _ = generate_session_token()
+        repo.create_user_session(user["id"], raw_session)
+
+        resp = RedirectResponse(url="/app", status_code=302)
+        resp.delete_cookie(PKCE_COOKIE, path="/auth/google")
+        _set_session_cookie(resp, raw_session)
+        return resp
+
+    @router.post("/login")
+    def admin_login(body: LoginRequest, response: Response) -> dict[str, Any]:
+        clean_email = body.email.strip().lower()
+        user = repo.get_user_by_email(clean_email)
+        if not user or not verify_password(body.password, user.get("password_hash")):
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+
+        raw_session, _ = generate_session_token()
+        repo.create_user_session(user["id"], raw_session)
+        _set_session_cookie(response, raw_session)
+        return {
+            "user": {
+                "id": user["id"],
+                "email": user["email"],
+                "name": user["name"],
+                "avatar_url": user.get("avatar_url"),
+                "plan": user["plan"],
+                "role": user["role"],
+            }
+        }
+
+    @router.post("/logout")
+    def logout(response: Response, prismuv_session: str | None = Cookie(default=None)) -> dict[str, Any]:
+        if prismuv_session:
+            repo.revoke_session_token(prismuv_session)
+        response.delete_cookie(SESSION_COOKIE, path="/")
+        return {"ok": True}
+
+    @router.get("/me")
+    def me(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
+        return {
+            "user": {
+                "id": user["id"],
+                "email": user["email"],
+                "name": user["name"],
+                "avatar_url": user.get("avatar_url"),
+                "plan": user["plan"],
+                "role": user["role"],
+            }
+        }
+
+    return router

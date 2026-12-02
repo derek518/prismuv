@@ -1,0 +1,9 @@
+{
+  "name": "prismuv-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "prismuv-mcp": "./index.mjs"
+  }
+}

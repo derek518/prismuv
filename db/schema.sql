@@ -1,0 +1,307 @@
+-- PrismUV Multi-Tenant Optical Traffic & GEO Observatory Schema (PostgreSQL 17)
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- 1. Users & Google OAuth / Admin Fallback Auth
+CREATE TABLE IF NOT EXISTS users (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    email TEXT UNIQUE NOT NULL,
+    name TEXT,
+    avatar_url TEXT,
+    google_sub TEXT UNIQUE,
+    password_hash TEXT,
+    plan TEXT NOT NULL DEFAULT 'free',
+    role TEXT NOT NULL DEFAULT 'user',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_login_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS user_sessions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT UNIQUE NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_user_sessions_user ON user_sessions(user_id, expires_at DESC);
+
+-- 2. Tracked Sites (Multi-site & Fleet Grouping)
+CREATE TABLE IF NOT EXISTS sites (
+    site_id TEXT PRIMARY KEY,
+    owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    domains JSONB NOT NULL DEFAULT '[]'::jsonb,
+    timezone TEXT NOT NULL DEFAULT 'UTC',
+    group_tag TEXT NOT NULL DEFAULT 'Default',
+    adguard_mode TEXT NOT NULL DEFAULT 'shadow',
+    adguard_config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    adclient TEXT NOT NULL DEFAULT '',
+    public_share_slug TEXT UNIQUE,
+    public_share_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    primary_goal_event TEXT NOT NULL DEFAULT 'tool_run_success',
+    autosite_sync_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    status TEXT NOT NULL DEFAULT 'active',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sites_owner ON sites(owner_user_id, created_at DESC);
+
+-- 3. Scoped API & MCP Tokens
+CREATE TABLE IF NOT EXISTS api_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    site_id TEXT REFERENCES sites(site_id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    token_prefix TEXT NOT NULL,
+    token_hash TEXT UNIQUE NOT NULL,
+    scope TEXT NOT NULL DEFAULT 'read',
+    last_used_at TIMESTAMPTZ,
+    revoked_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id, created_at DESC);
+
+-- 4. Partitioned Raw Events Table (Monthly Partitions)
+CREATE TABLE IF NOT EXISTS events (
+    id BIGSERIAL,
+    site_id TEXT NOT NULL,
+    event TEXT NOT NULL,
+    visitor_id TEXT NOT NULL,
+    session_id TEXT NOT NULL,
+    user_id TEXT,
+    url TEXT NOT NULL,
+    hostname TEXT NOT NULL,
+    path TEXT NOT NULL,
+    referrer TEXT,
+    ref_domain TEXT,
+    channel_group TEXT,
+    ai_ref_source TEXT,
+    utm_source TEXT,
+    utm_medium TEXT,
+    utm_campaign TEXT,
+    utm_term TEXT,
+    utm_content TEXT,
+    click_id TEXT,
+    click_id_type TEXT,
+    country TEXT,
+    region TEXT,
+    city TEXT,
+    browser TEXT,
+    os TEXT,
+    device_type TEXT,
+    screen_w INT,
+    screen_h INT,
+    lang TEXT,
+    ip_hash TEXT,
+    ip24_hash TEXT,
+    asn INT,
+    asn_org TEXT,
+    asn_type TEXT,
+    duration_ms INT,
+    scroll_depth INT,
+    had_interaction BOOLEAN DEFAULT FALSE,
+    lcp_ms INT,
+    inp_ms INT,
+    cls_score NUMERIC(6,4),
+    release_tag TEXT,
+    revenue_usd NUMERIC(12,4),
+    props JSONB NOT NULL DEFAULT '{}'::jsonb,
+    bot_score INT NOT NULL DEFAULT 0,
+    verdict TEXT NOT NULL DEFAULT 'clean',
+    bot_flags INT NOT NULL DEFAULT 0,
+    crawler_name TEXT,
+    crawler_category TEXT,
+    ts TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (id, ts)
+) PARTITION BY RANGE (ts);
+
+CREATE OR REPLACE FUNCTION ensure_events_partition(target_date DATE)
+RETURNS VOID AS $$
+DECLARE
+    month_start DATE := date_trunc('month', target_date)::DATE;
+    month_end   DATE := (date_trunc('month', target_date) + INTERVAL '1 month')::DATE;
+    part_name   TEXT := 'events_' || to_char(month_start, 'YYYY_MM');
+BEGIN
+    BEGIN
+        EXECUTE format(
+            'CREATE TABLE IF NOT EXISTS %I PARTITION OF events FOR VALUES FROM (%L) TO (%L)',
+            part_name,
+            month_start,
+            month_end
+        );
+    EXCEPTION WHEN duplicate_table THEN
+        NULL;
+    END;
+
+    EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I (site_id, ts DESC)', 'idx_' || part_name || '_site_ts', part_name);
+    EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I (site_id, verdict, ts DESC)', 'idx_' || part_name || '_verdict', part_name);
+    EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I (site_id, path, ts DESC)', 'idx_' || part_name || '_path', part_name);
+    EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON %I (site_id, session_id)', 'idx_' || part_name || '_session', part_name);
+END;
+$$ LANGUAGE plpgsql;
+
+SELECT ensure_events_partition(CURRENT_DATE);
+SELECT ensure_events_partition((CURRENT_DATE + INTERVAL '1 month')::DATE);
+SELECT ensure_events_partition((CURRENT_DATE + INTERVAL '2 months')::DATE);
+SELECT ensure_events_partition((CURRENT_DATE + INTERVAL '3 months')::DATE);
+
+-- 5. Sessions Table
+CREATE TABLE IF NOT EXISTS sessions (
+    session_id TEXT PRIMARY KEY,
+    site_id TEXT NOT NULL,
+    visitor_id TEXT NOT NULL,
+    entry_page TEXT,
+    exit_page TEXT,
+    pageviews INT DEFAULT 0,
+    events_count INT DEFAULT 0,
+    duration_ms INT DEFAULT 0,
+    max_scroll INT DEFAULT 0,
+    had_interaction BOOLEAN DEFAULT FALSE,
+    is_bounce BOOLEAN DEFAULT TRUE,
+    source TEXT,
+    channel_group TEXT,
+    ai_ref_source TEXT,
+    country TEXT,
+    device_type TEXT,
+    release_tag TEXT,
+    bot_score INT DEFAULT 0,
+    verdict TEXT DEFAULT 'clean',
+    bot_flags INT DEFAULT 0,
+    started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_active_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_site_started ON sessions(site_id, started_at DESC);
+CREATE INDEX IF NOT EXISTS idx_sessions_visitor ON sessions(site_id, visitor_id);
+CREATE INDEX IF NOT EXISTS idx_sessions_verdict ON sessions(site_id, verdict, started_at DESC);
+
+-- 6. Edge AI & Search Crawler Beacons (Non-JS HTML fetches observed by Cloudflare Worker)
+CREATE TABLE IF NOT EXISTS edge_crawls (
+    id BIGSERIAL PRIMARY KEY,
+    site_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    status_code INT NOT NULL DEFAULT 200,
+    crawler_name TEXT NOT NULL,
+    crawler_category TEXT NOT NULL,
+    user_agent TEXT,
+    country TEXT,
+    asn INT,
+    ip24_hash TEXT,
+    ts TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_edge_crawls_site_ts ON edge_crawls(site_id, ts DESC);
+CREATE INDEX IF NOT EXISTS idx_edge_crawls_crawler ON edge_crawls(site_id, crawler_name, ts DESC);
+
+-- 7. Deduplicated Client JS Errors & Releases
+CREATE TABLE IF NOT EXISTS js_errors (
+    id BIGSERIAL PRIMARY KEY,
+    site_id TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    release_tag TEXT NOT NULL DEFAULT 'unknown',
+    path TEXT NOT NULL,
+    message TEXT NOT NULL,
+    filename TEXT,
+    lineno INT,
+    colno INT,
+    stack TEXT,
+    browser TEXT,
+    os TEXT,
+    occurrences INT NOT NULL DEFAULT 1,
+    first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    status TEXT NOT NULL DEFAULT 'open',
+    UNIQUE (site_id, fingerprint, release_tag)
+);
+
+CREATE INDEX IF NOT EXISTS idx_js_errors_site_status ON js_errors(site_id, status, last_seen_at DESC);
+
+CREATE TABLE IF NOT EXISTS releases (
+    id BIGSERIAL PRIMARY KEY,
+    site_id TEXT NOT NULL,
+    release_tag TEXT NOT NULL,
+    note TEXT,
+    deployed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (site_id, release_tag)
+);
+
+CREATE INDEX IF NOT EXISTS idx_releases_site_deployed ON releases(site_id, deployed_at DESC);
+
+-- 8. Daily Pre-Aggregated Rollup Tables
+CREATE TABLE IF NOT EXISTS rollup_site_daily (
+    site_id TEXT NOT NULL,
+    day DATE NOT NULL,
+    pv INT NOT NULL DEFAULT 0,
+    uv INT NOT NULL DEFAULT 0,
+    clean_pv INT NOT NULL DEFAULT 0,
+    clean_uv INT NOT NULL DEFAULT 0,
+    suspect_pv INT NOT NULL DEFAULT 0,
+    bot_pv INT NOT NULL DEFAULT 0,
+    crawler_pv INT NOT NULL DEFAULT 0,
+    sessions INT NOT NULL DEFAULT 0,
+    bounces INT NOT NULL DEFAULT 0,
+    avg_duration_ms INT NOT NULL DEFAULT 0,
+    goal_conversions INT NOT NULL DEFAULT 0,
+    revenue_usd NUMERIC(12,4) NOT NULL DEFAULT 0,
+    edge_ai_crawls INT NOT NULL DEFAULT 0,
+    ai_ref_visits INT NOT NULL DEFAULT 0,
+    js_error_count INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (site_id, day)
+);
+
+CREATE TABLE IF NOT EXISTS rollup_page_daily (
+    site_id TEXT NOT NULL,
+    day DATE NOT NULL,
+    path TEXT NOT NULL,
+    pv INT NOT NULL DEFAULT 0,
+    clean_pv INT NOT NULL DEFAULT 0,
+    clean_uv INT NOT NULL DEFAULT 0,
+    avg_duration_ms INT NOT NULL DEFAULT 0,
+    avg_scroll INT NOT NULL DEFAULT 0,
+    goal_conversions INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (site_id, day, path)
+);
+
+CREATE TABLE IF NOT EXISTS rollup_crawler_daily (
+    site_id TEXT NOT NULL,
+    day DATE NOT NULL,
+    crawler_name TEXT NOT NULL,
+    crawler_category TEXT NOT NULL,
+    hits INT NOT NULL DEFAULT 0,
+    unique_paths INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (site_id, day, crawler_name)
+);
+
+-- 9. Batch IVT Cluster Blocklist & Baseline Anomalies
+CREATE TABLE IF NOT EXISTS cluster_flags (
+    cluster_id TEXT PRIMARY KEY,
+    site_id TEXT NOT NULL,
+    cluster_type TEXT NOT NULL,
+    key_hash TEXT NOT NULL,
+    member_count INT NOT NULL DEFAULT 0,
+    zero_interaction_ratio NUMERIC(5,4) NOT NULL DEFAULT 0,
+    action TEXT NOT NULL DEFAULT 'block',
+    evidence JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '14 days')
+);
+
+CREATE INDEX IF NOT EXISTS idx_cluster_flags_lookup ON cluster_flags(site_id, key_hash, expires_at DESC);
+
+CREATE TABLE IF NOT EXISTS anomaly_reports (
+    id BIGSERIAL PRIMARY KEY,
+    site_id TEXT NOT NULL,
+    day DATE NOT NULL,
+    dimension TEXT NOT NULL,
+    metric TEXT NOT NULL,
+    baseline NUMERIC(12,2) NOT NULL DEFAULT 0,
+    actual NUMERIC(12,2) NOT NULL DEFAULT 0,
+    deviation NUMERIC(8,2) NOT NULL DEFAULT 0,
+    summary TEXT NOT NULL DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'open',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_anomaly_reports_site ON anomaly_reports(site_id, day DESC);
