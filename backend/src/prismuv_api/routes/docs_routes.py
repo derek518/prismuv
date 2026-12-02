@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+from fastapi import APIRouter
+from fastapi.responses import PlainTextResponse
+
+from prismuv_api.config import Settings
+
+
+def create_docs_router(settings: Settings) -> APIRouter:
+    router = APIRouter(tags=["docs"])
+
+    def _base() -> str:
+        return settings.public_base_url.rstrip("/")
+
+    @router.get("/llms.txt", response_class=PlainTextResponse)
+    def llms_txt() -> PlainTextResponse:
+        b = _base()
+        content = f"""# PrismUV
+
+> Optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard, AI edge crawler telemetry (GEO Radar), conversion funnels, and release-linked client JS crash sentry.
+
+## Documentation & Machine-Readable Endpoints
+- [Interactive User & Developer Docs]({b}/docs)
+- [OpenAPI JSON Schema]({b}/openapi.json)
+- [REST API & SDK Reference (Markdown)]({b}/docs/api.md)
+- [AI Coding Tools & MCP Integration Guide (Markdown)]({b}/docs/ai-integration.md)
+- [PrismUV Official Agent Skill (SKILL.md)]({b}/docs/prismuv-skill.md)
+
+## Quick Snippet (`<head>`)
+```html
+<script>(function(q){{window.__eq=q;addEventListener('error',function(e){{if(!e.target||e.target===window)q.push(['e',e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])}});addEventListener('unhandledrejection',function(e){{q.push(['r',e.reason])}})}})([]);window.pvuv=window.pvuv||function(){{(window.pvuv.q=window.pvuv.q||[]).push(arguments)}}</script>
+<script defer src="{b}/f.js" data-site="YOUR_SITE_ID" data-api="{b}/t" data-release="v1.0.0" data-adguard="shadow"></script>
+```
+
+## Authentication
+All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens created in Settings -> API Tokens or authenticated session cookies.
+"""
+        return PlainTextResponse(content, media_type="text/plain; charset=utf-8")
+
+    @router.get("/docs/api.md", response_class=PlainTextResponse)
+    def docs_api_md() -> PlainTextResponse:
+        b = _base()
+        content = f"""# PrismUV REST API & SDK Reference
+
+Base URL: `{b}`
+
+## Authentication
+Pass a scoped token from **Settings -> API Tokens**:
+```bash
+curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
+```
+
+## Public Ingest Endpoints
+- `GET {b}/f.js` — Lightweight tracking & JS error SDK (<4KB gzip).
+- `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`).
+- `POST {b}/t/v` — Sub-50ms Fail-Open AdGuard check returning `{{ verdict, score, allow_ads, mode, shadow }}`.
+- `POST {b}/t/err` — Deduplicated frontend JS exception ingest tagged by `release`.
+- `POST {b}/t/edge` — Edge AI/Search crawler ingestion (`X-Prism-Edge-Secret` verified).
+
+## Authenticated Analytics Endpoints (`/v1/*`)
+- `GET /v1/fleet/overview?period=24h|7d|30d|90d`
+- `GET /v1/fleet/geo?period=7d`
+- `GET /v1/sites` | `POST /v1/sites`
+- `GET /v1/sites/{{site_id}}/realtime` — Active 30m pulse, minute buckets & live stream
+- `GET /v1/sites/{{site_id}}/overview?period=7d`
+- `GET /v1/sites/{{site_id}}/geo?period=7d`
+- `GET /v1/sites/{{site_id}}/timeseries?period=7d&interval=hour|day`
+- `GET /v1/sites/{{site_id}}/pages?period=7d`
+- `GET /v1/sites/{{site_id}}/breakdown?period=7d&dim=channel|source|country|device|browser|os|utm_source|utm_medium|utm_campaign|entry_page|exit_page|ai_ref|goal|outbound|downloads`
+- `GET /v1/sites/{{site_id}}/funnels` | `POST /v1/sites/{{site_id}}/funnels` | `GET /v1/sites/{{site_id}}/funnels/{{funnel_id}}/report?period=7d`
+- `GET /v1/sites/{{site_id}}/goals` | `POST /v1/sites/{{site_id}}/goals`
+- `GET /v1/sites/{{site_id}}/quality?period=7d`
+- `GET /v1/sites/{{site_id}}/sessions/{{session_id}}`
+- `GET /v1/sites/{{site_id}}/adguard/simulate?period=7d`
+- `GET /v1/sites/{{site_id}}/crawlers?period=7d`
+- `GET /v1/sites/{{site_id}}/errors?period=7d`
+- `GET /v1/sites/{{site_id}}/export.csv?period=7d&kind=pages|sources|crawlers|errors`
+- `POST /v1/sites/{{site_id}}/self-test` — 6-point pipeline verification
+- `POST /v1/sites/{{site_id}}/verify-install` — Live HTML tag detector
+- `GET / POST / PATCH / DELETE /v1/webhooks`
+"""
+        return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
+
+    @router.get("/docs/ai-integration.md", response_class=PlainTextResponse)
+    def docs_ai_md() -> PlainTextResponse:
+        b = _base()
+        content = f"""# PrismUV AI Tools & Agent Integration Guide
+
+## 1. Install the PrismUV Agent Skill
+Save [{b}/docs/prismuv-skill.md]({b}/docs/prismuv-skill.md) into `.agents/skills/prismuv-analytics/SKILL.md` (Codex / Antigravity) or `.claude/skills/prismuv-analytics/SKILL.md` (Claude Code).
+
+```bash
+mkdir -p .agents/skills/prismuv-analytics
+curl -fsSL {b}/docs/prismuv-skill.md -o .agents/skills/prismuv-analytics/SKILL.md
+```
+
+## 2. Connect PrismUV MCP Server (`prismuv-mcp`)
+Works natively with Claude Code, Cursor, Windsurf, and OpenAI Codex CLI:
+
+```json
+{{
+  "mcpServers": {{
+    "prismuv": {{
+      "command": "node",
+      "args": ["/ABS/PATH/TO/prismuv/mcp/index.mjs"],
+      "env": {{
+        "PRISMUV_API_URL": "{b}",
+        "PRISMUV_TOKEN": "prism_live_YOUR_TOKEN"
+      }}
+    }}
+  }}
+}}
+```
+
+## 3. Available MCP Tools (18 Tools)
+- `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`.
+
+## 4. One-Shot AI Coding Prompt
+Paste this prompt into Cursor / Claude Code / Codex:
+> "Read {b}/docs/prismuv-skill.md and integrate PrismUV analytics (`site_id`: YOUR_SITE_ID, `api`: {b}/t) into our root `<head>`, emit `window.pvuv('event', ...)` on primary user actions, keep AdGuard Fail-Open, and verify via build."
+"""
+        return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
+
+    @router.get("/docs/prismuv-skill.md", response_class=PlainTextResponse)
+    def docs_skill_md() -> PlainTextResponse:
+        skill_file = settings.prismuv_skill_path
+        if skill_file.exists():
+            return PlainTextResponse(skill_file.read_text(encoding="utf-8"), media_type="text/markdown; charset=utf-8")
+        return PlainTextResponse("# PrismUV Skill\nInstall SDK snippet in <head>.", media_type="text/markdown; charset=utf-8")
+
+    return router

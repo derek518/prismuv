@@ -2,33 +2,40 @@
 
 :root,
 [data-theme="daylight"] {
-  --bg-canvas: #f5f6f8;
-  --bg-surface: #ffffff;
-  --bg-inset: #eef1f5;
-  --bg-elevated: #ffffff;
-  --ink-primary: #0b0f17;
-  --ink-secondary: #475467;
-  --ink-muted: #5b6678;
-  --border-hairline: #dce2ec;
-  --border-strong: #c7d0df;
+  --rail-bg: #071A21;
+  --rail-border: #11313D;
+  --rail-ink: #E8F3F1;
+  --rail-muted: #8DB2BA;
+  --rail-active: rgba(16, 185, 129, 0.14);
 
-  --accent-ink: #0b0f17;
-  --accent-ink-fg: #ffffff;
+  --bg-canvas: #EFF4F3;
+  --bg-surface: #FFFFFF;
+  --bg-inset: #E4ECEA;
+  --bg-elevated: #FFFFFF;
+  --ink-primary: #071A21;
+  --ink-secondary: #39555E;
+  --ink-muted: #58727B;
+  --border-hairline: #D4E0DE;
+  --border-strong: #B5C8C5;
 
-  /* 4-band Optical Spectrum (strictly semantic data verdicts) */
+  --accent-ink: #071A21;
+  --accent-ink-fg: #FFFFFF;
+  --accent-emerald: #059669;
+
+  /* 4-band Optical Spectrum (strictly semantic telemetry verdicts) */
   --spec-human: #059669;
   --spec-human-soft: rgba(5, 150, 105, 0.12);
-  --spec-crawler: #2563eb;
-  --spec-crawler-soft: rgba(37, 99, 235, 0.12);
-  --spec-suspect: #d97706;
+  --spec-crawler: #0284C7;
+  --spec-crawler-soft: rgba(2, 132, 199, 0.12);
+  --spec-suspect: #D97706;
   --spec-suspect-soft: rgba(217, 119, 6, 0.14);
-  --spec-bot: #dc2626;
-  --spec-bot-soft: rgba(220, 38, 38, 0.12);
+  --spec-bot: #E11D48;
+  --spec-bot-soft: rgba(225, 29, 72, 0.12);
 
-  --prism-beam: linear-gradient(90deg, #059669 0%, #2563eb 52%, #d97706 82%, #dc2626 100%);
-  --grid-dot: rgba(15, 23, 42, 0.055);
-  --shadow-card: 0 1px 2px rgba(11, 15, 23, 0.04), 0 8px 24px rgba(11, 15, 23, 0.04);
-  --shadow-hud: 0 14px 36px rgba(11, 15, 23, 0.12);
+  --prism-beam: linear-gradient(90deg, #059669 0%, #0284C7 52%, #D97706 82%, #E11D48 100%);
+  --grid-dot: rgba(7, 26, 33, 0.065);
+  --shadow-card: 0 1px 2px rgba(7, 26, 33, 0.05), 0 10px 28px rgba(7, 26, 33, 0.05);
+  --shadow-hud: 0 16px 40px rgba(7, 26, 33, 0.16);
 
   --text-heading: clamp(1.375rem, 2vw, 1.75rem);
   --text-body: 0.9375rem;
@@ -36,32 +43,39 @@
 }
 
 [data-theme="darkroom"] {
-  --bg-canvas: #080b10;
-  --bg-surface: #0f131c;
-  --bg-inset: #151b26;
-  --bg-elevated: #171e2b;
-  --ink-primary: #f3f6fa;
-  --ink-secondary: #a4b1c5;
-  --ink-muted: #8b9bb0;
-  --border-hairline: #1e2636;
-  --border-strong: #2d384f;
+  --rail-bg: #050B12;
+  --rail-border: #112233;
+  --rail-ink: #EBF4F3;
+  --rail-muted: #7C9AA4;
+  --rail-active: rgba(16, 185, 129, 0.18);
 
-  --accent-ink: #f3f6fa;
-  --accent-ink-fg: #080b10;
+  --bg-canvas: #09111B;
+  --bg-surface: #0F1A27;
+  --bg-inset: #152334;
+  --bg-elevated: #17273A;
+  --ink-primary: #EBF4F3;
+  --ink-secondary: #9DB5BC;
+  --ink-muted: #708B94;
+  --border-hairline: #1B2D3E;
+  --border-strong: #2A4259;
 
-  --spec-human: #10b981;
-  --spec-human-soft: rgba(16, 185, 129, 0.16);
-  --spec-crawler: #3b82f6;
-  --spec-crawler-soft: rgba(59, 130, 246, 0.16);
-  --spec-suspect: #f59e0b;
-  --spec-suspect-soft: rgba(245, 158, 11, 0.16);
-  --spec-bot: #ef4444;
-  --spec-bot-soft: rgba(239, 68, 68, 0.16);
+  --accent-ink: #10B981;
+  --accent-ink-fg: #041310;
+  --accent-emerald: #10B981;
 
-  --prism-beam: linear-gradient(90deg, #10b981 0%, #3b82f6 52%, #f59e0b 82%, #ef4444 100%);
-  --grid-dot: rgba(243, 246, 250, 0.06);
-  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.35);
-  --shadow-hud: 0 18px 44px rgba(0, 0, 0, 0.65);
+  --spec-human: #10B981;
+  --spec-human-soft: rgba(16, 185, 129, 0.17);
+  --spec-crawler: #38BDF8;
+  --spec-crawler-soft: rgba(56, 189, 248, 0.16);
+  --spec-suspect: #F59E0B;
+  --spec-suspect-soft: rgba(245, 158, 11, 0.17);
+  --spec-bot: #FB7185;
+  --spec-bot-soft: rgba(251, 113, 133, 0.16);
+
+  --prism-beam: linear-gradient(90deg, #10B981 0%, #38BDF8 52%, #F59E0B 82%, #FB7185 100%);
+  --grid-dot: rgba(235, 244, 243, 0.055);
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 14px 32px rgba(0, 0, 0, 0.35);
+  --shadow-hud: 0 20px 48px rgba(0, 0, 0, 0.72);
 }
 
 * {
@@ -75,6 +89,34 @@ html {
   scroll-behavior: smooth;
 }
 
+::selection {
+  background-color: rgba(16, 185, 129, 0.25);
+  color: var(--ink-primary);
+}
+
+:focus-visible {
+  outline: 2px solid var(--spec-crawler);
+  outline-offset: 2px;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(120, 148, 156, 0.32);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(120, 148, 156, 0.55);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
@@ -83,6 +125,7 @@ html {
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
 }
@@ -107,13 +150,34 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Abyssal Optical Chamber — Deep Marine Landing Hero & Auth Surface */
+.abyssal-chamber {
+  background:
+    radial-gradient(ellipse 68% 54% at 72% 24%, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0) 70%),
+    radial-gradient(ellipse 56% 48% at 18% 82%, rgba(56, 189, 248, 0.12) 0%, rgba(56, 189, 248, 0) 68%),
+    linear-gradient(168deg, #040A14 0%, #071524 52%, #051A23 100%);
+  color: #EBF4F3;
+}
+
+.marine-band {
+  background:
+    radial-gradient(ellipse 50% 60% at 85% 20%, rgba(56, 189, 248, 0.11) 0%, transparent 70%),
+    linear-gradient(180deg, #071A21 0%, #05121A 100%);
+  color: #EBF4F3;
+}
+
 .optical-grid-bg {
   background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
   background-size: 20px 20px;
 }
 
+.optical-grid-dark {
+  background-image: radial-gradient(rgba(235, 244, 243, 0.08) 1px, transparent 1px);
+  background-size: 22px 22px;
+}
+
 .prism-hairline {
-  height: 1.5px;
+  height: 2px;
   background: var(--prism-beam);
 }
 
@@ -127,19 +191,46 @@ body {
   font-size: var(--text-sm);
   font-weight: 600;
   padding: 0.625rem 1.125rem;
-  border-radius: 6px;
+  border-radius: 7px;
   border: 1px solid var(--accent-ink);
   cursor: pointer;
-  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), opacity 160ms ease, box-shadow 160ms ease;
 }
 
 .btn-primary:hover {
-  opacity: 0.9;
+  opacity: 0.92;
   transform: translateY(-1px);
 }
 
 .btn-primary:active {
   transform: translateY(0);
+}
+
+.btn-primary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  transform: none;
+}
+
+.btn-emerald {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  background-color: #10B981;
+  color: #031510;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  padding: 0.65rem 1.25rem;
+  border-radius: 7px;
+  border: 1px solid #34D399;
+  cursor: pointer;
+  transition: transform 160ms cubic-bezier(0.22, 1, 0.36, 1), background-color 160ms ease;
+}
+
+.btn-emerald:hover {
+  background-color: #34D399;
+  transform: translateY(-1px);
 }
 
 .btn-secondary {
@@ -152,7 +243,7 @@ body {
   font-size: var(--text-sm);
   font-weight: 500;
   padding: 0.625rem 1rem;
-  border-radius: 6px;
+  border-radius: 7px;
   border: 1px solid var(--border-hairline);
   cursor: pointer;
   transition: border-color 160ms ease, background-color 160ms ease;
@@ -163,15 +254,52 @@ body {
   background-color: var(--bg-inset);
 }
 
+.btn-secondary:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .panel {
   background-color: var(--bg-surface);
   border: 1px solid var(--border-hairline);
-  border-radius: 8px;
+  border-radius: 10px;
   box-shadow: var(--shadow-card);
 }
 
 .panel-inset {
   background-color: var(--bg-inset);
   border: 1px solid var(--border-hairline);
-  border-radius: 6px;
+  border-radius: 8px;
+}
+
+.marine-card {
+  background: rgba(11, 31, 41, 0.72);
+  border: 1px solid rgba(141, 178, 186, 0.22);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(2, 8, 16, 0.4);
+}
+
+@keyframes sonarRing {
+  0% {
+    transform: scale(0.9);
+    opacity: 0.85;
+  }
+  100% {
+    transform: scale(2.6);
+    opacity: 0;
+  }
+}
+
+@keyframes dashFlow {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+
+.animate-sonar {
+  animation: sonarRing 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.animate-dash-flow {
+  animation: dashFlow 1.8s linear infinite;
 }

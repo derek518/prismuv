@@ -13,7 +13,8 @@ WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
     UV_COMPILE_BYTECODE=1 \
     PRISMUV_SDK_PATH=/app/sdk/dist/f.js \
-    PRISMUV_SCHEMA_PATH=/app/db/schema.sql
+    PRISMUV_SCHEMA_PATH=/app/db/schema.sql \
+    PRISMUV_SKILL_PATH=/app/skill/SKILL.md
 
 COPY backend/pyproject.toml ./
 RUN uv pip install --system --no-cache .
@@ -22,4 +23,5 @@ COPY backend/src ./src
 RUN uv pip install --system --no-cache --no-deps .
 
 COPY db ./db
+COPY skill ./skill
 COPY --from=sdk-builder /sdk/dist/f.js /app/sdk/dist/f.js

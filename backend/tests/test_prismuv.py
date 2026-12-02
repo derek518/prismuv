@@ -36,6 +36,9 @@ class FakeRepo:
         self.events: list[dict[str, Any]] = []
         self.edge_crawls: list[dict[str, Any]] = []
         self.js_errors: list[dict[str, Any]] = []
+        self.funnels: dict[str, dict[str, Any]] = {}
+        self.goals: dict[str, dict[str, Any]] = {}
+        self.webhooks: dict[str, dict[str, Any]] = {}
 
     def close(self) -> None:
         pass
@@ -137,6 +140,193 @@ class FakeRepo:
 
     def record_edge_crawl(self, **kwargs: Any) -> None:
         self.edge_crawls.append(kwargs)
+
+    # ---- V2 Analytics & Config Stubs ----
+
+    def get_fleet_geo_map(self, user_id: str, period: str = "7d") -> list[dict[str, Any]]:
+        return [{"country": "US", "clean_uv": 24, "raw_pv": 30, "bot_pv": 2, "edge_crawls": 4}]
+
+    def get_site_realtime(self, site_id: str) -> dict[str, Any]:
+        return {
+            "site_id": site_id,
+            "window_minutes": 30,
+            "active_human_uv": 3,
+            "human_pv_30m": 8,
+            "crawler_30m": 2,
+            "blocked_30m": 1,
+            "minute_series": [{"minute": "2026-12-02T17:00:00+00:00", "label": "17:00", "clean": 2, "crawler": 1, "bot": 0}],
+            "recent_events": [
+                {
+                    "id": 1,
+                    "ts": "2026-12-02T17:00:00+00:00",
+                    "event": "pageview",
+                    "path": "/tools/merge-pdf",
+                    "country": "US",
+                    "source": "chatgpt",
+                    "browser": "Chrome",
+                    "os": "macOS",
+                    "device_type": "desktop",
+                    "verdict": "clean",
+                    "bot_score": 0,
+                    "session_id": "s1",
+                    "release_tag": "v2.0.0",
+                }
+            ],
+        }
+
+    def get_site_geo_map(self, site_id: str, period: str = "7d") -> list[dict[str, Any]]:
+        return [{"country": "US", "clean_uv": 12, "raw_pv": 18, "bot_pv": 1, "edge_crawls": 3}]
+
+    def get_session_timeline(self, site_id: str, session_id: str) -> dict[str, Any] | None:
+        if session_id != "s1":
+            return None
+        return {
+            "session": {
+                "session_id": "s1",
+                "site_id": site_id,
+                "visitor_id": "v1",
+                "entry_page": "/tools/merge-pdf",
+                "exit_page": "/tools/merge-pdf",
+                "pageviews": 2,
+                "events_count": 3,
+                "duration_ms": 42000,
+                "max_scroll": 88,
+                "had_interaction": True,
+                "is_bounce": False,
+                "source": "chatgpt.com",
+                "channel_group": "AI Search",
+                "ai_ref_source": "chatgpt",
+                "country": "US",
+                "device_type": "desktop",
+                "release_tag": "v2.0.0",
+                "bot_score": 0,
+                "verdict": "clean",
+                "flags": [],
+                "started_at": "2026-12-02T16:59:00+00:00",
+                "last_active_at": "2026-12-02T17:00:00+00:00",
+            },
+            "events": [
+                {
+                    "id": 1,
+                    "ts": "2026-12-02T16:59:00+00:00",
+                    "event": "pageview",
+                    "path": "/tools/merge-pdf",
+                    "duration_ms": 42000,
+                    "scroll_depth": 88,
+                    "lcp_ms": 980,
+                    "inp_ms": 44,
+                    "cls_score": 0.02,
+                    "props": {},
+                    "bot_score": 0,
+                    "verdict": "clean",
+                    "browser": "Chrome",
+                    "os": "macOS",
+                }
+            ],
+        }
+
+    def list_funnels(self, site_id: str) -> list[dict[str, Any]]:
+        return [f for f in self.funnels.values() if f["site_id"] == site_id]
+
+    def create_funnel(self, site_id: str, name: str, steps: list[str]) -> dict[str, Any]:
+        fid = f"fun-{len(self.funnels) + 1}"
+        f = {"id": fid, "site_id": site_id, "name": name, "steps": steps, "created_at": "2026-12-02T17:00:00+00:00"}
+        self.funnels[fid] = f
+        return f
+
+    def delete_funnel(self, site_id: str, funnel_id: str) -> bool:
+        return self.funnels.pop(funnel_id, None) is not None
+
+    def evaluate_funnel(self, site_id: str, funnel_id: str, period: str = "7d") -> dict[str, Any] | None:
+        f = self.funnels.get(funnel_id)
+        if not f or f["site_id"] != site_id:
+            return None
+        return {
+            "funnel": {"id": f["id"], "name": f["name"], "steps": f["steps"]},
+            "period": period,
+            "results": [
+                {"step_index": idx + 1, "event": ev, "visitors": max(1, 100 - idx * 35), "from_start_pct": 100.0 - idx * 35, "step_conv_pct": 65.0 if idx else 100.0, "drop_off_pct": 35.0 if idx else 0.0}
+                for idx, ev in enumerate(f["steps"])
+            ],
+        }
+
+    def list_goals_with_stats(self, site_id: str, period: str = "7d") -> list[dict[str, Any]]:
+        return [
+            {**g, "hits": 14, "unique_converters": 11, "conversion_rate": 18.3, "revenue_usd": round(14 * g["default_value_usd"], 2)}
+            for g in self.goals.values()
+            if g["site_id"] == site_id
+        ]
+
+    def create_goal(self, site_id: str, name: str, event_name: str, default_value_usd: float = 0.0) -> dict[str, Any]:
+        gid = f"goal-{len(self.goals) + 1}"
+        g = {"id": gid, "site_id": site_id, "name": name, "event_name": event_name, "default_value_usd": float(default_value_usd), "created_at": "2026-12-02T17:00:00+00:00"}
+        self.goals[gid] = g
+        return g
+
+    def delete_goal(self, site_id: str, goal_id: str) -> bool:
+        return self.goals.pop(goal_id, None) is not None
+
+    def list_webhooks(self, user_id: str) -> list[dict[str, Any]]:
+        return [w for w in self.webhooks.values() if w["user_id"] == user_id]
+
+    def get_webhook(self, user_id: str, webhook_id: str) -> dict[str, Any] | None:
+        w = self.webhooks.get(webhook_id)
+        return w if w and w["user_id"] == user_id else None
+
+    def create_webhook(self, **kwargs: Any) -> dict[str, Any]:
+        wid = f"wh-{len(self.webhooks) + 1}"
+        w = {
+            "id": wid,
+            "user_id": kwargs["user_id"],
+            "site_id": kwargs.get("site_id"),
+            "name": kwargs["name"],
+            "url": kwargs["url"],
+            "channel_type": kwargs["channel_type"],
+            "events": kwargs["events"],
+            "enabled": True,
+            "last_triggered_at": None,
+            "last_status": None,
+            "created_at": "2026-12-02T17:00:00+00:00",
+        }
+        self.webhooks[wid] = w
+        return w
+
+    def update_webhook(self, user_id: str, webhook_id: str, enabled: bool) -> dict[str, Any] | None:
+        w = self.webhooks.get(webhook_id)
+        if not w or w["user_id"] != user_id:
+            return None
+        w["enabled"] = enabled
+        return w
+
+    def delete_webhook(self, user_id: str, webhook_id: str) -> bool:
+        return self.webhooks.pop(webhook_id, None) is not None
+
+    def record_webhook_delivery(self, webhook_id: str, status_code: int) -> None:
+        if webhook_id in self.webhooks:
+            self.webhooks[webhook_id]["last_status"] = status_code
+
+    def run_site_self_test(self, site_id: str, sdk_path: Path | None, autosite_hub_url: str) -> dict[str, Any]:
+        return {
+            "site_id": site_id,
+            "all_passed": True,
+            "checked_at": "2026-12-02T17:00:00+00:00",
+            "checks": [
+                {"id": "postgres", "label": "PostgreSQL 17 connection", "passed": True, "detail": "Connected"},
+                {"id": "sdk_bundle", "label": "Sub-5KB browser SDK bundle", "passed": bool(sdk_path and sdk_path.exists()), "detail": "Ready"},
+            ],
+        }
+
+    def get_site_pages(self, site_id: str, period: str = "7d", limit: int = 30) -> list[dict[str, Any]]:
+        return [{"path": "/tools/merge-pdf", "clean_uv": 15, "clean_pv": 22, "raw_pv": 25, "avg_duration_ms": 42000, "avg_scroll": 78, "goal_conversions": 9, "conversion_rate": 60.0, "open_js_errors": 0}]
+
+    def get_site_breakdown(self, site_id: str, period: str = "7d", dim: str = "source", limit: int = 20) -> list[dict[str, Any]]:
+        return [{"key": "chatgpt.com", "clean_uv": 12, "clean_pv": 18, "raw_pv": 19, "conversions": 8, "conversion_rate": 66.7, "revenue_usd": 19.0}]
+
+    def get_site_crawlers(self, site_id: str, period: str = "7d") -> dict[str, Any]:
+        return {"site_id": site_id, "period": period, "edge_crawlers": [{"crawler": "ClaudeBot", "category": "ai_search", "hits": 5, "unique_paths": 2, "last_seen_at": "2026-12-02T17:00:00+00:00"}], "crawled_paths": [], "ai_referrals": []}
+
+    def get_site_errors(self, site_id: str, period: str = "7d") -> dict[str, Any]:
+        return {"site_id": site_id, "period": period, "errors": [{"id": 1, "release_tag": "v1.0.2", "path": "/tools/merge-pdf", "message": "TypeError: foo", "occurrences": 3, "status": "open", "last_seen_at": "2026-12-02T17:00:00+00:00"}], "vitals": {"lcp_p75": 980, "inp_p75": 42, "cls_p75": 0.02}, "vitals_by_release": [], "releases": []}
 
 
 def test_scoring_layers_and_crawlers() -> None:
@@ -243,11 +433,14 @@ def test_auth_helpers() -> None:
 def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
     sdk_file = tmp_path / "f.js"
     sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    skill_file = tmp_path / "SKILL.md"
+    skill_file.write_text("---\nname: prismuv-analytics\n---\n# PrismUV Skill\n", encoding="utf-8")
     cfg = Settings(
         admin_email="owner@prismuv.com",
         admin_password="dev-password-123",
         scheduler_enabled=False,
         prismuv_sdk_path=sdk_file,
+        prismuv_skill_path=skill_file,
         edge_ingest_secret="edge-sec",
     )
     repo = FakeRepo()
@@ -309,11 +502,62 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
         assert edge_ok.status_code == 204
         assert repo.edge_crawls[0]["crawler_name"] == "ClaudeBot"
 
-        # API token creation & bearer auth
-        tok_res = client.post("/v1/tokens", json={"name": "MCP Test", "site_id": "lokadrop"})
+        # API token creation & bearer auth (read-only + write scopes)
+        tok_res = client.post("/v1/tokens", json={"name": "MCP Read", "site_id": "lokadrop", "scope": "read"})
         assert tok_res.status_code == 201
         raw_tok = tok_res.json()["plaintext"]
+        w_res = client.post("/v1/tokens", json={"name": "MCP Write", "site_id": "lokadrop", "scope": "write"})
+        assert w_res.status_code == 201
+        write_tok = w_res.json()["plaintext"]
+
         client.post("/auth/logout")
         sites_res = client.get("/v1/sites", headers={"Authorization": f"Bearer {raw_tok}"})
         assert sites_res.status_code == 200
         assert sites_res.json()["sites"][0]["site_id"] == "lokadrop"
+
+        # V2 Public docs & machine-readable AI endpoints
+        assert "PrismUV" in client.get("/llms.txt").text
+        assert "REST API" in client.get("/docs/api.md").text
+        assert "prismuv-mcp" in client.get("/docs/ai-integration.md").text
+        assert "prismuv-analytics" in client.get("/docs/prismuv-skill.md").text
+        assert client.get("/openapi.json").status_code == 200
+
+        # V2 Telemetry, Funnels, Goals, Webhooks, Self-Test & CSV Export
+        wh_hdr = {"Authorization": f"Bearer {write_tok}"}
+        assert client.get("/v1/fleet/geo", headers=wh_hdr).json()["countries"][0]["country"] == "US"
+        assert client.get("/v1/sites/lokadrop/realtime", headers=wh_hdr).json()["active_human_uv"] == 3
+        assert client.get("/v1/sites/lokadrop/geo", headers=wh_hdr).json()["countries"][0]["edge_crawls"] == 3
+        assert client.get("/v1/sites/lokadrop/sessions/s1", headers=wh_hdr).json()["session"]["ai_ref_source"] == "chatgpt"
+        assert client.get("/v1/sites/lokadrop/sessions/missing", headers=wh_hdr).status_code == 404
+
+        f_create = client.post("/v1/sites/lokadrop/funnels", json={"name": "Tool Funnel", "steps": ["pageview", "tool_run_success"]}, headers=wh_hdr)
+        assert f_create.status_code == 201
+        fid = f_create.json()["funnel"]["id"]
+        assert len(client.get("/v1/sites/lokadrop/funnels", headers=wh_hdr).json()["funnels"]) == 1
+        assert len(client.get(f"/v1/sites/lokadrop/funnels/{fid}/report", headers=wh_hdr).json()["results"]) == 2
+        assert client.delete(f"/v1/sites/lokadrop/funnels/{fid}", headers=wh_hdr).status_code == 200
+
+        g_create = client.post("/v1/sites/lokadrop/goals", json={"name": "Tool Run", "event_name": "tool_run_success", "default_value_usd": 1.5}, headers=wh_hdr)
+        assert g_create.status_code == 201
+        gid = g_create.json()["goal"]["id"]
+        assert client.get("/v1/sites/lokadrop/goals", headers=wh_hdr).json()["goals"][0]["revenue_usd"] == 21.0
+        assert client.delete(f"/v1/sites/lokadrop/goals/{gid}", headers=wh_hdr).status_code == 200
+
+        w_create = client.post("/v1/webhooks", json={"name": "Discord Alert", "url": "https://discord.com/api/webhooks/1/2", "channel_type": "discord"}, headers=wh_hdr)
+        assert w_create.status_code == 201
+        wid = w_create.json()["webhook"]["id"]
+        assert client.patch(f"/v1/webhooks/{wid}", json={"enabled": False}, headers=wh_hdr).json()["webhook"]["enabled"] is False
+        assert client.delete(f"/v1/webhooks/{wid}", headers=wh_hdr).status_code == 200
+
+        assert client.post("/v1/sites/lokadrop/self-test", headers=wh_hdr).json()["all_passed"] is True
+        assert client.get("/v1/sites/lokadrop/self-test", headers=wh_hdr).json()["all_passed"] is True
+
+        for kind, expected_hdr in [
+            ("pages", "path,clean_uv,clean_pv"),
+            ("sources", "source,clean_uv,clean_pv"),
+            ("crawlers", "crawler,category,hits"),
+            ("errors", "id,release_tag,path"),
+        ]:
+            csv_res = client.get(f"/v1/sites/lokadrop/export.csv?kind={kind}", headers=wh_hdr)
+            assert csv_res.status_code == 200
+            assert csv_res.text.startswith(expected_hdr)

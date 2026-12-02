@@ -3,6 +3,7 @@
 import React, { useId, useMemo, useState } from 'react';
 import type { ReleasePin, TimeseriesBucket } from '@/lib/types';
 import { formatCompact } from '@/lib/api';
+import { useI18n } from '@/components/I18nProvider';
 
 interface DualTrackPrismChartProps {
   buckets: TimeseriesBucket[];
@@ -12,13 +13,32 @@ interface DualTrackPrismChartProps {
   forcePrismSplit?: boolean;
 }
 
+function buildSmoothPath(pts: { x: number; y: number }[]): string {
+  if (pts.length === 0) return '';
+  if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[Math.max(0, i - 1)];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[Math.min(pts.length - 1, i + 2)];
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
+}
+
 export function DualTrackPrismChart({
   buckets,
   releases = [],
-  height = 290,
+  height = 300,
   showSpectrumControls = true,
   forcePrismSplit = true,
 }: DualTrackPrismChartProps) {
+  const { tr } = useI18n();
   const uid = useId().replace(/:/g, '');
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
   const [layers, setLayers] = useState({
@@ -28,10 +48,10 @@ export function DualTrackPrismChart({
     bot: true,
   });
 
-  const width = 920;
-  const padL = 46;
-  const padR = 16;
-  const padT = 22;
+  const width = 940;
+  const padL = 48;
+  const padR = 18;
+  const padT = 26;
   const padB = 34;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
@@ -50,7 +70,7 @@ export function DualTrackPrismChart({
       const cap = Math.max(b.total_pv, b.clean_pv, b.crawler_pv, b.suspect_pv, b.bot_pv);
       if (cap > m) m = cap;
     }
-    return Math.ceil(m * 1.12);
+    return Math.ceil(m * 1.15);
   }, [safeBuckets]);
 
   const xAt = (idx: number) => {
@@ -59,24 +79,29 @@ export function DualTrackPrismChart({
   };
   const yAt = (val: number) => padT + plotH - (Math.max(0, val) / maxVal) * plotH;
 
-  const buildPath = (getter: (b: TimeseriesBucket) => number) =>
-    safeBuckets
-      .map((b, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i).toFixed(1)} ${yAt(getter(b)).toFixed(1)}`)
-      .join(' ');
+  const toPoints = (getter: (b: TimeseriesBucket) => number) =>
+    safeBuckets.map((b, i) => ({ x: xAt(i), y: yAt(getter(b)) }));
 
-  const rawPath = buildPath((b) => b.total_pv);
-  const humanPath = buildPath((b) => b.clean_pv);
-  const crawlerPath = buildPath((b) => b.crawler_pv);
-  const botPath = buildPath((b) => b.bot_pv);
+  const rawPts = toPoints((b) => b.total_pv);
+  const humanPts = toPoints((b) => b.clean_pv);
+  const crawlerPts = toPoints((b) => b.crawler_pv);
+  const botPts = toPoints((b) => b.bot_pv);
+
+  const rawPath = buildSmoothPath(rawPts);
+  const humanPath = buildSmoothPath(humanPts);
+  const crawlerPath = buildSmoothPath(crawlerPts);
+  const botPath = buildSmoothPath(botPts);
 
   const humanAreaPath = useMemo(() => {
-    if (!safeBuckets.length) return '';
-    return `${humanPath} L ${xAt(safeBuckets.length - 1).toFixed(1)} ${(padT + plotH).toFixed(1)} L ${xAt(0).toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
-  }, [humanPath, safeBuckets.length, plotH]);
+    if (!humanPts.length) return '';
+    return `${humanPath} L ${humanPts[humanPts.length - 1].x.toFixed(1)} ${(padT + plotH).toFixed(1)} L ${humanPts[0].x.toFixed(1)} ${(padT + plotH).toFixed(1)} Z`;
+  }, [humanPath, humanPts, plotH]);
 
   const noiseDeltaPath = useMemo(() => {
     if (!safeBuckets.length) return '';
-    const top = safeBuckets.map((b, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i).toFixed(1)} ${yAt(b.total_pv).toFixed(1)}`).join(' ');
+    const top = safeBuckets
+      .map((b, i) => `${i === 0 ? 'M' : 'L'} ${xAt(i).toFixed(1)} ${yAt(b.total_pv).toFixed(1)}`)
+      .join(' ');
     const bot = [...safeBuckets]
       .reverse()
       .map((b, revI) => {
@@ -87,297 +112,268 @@ export function DualTrackPrismChart({
     return `${top} ${bot} Z`;
   }, [safeBuckets]);
 
-  // Map release timestamps onto closest bucket index
-  const releaseMarkers = useMemo(() => {
-    if (!releases.length || safeBuckets.length < 2) return [];
-    const times = safeBuckets.map((b) => Date.parse(b.bucket));
+  const releasePins = useMemo(() => {
+    if (!releases.length || !safeBuckets.length) return [];
+    const times = safeBuckets.map((b) => new Date(b.bucket).getTime()).filter((t) => !Number.isNaN(t));
+    if (!times.length) return [];
     return releases
-      .map((rel) => {
-        const rt = Date.parse(rel.deployed_at);
+      .map((r) => {
+        const rt = new Date(r.deployed_at).getTime();
         if (Number.isNaN(rt)) return null;
         let bestIdx = 0;
-        let bestDiff = Infinity;
-        times.forEach((t, i) => {
-          if (!Number.isNaN(t)) {
-            const d = Math.abs(t - rt);
-            if (d < bestDiff) {
-              bestDiff = d;
-              bestIdx = i;
-            }
+        let bestDiff = Math.abs(times[0] - rt);
+        for (let i = 1; i < times.length; i++) {
+          const d = Math.abs(times[i] - rt);
+          if (d < bestDiff) {
+            bestDiff = d;
+            bestIdx = i;
           }
-        });
-        return { ...rel, idx: bestIdx };
+        }
+        return { ...r, idx: bestIdx };
       })
-      .filter((r): r is ReleasePin & { idx: number } => r !== null);
+      .filter((x): x is ReleasePin & { idx: number } => Boolean(x));
   }, [releases, safeBuckets]);
 
-  const activeIdx = hoverIdx !== null ? hoverIdx : safeBuckets.length - 1;
-  const activeBucket = safeBuckets[Math.min(Math.max(0, activeIdx), safeBuckets.length - 1)];
-
-  const yTicks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => Math.round(maxVal * ratio));
-  const labelStep = Math.max(1, Math.floor(safeBuckets.length / 6));
+  const active = hoverIdx !== null ? safeBuckets[hoverIdx] : null;
+  const yTicks = [0, 0.25, 0.5, 0.75, 1];
+  const xStep = Math.max(1, Math.floor(safeBuckets.length / 7));
 
   return (
     <div className="w-full">
       {showSpectrumControls && (
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex flex-wrap items-center gap-3 text-[13px] font-medium">
-            <span className="inline-flex items-center gap-1.5 text-[var(--ink-secondary)]">
-              <span className="inline-block h-[2px] w-4 border-t-2 border-dashed border-[var(--ink-muted)]" />
-              Raw Envelope
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 text-[12px]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="mr-1 font-medium text-[var(--ink-secondary)]">
+              {tr('Optical Spectrum', '光学光谱通道')}:
             </span>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
-              <input
-                type="checkbox"
-                checked={layers.human}
-                onChange={(e) => setLayers((p) => ({ ...p, human: e.target.checked }))}
-                className="accent-[var(--spec-human)]"
-              />
-              <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--spec-human)' }} />
-              Human Clean
-            </label>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
-              <input
-                type="checkbox"
-                checked={layers.crawler}
-                onChange={(e) => setLayers((p) => ({ ...p, crawler: e.target.checked }))}
-                className="accent-[var(--spec-crawler)]"
-              />
-              <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--spec-crawler)' }} />
-              AI & Search Crawlers
-            </label>
-            <label className="inline-flex cursor-pointer items-center gap-1.5 select-none">
-              <input
-                type="checkbox"
-                checked={layers.bot}
-                onChange={(e) => setLayers((p) => ({ ...p, bot: e.target.checked }))}
-                className="accent-[var(--spec-bot)]"
-              />
-              <span className="inline-block h-2 w-2 rounded-full" style={{ backgroundColor: 'var(--spec-bot)' }} />
-              Bots & IVT
-            </label>
+            {(
+              [
+                { key: 'human', label: tr('Human Clean', '真实人类'), color: 'var(--spec-human)' },
+                { key: 'crawler', label: tr('AI Crawlers', 'AI 爬虫'), color: 'var(--spec-crawler)' },
+                { key: 'suspect', label: tr('Suspect', '可疑流量'), color: 'var(--spec-suspect)' },
+                { key: 'bot', label: tr('Bot IVT', '确认机器'), color: 'var(--spec-bot)' },
+              ] as const
+            ).map((item) => {
+              const on = layers[item.key];
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setLayers((prev) => ({ ...prev, [item.key]: !prev[item.key] }))}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium transition-all ${
+                    on
+                      ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-2xs'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-muted)] opacity-60'
+                  }`}
+                >
+                  <span className="h-2 w-2 rounded-full" style={{ backgroundColor: item.color }} />
+                  {item.label}
+                </button>
+              );
+            })}
           </div>
-
-          <div className="tabular text-[13px] text-[var(--ink-secondary)]">
-            {activeBucket && (
-              <span>
-                <strong className="text-[var(--ink-primary)]">{activeBucket.label}</strong> · Raw{' '}
-                <strong className="text-[var(--ink-primary)]">{formatCompact(activeBucket.total_pv)}</strong> · Clean{' '}
-                <strong style={{ color: 'var(--spec-human)' }}>{formatCompact(activeBucket.clean_pv)}</strong> · Bot{' '}
-                <strong style={{ color: 'var(--spec-bot)' }}>{formatCompact(activeBucket.bot_pv)}</strong>
-              </span>
-            )}
+          <div className="text-[var(--ink-muted)]">
+            {tr('Dashed curve = Raw unverified hits', '虚线 = 未去噪原始请求总和')}
           </div>
         </div>
       )}
 
-      <div className="relative w-full">
+      <div className="relative w-full select-none">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="h-auto w-full select-none overflow-visible"
+          className="h-auto w-full overflow-visible"
+          role="img"
+          aria-label={tr('Dual-track optical traffic timeseries chart', '双轨光学流量时序图')}
           onMouseLeave={() => setHoverIdx(null)}
         >
           <defs>
-            <linearGradient id={`humanGrad-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <linearGradient id={`humanFill-${uid}`} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor="var(--spec-human)" stopOpacity="0.22" />
               <stop offset="100%" stopColor="var(--spec-human)" stopOpacity="0.01" />
             </linearGradient>
-            <pattern
-              id={`noiseHatch-${uid}`}
-              width="7"
-              height="7"
-              patternTransform="rotate(45 0 0)"
-              patternUnits="userSpaceOnUse"
-            >
-              <line x1="0" y1="0" x2="0" y2="7" stroke="var(--spec-bot)" strokeWidth="1.2" strokeOpacity="0.18" />
+            <pattern id={`noiseHatch-${uid}`} width="6" height="6" patternTransform="rotate(45 0 0)" patternUnits="userSpaceOnUse">
+              <line x1="0" y1="0" x2="0" y2="6" stroke="var(--spec-bot)" strokeOpacity="0.16" strokeWidth="1.5" />
             </pattern>
           </defs>
 
-          {/* Horizontal Y gridlines */}
-          {yTicks.map((tv) => {
-            const y = yAt(tv);
+          {yTicks.map((t) => {
+            const y = padT + plotH - t * plotH;
             return (
-              <g key={tv}>
+              <g key={t}>
                 <line
                   x1={padL}
                   y1={y}
-                  x2={width - padR}
+                  x2={padL + plotW}
                   y2={y}
                   stroke="var(--border-hairline)"
-                  strokeWidth="1"
+                  strokeDasharray={t === 0 ? undefined : '2 4'}
                 />
                 <text
                   x={padL - 8}
                   y={y + 4}
                   textAnchor="end"
-                  className="tabular"
-                  fill="var(--ink-muted)"
-                  fontSize="11.5"
+                  className="tabular fill-[var(--ink-muted)] text-[11px]"
                 >
-                  {formatCompact(tv)}
+                  {formatCompact(Math.round(t * maxVal))}
                 </text>
               </g>
             );
           })}
 
-          {/* Noise delta hatch (only when prism split is active) */}
-          {forcePrismSplit && layers.human && (
-            <path d={noiseDeltaPath} fill={`url(#noiseHatch-${uid})`} />
-          )}
-
-          {/* Raw Total Envelope */}
-          <path
-            d={rawPath}
-            fill="none"
-            stroke="var(--ink-muted)"
-            strokeWidth="1.6"
-            strokeDasharray="5 4"
-            strokeOpacity={forcePrismSplit ? 0.8 : 0.95}
-          />
-
-          {/* Human Clean Area + Line */}
-          {forcePrismSplit && layers.human && (
-            <>
-              <path d={humanAreaPath} fill={`url(#humanGrad-${uid})`} />
-              <path d={humanPath} fill="none" stroke="var(--spec-human)" strokeWidth="2.4" strokeLinejoin="round" />
-            </>
-          )}
-
-          {/* AI Crawlers Line */}
-          {forcePrismSplit && layers.crawler && (
-            <path d={crawlerPath} fill="none" stroke="var(--spec-crawler)" strokeWidth="1.75" strokeLinejoin="round" />
-          )}
-
-          {/* Bots Line */}
-          {forcePrismSplit && layers.bot && (
-            <path d={botPath} fill="none" stroke="var(--spec-bot)" strokeWidth="1.75" strokeLinejoin="round" />
-          )}
-
-          {/* Release Deploy Pins */}
-          {releaseMarkers.map((rel) => {
-            const rx = xAt(rel.idx);
-            const nearRight = rel.idx >= safeBuckets.length - 2;
-            return (
-              <g key={rel.release_tag + rel.idx}>
-                <line
-                  x1={rx}
-                  y1={padT}
-                  x2={rx}
-                  y2={padT + plotH}
-                  stroke="var(--spec-crawler)"
-                  strokeWidth="1"
-                  strokeDasharray="2 3"
-                  strokeOpacity="0.65"
-                />
-                <circle cx={rx} cy={padT + 4} r="3.5" fill="var(--spec-crawler)" />
-                <text
-                  x={nearRight ? rx - 7 : rx + 7}
-                  y={padT + 8}
-                  textAnchor={nearRight ? 'end' : 'start'}
-                  fontSize="11"
-                  fontWeight="600"
-                  fill="var(--spec-crawler)"
-                >
-                  {rel.release_tag}
-                </text>
-              </g>
-            );
-          })}
-
-          {/* X-axis tick labels */}
           {safeBuckets.map((b, i) => {
-            if (i % labelStep !== 0 && i !== safeBuckets.length - 1) return null;
+            if (i % xStep !== 0 && i !== safeBuckets.length - 1) return null;
             return (
               <text
-                key={b.bucket + i}
+                key={`${b.bucket}-${i}`}
                 x={xAt(i)}
-                y={height - 10}
+                y={padT + plotH + 20}
                 textAnchor="middle"
-                className="tabular"
-                fill="var(--ink-muted)"
-                fontSize="11.5"
+                className="tabular fill-[var(--ink-muted)] text-[11px]"
               >
                 {b.label}
               </text>
             );
           })}
 
-          {/* Interactive Hover Crosshair */}
-          {hoverIdx !== null && activeBucket && (
+          {forcePrismSplit && (
+            <path d={noiseDeltaPath} fill={`url(#noiseHatch-${uid})`} stroke="none" />
+          )}
+
+          {forcePrismSplit && layers.human && (
+            <path d={humanAreaPath} fill={`url(#humanFill-${uid})`} stroke="none" />
+          )}
+
+          {forcePrismSplit ? (
+            <>
+              <path
+                d={rawPath}
+                fill="none"
+                stroke="var(--ink-muted)"
+                strokeWidth="1.6"
+                strokeDasharray="4 4"
+                opacity="0.7"
+              />
+              {layers.crawler && (
+                <path d={crawlerPath} fill="none" stroke="var(--spec-crawler)" strokeWidth="2" strokeLinecap="round" />
+              )}
+              {layers.bot && (
+                <path d={botPath} fill="none" stroke="var(--spec-bot)" strokeWidth="2" strokeLinecap="round" opacity="0.88" />
+              )}
+              {layers.human && (
+                <path d={humanPath} fill="none" stroke="var(--spec-human)" strokeWidth="2.8" strokeLinecap="round" />
+              )}
+            </>
+          ) : (
+            <path d={rawPath} fill="none" stroke="var(--ink-primary)" strokeWidth="2.5" strokeLinecap="round" />
+          )}
+
+          {releasePins.map((pin) => {
+            const rx = xAt(pin.idx);
+            return (
+              <g key={`${pin.release_tag}-${pin.idx}`}>
+                <line
+                  x1={rx}
+                  y1={padT + 2}
+                  x2={rx}
+                  y2={padT + plotH}
+                  stroke="var(--spec-crawler)"
+                  strokeWidth="1.2"
+                  strokeDasharray="3 3"
+                  opacity="0.6"
+                />
+                <circle cx={rx} cy={padT + 6} r="4.5" fill="var(--bg-surface)" stroke="var(--spec-crawler)" strokeWidth="2" />
+                <text x={rx + 7} y={padT + 9} className="fill-[var(--spec-crawler)] font-mono text-[10px] font-semibold">
+                  {pin.release_tag}
+                </text>
+              </g>
+            );
+          })}
+
+          {hoverIdx !== null && active && (
             <g>
               <line
                 x1={xAt(hoverIdx)}
                 y1={padT}
                 x2={xAt(hoverIdx)}
                 y2={padT + plotH}
-                stroke="var(--ink-primary)"
-                strokeWidth="1"
-                strokeOpacity="0.35"
+                stroke="var(--border-strong)"
+                strokeWidth="1.25"
               />
-              <circle cx={xAt(hoverIdx)} cy={yAt(activeBucket.total_pv)} r="4" fill="var(--ink-primary)" />
-              {forcePrismSplit && layers.human && (
-                <circle cx={xAt(hoverIdx)} cy={yAt(activeBucket.clean_pv)} r="4.5" fill="var(--spec-human)" />
+              {layers.human && forcePrismSplit && (
+                <circle
+                  cx={xAt(hoverIdx)}
+                  cy={yAt(active.clean_pv)}
+                  r="5"
+                  fill="var(--spec-human)"
+                  stroke="var(--bg-surface)"
+                  strokeWidth="2"
+                />
               )}
-              {forcePrismSplit && layers.bot && (
-                <circle cx={xAt(hoverIdx)} cy={yAt(activeBucket.bot_pv)} r="4" fill="var(--spec-bot)" />
-              )}
+              <circle
+                cx={xAt(hoverIdx)}
+                cy={yAt(active.total_pv)}
+                r="4"
+                fill="var(--ink-muted)"
+                stroke="var(--bg-surface)"
+                strokeWidth="1.5"
+              />
             </g>
           )}
 
-          {/* Invisible hit columns for smooth pointer tracking */}
           {safeBuckets.map((b, i) => {
-            const colW = plotW / Math.max(safeBuckets.length - 1, 1);
-            const cx = xAt(i) - colW / 2;
+            const colW = safeBuckets.length > 1 ? plotW / (safeBuckets.length - 1) : plotW;
             return (
               <rect
-                key={`hit-${i}`}
-                x={Math.max(padL, cx)}
+                key={`hit-${b.bucket}-${i}`}
+                x={xAt(i) - colW / 2}
                 y={padT}
-                width={colW}
+                width={Math.max(colW, 12)}
                 height={plotH}
                 fill="transparent"
                 onMouseEnter={() => setHoverIdx(i)}
-                onClick={() => setHoverIdx(i)}
+                onTouchStart={() => setHoverIdx(i)}
               />
             );
           })}
         </svg>
 
-        {hoverIdx !== null && activeBucket && (
+        {hoverIdx !== null && active && (
           <div
-            className="pointer-events-none absolute top-2 z-20 hidden w-56 rounded-md border border-[var(--border-strong)] bg-[var(--bg-elevated)] p-3 text-[13px] shadow-[var(--shadow-hud)] sm:block"
+            className="pointer-events-none absolute top-2 z-10 w-60 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 text-[12px]"
             style={{
+              boxShadow: 'var(--shadow-hud)',
               left: hoverIdx > safeBuckets.length / 2 ? '16px' : undefined,
               right: hoverIdx <= safeBuckets.length / 2 ? '16px' : undefined,
             }}
           >
-            <div className="mb-1.5 flex items-center justify-between border-b border-[var(--border-hairline)] pb-1 font-semibold">
-              <span>{activeBucket.label}</span>
-              <span className="tabular text-[var(--ink-muted)]">Raw {formatCompact(activeBucket.total_pv)}</span>
+            <div className="mb-1.5 flex items-center justify-between border-b border-[var(--border-hairline)] pb-1">
+              <span className="font-semibold text-[var(--ink-primary)]">{active.label}</span>
+              <span className="tabular font-medium text-[var(--spec-human)]">
+                {active.total_pv > 0 ? `${Math.round((active.clean_pv / active.total_pv) * 100)}%` : '100%'} {tr('Pure', '纯度')}
+              </span>
             </div>
-            <div className="space-y-1 tabular">
+            <div className="space-y-1">
               <div className="flex justify-between">
-                <span style={{ color: 'var(--spec-human)' }}>Human Clean</span>
-                <span className="font-semibold">{formatCompact(activeBucket.clean_pv)} ({formatCompact(activeBucket.clean_uv)} UV)</span>
+                <span className="text-[var(--ink-secondary)]">{tr('Raw Requests', '原始浏览')}</span>
+                <span className="tabular font-medium">{active.total_pv.toLocaleString()}</span>
               </div>
               <div className="flex justify-between">
-                <span style={{ color: 'var(--spec-crawler)' }}>AI & Search</span>
-                <span className="font-semibold">{formatCompact(activeBucket.crawler_pv)}</span>
+                <span className="text-[var(--spec-human)]">{tr('Verified Human', '真实人类')}</span>
+                <span className="tabular font-semibold">{active.clean_pv.toLocaleString()}</span>
               </div>
               <div className="flex justify-between">
-                <span style={{ color: 'var(--spec-suspect)' }}>Suspect</span>
-                <span className="font-semibold">{formatCompact(activeBucket.suspect_pv)}</span>
+                <span className="text-[var(--spec-crawler)]">{tr('AI & Search Crawlers', 'AI 爬虫')}</span>
+                <span className="tabular font-medium">{active.crawler_pv.toLocaleString()}</span>
               </div>
               <div className="flex justify-between">
-                <span style={{ color: 'var(--spec-bot)' }}>Blocked Bots</span>
-                <span className="font-semibold">{formatCompact(activeBucket.bot_pv)}</span>
+                <span className="text-[var(--spec-suspect)]">{tr('Suspect', '可疑')}</span>
+                <span className="tabular font-medium">{active.suspect_pv.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span className="text-[var(--spec-bot)]">{tr('Bot IVT', '机器流量')}</span>
+                <span className="tabular font-medium">{active.bot_pv.toLocaleString()}</span>
               </div>
             </div>
-            {activeBucket.top_signal && activeBucket.bot_pv > 0 && (
-              <div className="mt-2 border-t border-[var(--border-hairline)] pt-1.5 text-[12px] text-[var(--ink-secondary)]">
-                Signal: {activeBucket.top_signal}
-              </div>
-            )}
           </div>
         )}
       </div>

@@ -9,6 +9,7 @@ node_modules/
 .next/
 dist/
 out/
+*.tsbuildinfo
 
 # Secrets & local env
 .env

@@ -3,223 +3,340 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, Copy } from 'lucide-react';
-import { AppHeader } from '@/components/AppHeader';
+import { Check, CheckCircle2, Copy, PlayCircle, Radar, Sparkles, XCircle } from 'lucide-react';
+import { AppShell } from '@/components/AppShell';
 import { LiveHandshakeRadar } from '@/components/LiveHandshakeRadar';
+import { useI18n } from '@/components/I18nProvider';
 import { apiFetch } from '@/lib/api';
-import type { PeriodKey, SiteConfig, UserProfile } from '@/lib/types';
+import { buildAiIntegrationPrompt, buildFrameworkSnippet, type FrameworkTab } from '@/lib/snippets';
+import type {
+  AdGuardMode,
+  InstallVerifyResponse,
+  SelfTestReport,
+  SiteConfig,
+  UserProfile,
+} from '@/lib/types';
 
-export default function NewSitePage() {
+export default function NewSiteWizardPage() {
   const router = useRouter();
+  const { lang, tr } = useI18n();
   const [user, setUser] = useState<UserProfile | null>(null);
   const [sites, setSites] = useState<SiteConfig[]>([]);
-  const [period, setPeriod] = useState<PeriodKey>('7d');
 
-  const [domain, setDomain] = useState('');
   const [name, setName] = useState('');
-  const [groupTag, setGroupTag] = useState('Tools Matrix');
-  const [timezone, setTimezone] = useState('UTC');
-  const [primaryGoal, setPrimaryGoal] = useState('tool_run_success');
-  const [adguardMode, setAdguardMode] = useState<'shadow' | 'loose' | 'balanced' | 'strict' | 'off'>('shadow');
+  const [domainsRaw, setDomainsRaw] = useState('');
+  const [adguardMode, setAdguardMode] = useState<AdGuardMode>('shadow');
+  const [goalEvent, setGoalEvent] = useState('tool_run_success');
+  const [publicShare, setPublicShare] = useState(true);
+
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const [err, setErr] = useState('');
   const [createdSite, setCreatedSite] = useState<SiteConfig | null>(null);
+
+  const [origin, setOrigin] = useState('https://prismuv.example.com');
+  const [fwTab, setFwTab] = useState<FrameworkTab>('html');
   const [copied, setCopied] = useState('');
+  const [verifyRes, setVerifyRes] = useState<InstallVerifyResponse | null>(null);
+  const [verifying, setVerifying] = useState(false);
+  const [selfTest, setSelfTest] = useState<SelfTestReport | null>(null);
+  const [testing, setTesting] = useState(false);
 
   useEffect(() => {
+    try {
+      setOrigin(window.location.origin);
+    } catch {}
     Promise.all([
       apiFetch<{ user: UserProfile }>('/auth/me'),
       apiFetch<{ sites: SiteConfig[] }>('/v1/sites'),
     ])
-      .then(([uRes, sRes]) => {
-        setUser(uRes.user);
-        setSites(sRes.sites || []);
+      .then(([meRes, sitesRes]) => {
+        setUser(meRes.user);
+        setSites(sitesRes.sites);
       })
-      .catch((err) => {
-        if (err?.message === 'UNAUTHORIZED') router.push('/login');
+      .catch((e: Error) => {
+        if (e.message === 'UNAUTHORIZED') router.replace('/login');
       });
   }, [router]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
     setSubmitting(true);
+    setErr('');
+    const domains = domainsRaw
+      .split(',')
+      .map((d) => d.trim())
+      .filter(Boolean);
     try {
-      const cleanDom = domain.trim().toLowerCase().replace(/^https?:\/\//, '').split('/')[0];
-      const payload = {
-        name: name.trim() || cleanDom,
-        domains: [cleanDom],
-        timezone: timezone.trim() || 'UTC',
-        group_tag: groupTag.trim() || 'Default',
-        adguard_mode: adguardMode,
-        primary_goal_event: primaryGoal.trim() || 'tool_run_success',
-        public_share_enabled: true,
-        autosite_sync_enabled: true,
-      };
       const res = await apiFetch<{ site: SiteConfig }>('/v1/sites', {
         method: 'POST',
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          name: name.trim(),
+          domains,
+          adguard_mode: adguardMode,
+          primary_goal_event: goalEvent.trim() || 'tool_run_success',
+          public_share_enabled: publicShare,
+          autosite_sync_enabled: true,
+        }),
       });
       setCreatedSite(res.site);
       setSites((prev) => [...prev, res.site]);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to create site');
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : tr('Could not create site', '创建站点失败'));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const origin = typeof window !== 'undefined' ? window.location.origin : 'https://prismuv.com';
-  const scriptSnippet = createdSite
-    ? `<script>(function(q){window.__eq=q;addEventListener('error',function(e){if(!e.target||e.target===window)q.push(['e',e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])});addEventListener('unhandledrejection',function(e){q.push(['r',e.reason])})})([]);window.pvuv=window.pvuv||function(){(window.pvuv.q=window.pvuv.q||[]).push(arguments)}</script>\n<script defer src="/_t/f.js" data-site="${createdSite.site_id}" data-api="/_t" data-adguard="${createdSite.adguard_mode}"></script>`
-    : '';
+  const copy = (id: string, val: string) => {
+    navigator.clipboard?.writeText(val);
+    setCopied(id);
+    setTimeout(() => setCopied(''), 1800);
+  };
 
-  const copyText = (key: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopied(key);
-    setTimeout(() => setCopied(''), 2000);
+  const runVerifyInstall = async () => {
+    if (!createdSite) return;
+    setVerifying(true);
+    try {
+      const res = await apiFetch<InstallVerifyResponse>(`/v1/sites/${createdSite.site_id}/verify-install`, {
+        method: 'POST',
+        body: JSON.stringify({}),
+      });
+      setVerifyRes(res);
+    } catch {}
+    setVerifying(false);
+  };
+
+  const runSelfTest = async () => {
+    if (!createdSite) return;
+    setTesting(true);
+    try {
+      const res = await apiFetch<SelfTestReport>(`/v1/sites/${createdSite.site_id}/self-test`, {
+        method: 'POST',
+      });
+      setSelfTest(res);
+    } catch {}
+    setTesting(false);
   };
 
   return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
-      <AppHeader user={user} sites={sites} period={period} onPeriodChange={setPeriod} />
+    <AppShell
+      user={user}
+      sites={sites}
+      title={tr('Add & Instrument Site', '新增接入站点向导')}
+      subtitle={tr(
+        'Foolproof 2-step setup: register your domain, paste 1 snippet or run AI prompt, and verify live ingestion.',
+        '傻瓜式两步接码：登记域名 -> 复制任意框架代码或 AI 一键指令 -> 自动连通性与源码扫描验真。'
+      )}
+    >
+      {!createdSite ? (
+        <div className="mx-auto max-w-2xl">
+          <form onSubmit={handleCreate} className="panel space-y-5 p-6 sm:p-8">
+            <h2 className="font-display text-[1.35rem] font-bold">
+              {tr('Step 1 · Register Site Identity', '第一步 · 登记监控站点信息')}
+            </h2>
 
-      <main className="mx-auto max-w-[820px] px-4 py-8 sm:px-6">
-        <div className="mb-6 flex items-center justify-between gap-4">
-          <div>
-            <h1 className="font-display text-[1.75rem] font-bold tracking-[-0.03em]">
-              {createdSite ? `Connect ${createdSite.name}` : 'Add a site to PrismUV'}
-            </h1>
-            <p className="mt-1 text-[14px] text-[var(--ink-secondary)]">
-              {createdSite
-                ? 'Install the optical beacon tag or first-party proxy. Live events appear within seconds.'
-                : 'Generate your site ID, first-party snippet, and AdGuard policy in 30 seconds.'}
-            </p>
-          </div>
-          <Link href="/app" className="btn-secondary">Back to Fleet</Link>
-        </div>
-
-        {!createdSite ? (
-          <form onSubmit={handleSubmit} className="panel space-y-5 p-6">
-            {error && (
-              <div className="rounded-md border border-[var(--spec-bot)] bg-[var(--spec-bot-soft)] px-4 py-2.5 text-[14px]">
-                {error}
+            {err && (
+              <div className="rounded-md border border-rose-500/40 bg-[var(--spec-bot-soft)] px-3.5 py-2.5 text-[13px] text-[var(--spec-bot)]">
+                {err}
               </div>
             )}
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">Primary Domain</label>
-                <input
-                  type="text"
-                  required
-                  value={domain}
-                  onChange={(e) => {
-                    setDomain(e.target.value);
-                    if (!name) setName(e.target.value.replace(/^https?:\/\//, '').split('/')[0]);
-                  }}
-                  placeholder="lokadrop.com"
-                  className="mt-1 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[14px] outline-none focus:border-[var(--border-strong)]"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">Display Name</label>
-                <input
-                  type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="LokaDrop Matrix"
-                  className="mt-1 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[14px] outline-none focus:border-[var(--border-strong)]"
-                />
-              </div>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              <div>
-                <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">Fleet Group</label>
-                <input
-                  type="text"
-                  value={groupTag}
-                  onChange={(e) => setGroupTag(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[14px] outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">Primary Goal Event</label>
-                <input
-                  type="text"
-                  value={primaryGoal}
-                  onChange={(e) => setPrimaryGoal(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[14px] outline-none"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">Timezone</label>
-                <input
-                  type="text"
-                  value={timezone}
-                  onChange={(e) => setTimezone(e.target.value)}
-                  className="mt-1 w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[14px] outline-none"
-                />
-              </div>
+            <div>
+              <label className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+                {tr('Site Display Name', '站点名称')}
+              </label>
+              <input
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="PDF Wizard Studio"
+                className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] outline-none focus:border-[var(--spec-human)]"
+              />
             </div>
 
             <div>
-              <label className="block text-[13px] font-medium text-[var(--ink-secondary)]">Initial AdGuard Policy</label>
-              <div className="mt-2 inline-flex flex-wrap rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[13px]">
-                {(['shadow', 'loose', 'balanced', 'strict', 'off'] as const).map((m) => (
-                  <button
-                    key={m}
-                    type="button"
-                    onClick={() => setAdguardMode(m)}
-                    className={`rounded px-3 py-1.5 font-medium capitalize ${
-                      adguardMode === m
-                        ? 'bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-xs'
-                        : 'text-[var(--ink-secondary)]'
-                    }`}
-                  >
-                    {m}
-                  </button>
-                ))}
+              <label className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+                {tr('Allowed Hostnames (comma-separated)', '绑定域名（多个可用英文逗号分隔）')}
+              </label>
+              <input
+                required
+                value={domainsRaw}
+                onChange={(e) => setDomainsRaw(e.target.value)}
+                placeholder="pdfwizard.app, www.pdfwizard.app"
+                className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 font-mono text-[13.5px] outline-none focus:border-[var(--spec-human)]"
+              />
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+                  {tr('Initial AdGuard Policy', '初始广告保护策略')}
+                </label>
+                <select
+                  value={adguardMode}
+                  onChange={(e) => setAdguardMode(e.target.value as AdGuardMode)}
+                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[14px] outline-none"
+                >
+                  <option value="shadow">shadow ({tr('Recommended observe mode', '推荐：只审计不拦截')})</option>
+                  <option value="loose">loose</option>
+                  <option value="balanced">balanced</option>
+                  <option value="strict">strict</option>
+                  <option value="off">off</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+                  {tr('Primary Conversion Event', '核心转化事件名')}
+                </label>
+                <input
+                  value={goalEvent}
+                  onChange={(e) => setGoalEvent(e.target.value)}
+                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 font-mono text-[13.5px] outline-none"
+                />
               </div>
             </div>
 
-            <div className="border-t border-[var(--border-hairline)] pt-4 flex justify-end">
+            <label className="flex items-center gap-2.5 text-[13.5px] text-[var(--ink-secondary)]">
+              <input
+                type="checkbox"
+                checked={publicShare}
+                onChange={(e) => setPublicShare(e.target.checked)}
+                className="h-4 w-4 accent-[var(--spec-human)]"
+              />
+              <span>{tr('Enable verifiable public proof board (/live/<slug>)', '自动启用公开可验证增长看板 (/live/<slug>)')}</span>
+            </label>
+
+            <div className="flex items-center justify-between pt-2">
+              <Link href="/app" className="btn-secondary">
+                {tr('Cancel', '取消')}
+              </Link>
               <button type="submit" disabled={submitting} className="btn-primary">
-                {submitting ? 'Creating Site...' : 'Create Site & Generate Snippet'}
+                {submitting ? tr('Registering...', '正在登记...') : tr('Create & Generate Snippets', '创建站点并生成接入代码')}
               </button>
             </div>
           </form>
-        ) : (
-          <div className="space-y-5">
-            <LiveHandshakeRadar siteId={createdSite.site_id} />
+        </div>
+      ) : (
+        <div className="space-y-6">
+          <LiveHandshakeRadar siteId={createdSite.site_id} />
 
-            <div className="panel p-6">
-              <div className="flex items-center justify-between gap-4">
-                <h2 className="text-[16px] font-semibold">1. Paste Tracking Snippet inside &lt;head&gt;</h2>
+          {/* Framework Snippets */}
+          <div className="panel overflow-hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-3">
+              <div className="flex flex-wrap gap-1.5">
+                {(['html', 'nextjs', 'worker', 'vite', 'astro', 'wordpress'] as FrameworkTab[]).map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setFwTab(t)}
+                    className={`rounded-md px-3 py-1 text-[12px] font-semibold uppercase ${
+                      fwTab === t
+                        ? 'bg-[#071A21] text-white'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  copy(
+                    'wizard-snip',
+                    buildFrameworkSnippet(fwTab, {
+                      siteId: createdSite.site_id,
+                      origin,
+                      adguardMode: createdSite.adguard_mode,
+                    })
+                  )
+                }
+                className="btn-primary text-[12px]"
+              >
+                {copied === 'wizard-snip' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied === 'wizard-snip' ? tr('Copied', '已复制') : tr('Copy Snippet', '复制代码')}
+              </button>
+            </div>
+            <pre className="overflow-x-auto bg-[#040A14] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
+              {buildFrameworkSnippet(fwTab, {
+                siteId: createdSite.site_id,
+                origin,
+                adguardMode: createdSite.adguard_mode,
+              })}
+            </pre>
+          </div>
+
+          {/* 1-Click AI Prompt + Self Diagnostics */}
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="panel space-y-3 p-5">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 font-semibold">
+                  <Sparkles className="h-4 w-4 text-[var(--spec-human)]" />
+                  <span>{tr('Or Let AI Wire This Site Automatically', '也可复制一键指令让 Cursor / Claude 自动集成')}</span>
+                </div>
                 <button
                   type="button"
-                  onClick={() => copyText('snippet', scriptSnippet)}
-                  className="btn-secondary !py-1.5"
+                  onClick={() =>
+                    copy('wizard-ai', buildAiIntegrationPrompt({ siteId: createdSite.site_id, origin, lang }))
+                  }
+                  className="btn-secondary text-[12px]"
                 >
-                  {copied === 'snippet' ? <Check className="h-3.5 w-3.5 text-[var(--spec-human)]" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copied === 'snippet' ? 'Copied' : 'Copy snippet'}
+                  {copied === 'wizard-ai' ? tr('Copied', '已复制') : tr('Copy AI Prompt', '复制 AI 指令')}
                 </button>
               </div>
-              <pre className="mt-3 overflow-x-auto rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-4 text-[13px] leading-relaxed text-[var(--ink-primary)]">
-                <code>{scriptSnippet}</code>
+              <pre className="whitespace-pre-wrap rounded-md bg-[var(--bg-inset)] p-3 font-mono text-[11.5px] text-[var(--ink-secondary)]">
+                {buildAiIntegrationPrompt({ siteId: createdSite.site_id, origin, lang })}
               </pre>
-              <p className="mt-3 text-[13px] text-[var(--ink-secondary)]">
-                For sites without a <code>/_t</code> Cloudflare Worker proxy, set <code>src=&quot;{origin}/f.js&quot;</code> and <code>data-api=&quot;{origin}/t&quot;</code>.
-              </p>
+            </div>
+
+            <div className="panel space-y-4 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold">{tr('Instant Self-Test & Tag Scanner', '一键体检与线上代码扫描')}</span>
+                <div className="flex gap-2">
+                  <button type="button" onClick={runVerifyInstall} disabled={verifying} className="btn-secondary text-[12px]">
+                    <Radar className="h-3.5 w-3.5" />
+                    {verifying ? tr('Scanning...', '扫描中...') : tr('Verify Live HTML', '扫描线上源码')}
+                  </button>
+                  <button type="button" onClick={runSelfTest} disabled={testing} className="btn-primary text-[12px]">
+                    <PlayCircle className="h-3.5 w-3.5" />
+                    {testing ? tr('Running...', '检查中...') : tr('Run 6-Point Self-Test', '运行一键体检')}
+                  </button>
+                </div>
+              </div>
+
+              {verifyRes && (
+                <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 text-[12.5px]">
+                  <div className="font-semibold text-[var(--ink-primary)]">
+                    {verifyRes.verified ? tr('SDK Verified Live', '已在线上检测到探针') : verifyRes.message}
+                  </div>
+                  <div className="mt-1 font-mono text-[11.5px] text-[var(--ink-secondary)]">
+                    URL: {verifyRes.url} · HTTP {verifyRes.status_code} · f.js={String(verifyRes.has_script)} · site={String(verifyRes.has_site_attr)}
+                  </div>
+                </div>
+              )}
+
+              {selfTest && (
+                <div className="space-y-1.5">
+                  {selfTest.checks.map((c) => (
+                    <div key={c.id} className="flex items-center justify-between rounded bg-[var(--bg-inset)] px-3 py-1.5 text-[12px]">
+                      <span className="flex items-center gap-2 font-medium">
+                        {c.passed ? (
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[var(--spec-human)]" />
+                        ) : (
+                          <XCircle className="h-3.5 w-3.5 text-[var(--spec-bot)]" />
+                        )}
+                        {c.label}
+                      </span>
+                      <span className="font-mono text-[11px] text-[var(--ink-muted)]">{c.detail}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
-        )}
-      </main>
-    </div>
+        </div>
+      )}
+    </AppShell>
   );
 }

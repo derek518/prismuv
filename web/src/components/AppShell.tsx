@@ -1,0 +1,264 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import {
+  BookOpen,
+  Globe,
+  Languages,
+  LayoutGrid,
+  LogOut,
+  Menu,
+  Moon,
+  Plus,
+  Search,
+  Settings,
+  Sun,
+  X,
+} from 'lucide-react';
+import { PrismMark } from '@/components/PrismMark';
+import { CommandPalette } from '@/components/CommandPalette';
+import { useTheme } from '@/components/ThemeProvider';
+import { useI18n } from '@/components/I18nProvider';
+import { apiFetch } from '@/lib/api';
+import type { SiteConfig, UserProfile } from '@/lib/types';
+
+interface AppShellProps {
+  user: UserProfile | null;
+  sites: SiteConfig[];
+  activeSiteId?: string;
+  title: string;
+  subtitle?: string;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}
+
+export function AppShell({
+  user,
+  sites,
+  activeSiteId,
+  title,
+  subtitle,
+  actions,
+  children,
+}: AppShellProps) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { theme, toggleTheme } = useTheme();
+  const { lang, toggleLang, tr } = useI18n();
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((p) => !p);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
+
+  const handleLogout = async () => {
+    try {
+      await apiFetch('/auth/logout', { method: 'POST' });
+    } catch {}
+    router.push('/login');
+  };
+
+  const navItems = [
+    { href: '/app', label: tr('Fleet Command', '站点矩阵总览'), icon: LayoutGrid, active: pathname === '/app' },
+    { href: '/app/sites/new', label: tr('Add & Instrument', '新增与接码向导'), icon: Plus, active: pathname === '/app/sites/new' },
+    { href: '/app/settings', label: tr('Settings & Alerts', '密钥与 Webhook 告警'), icon: Settings, active: pathname === '/app/settings' },
+    { href: '/docs', label: tr('Docs & AI / MCP', '用户文档与 AI 集成'), icon: BookOpen, active: pathname === '/docs' },
+  ];
+
+  const railContent = (
+    <div className="flex h-full flex-col justify-between bg-[var(--rail-bg)] text-[var(--rail-ink)]">
+      <div className="space-y-6 p-4">
+        <div className="flex items-center justify-between px-1.5 pt-1">
+          <Link href="/" className="hover:opacity-90">
+            <PrismMark size={24} variant="dark" />
+          </Link>
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            title="Command Palette (⌘K)"
+            className="inline-flex items-center gap-1 rounded border border-[var(--rail-border)] bg-white/5 px-2 py-1 text-[11px] text-[var(--rail-muted)] hover:text-white"
+          >
+            <Search className="h-3 w-3" />
+            <span>⌘K</span>
+          </button>
+        </div>
+
+        <nav className="space-y-1">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${
+                  item.active
+                    ? 'bg-[var(--rail-active)] text-[#34D399]'
+                    : 'text-[var(--rail-muted)] hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div>
+          <div className="mb-2 flex items-center justify-between px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--rail-muted)]">
+            <span>{tr('Observatories', '监控站点列表')}</span>
+            <span className="tabular font-mono">{sites.length}</span>
+          </div>
+          <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+            {sites.map((s) => {
+              const isAct = activeSiteId === s.site_id || pathname === `/app/sites/${s.site_id}`;
+              return (
+                <Link
+                  key={s.site_id}
+                  href={`/app/sites/${s.site_id}`}
+                  className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-[12.5px] transition-colors ${
+                    isAct
+                      ? 'bg-[var(--rail-active)] font-semibold text-white'
+                      : 'text-[var(--rail-muted)] hover:bg-white/5 hover:text-white'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span
+                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                        isAct ? 'bg-[#10B981]' : 'bg-[#4E6D76]'
+                      }`}
+                    />
+                    <span className="truncate">{s.name}</span>
+                  </span>
+                  <Globe className="h-3 w-3 shrink-0 opacity-60" />
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom Controls + Account */}
+      <div className="space-y-3 border-t border-[var(--rail-border)] p-4">
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[var(--rail-border)] bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[var(--rail-ink)] hover:bg-white/10"
+          >
+            <Languages className="h-3.5 w-3.5 text-emerald-400" />
+            <span>{lang === 'en' ? '中文' : 'EN'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={toggleTheme}
+            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[var(--rail-border)] bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[var(--rail-ink)] hover:bg-white/10"
+          >
+            {theme === 'daylight' ? (
+              <Moon className="h-3.5 w-3.5 text-sky-400" />
+            ) : (
+              <Sun className="h-3.5 w-3.5 text-amber-400" />
+            )}
+            <span>{theme === 'daylight' ? tr('Darkroom', '暗房') : tr('Daylight', '白昼')}</span>
+          </button>
+        </div>
+
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--rail-border)] bg-black/20 px-3 py-2">
+          <div className="min-w-0">
+            <div className="truncate text-[12px] font-semibold text-white">
+              {user?.name || 'Operator'}
+            </div>
+            <div className="truncate text-[11px] text-[var(--rail-muted)]">
+              {user?.email || ''}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleLogout}
+            title={tr('Sign out', '退出登录')}
+            className="rounded p-1.5 text-[var(--rail-muted)] hover:bg-white/10 hover:text-white"
+          >
+            <LogOut className="h-4 w-4" />
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      {/* Desktop Left Marine Rail */}
+      <aside className="hidden w-64 shrink-0 border-r border-[var(--rail-border)] lg:sticky lg:top-0 lg:block lg:h-screen">
+        {railContent}
+      </aside>
+
+      {/* Mobile Drawer */}
+      {mobileOpen && (
+        <div
+          className="fixed inset-0 z-50 flex bg-black/60 lg:hidden"
+          onClick={() => setMobileOpen(false)}
+        >
+          <div className="relative h-full w-72" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              aria-label="Close navigation"
+              className="absolute right-3 top-3 z-10 rounded p-1 text-white/75 hover:text-white"
+            >
+              <X className="h-5 w-5" />
+            </button>
+            {railContent}
+          </div>
+        </div>
+      )}
+
+      {/* Main Observatory Surface */}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]/95 backdrop-blur">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+            <div className="flex min-w-0 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setMobileOpen(true)}
+                aria-label="Open menu"
+                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] lg:hidden"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+              <div className="min-w-0">
+                <h1 className="font-display truncate text-[1.25rem] font-bold text-[var(--ink-primary)] sm:text-[1.4rem]">
+                  {title}
+                </h1>
+                {subtitle && (
+                  <p className="truncate text-[12.5px] text-[var(--ink-secondary)]">
+                    {subtitle}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+          </div>
+          <div className="prism-hairline opacity-65" />
+        </header>
+
+        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+      </div>
+
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} sites={sites} />
+    </div>
+  );
+}

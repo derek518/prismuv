@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 
 import uvicorn
@@ -17,6 +18,10 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("init-db", help="Apply PostgreSQL schema & bootstrap admin user + LokaDrop")
     sub.add_parser("serve", help="Run FastAPI server")
     sub.add_parser("maintenance", help="Run rollup, cluster detection & autosite sync now")
+    seed_p = sub.add_parser("seed-showcase", help="Seed LokaDrop showcase telemetry dataset")
+    seed_p.add_argument("--site-id", default="lokadrop")
+    clear_p = sub.add_parser("clear-showcase", help="Remove showcase-* synthetic rows")
+    clear_p.add_argument("--site-id", default="lokadrop")
 
     args = parser.parse_args(argv)
     cfg = Settings()
@@ -43,6 +48,24 @@ def main(argv: list[str] | None = None) -> int:
         repo = PrismRepository(cfg.database_url, schema_path=cfg.prismuv_schema_path)
         try:
             run_daily_maintenance(repo, cfg)
+        finally:
+            repo.close()
+        return 0
+
+    if args.command == "seed-showcase":
+        repo = PrismRepository(cfg.database_url, schema_path=cfg.prismuv_schema_path)
+        try:
+            res = repo.seed_showcase_dataset(args.site_id)
+            print(json.dumps({"site_id": args.site_id, **res}))
+        finally:
+            repo.close()
+        return 0
+
+    if args.command == "clear-showcase":
+        repo = PrismRepository(cfg.database_url, schema_path=cfg.prismuv_schema_path)
+        try:
+            deleted = repo.clear_showcase_dataset(args.site_id)
+            print(json.dumps({"site_id": args.site_id, "deleted_events": deleted}))
         finally:
             repo.close()
         return 0

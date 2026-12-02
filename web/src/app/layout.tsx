@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Inter, Space_Grotesk } from 'next/font/google';
 import { ThemeProvider } from '@/components/ThemeProvider';
+import { I18nProvider } from '@/components/I18nProvider';
 import './globals.css';
 
 const inter = Inter({
@@ -18,9 +19,9 @@ const spaceGrotesk = Space_Grotesk({
 });
 
 export const metadata: Metadata = {
-  title: 'PrismUV — Optical Web Analytics, IVT Shield & AI Search Radar',
+  title: 'PrismUV — Optical Web Analytics, IVT Shield & GEO Crawler Observatory',
   description:
-    'Separate real human visitors from bots and AI crawlers. Guard your AdSense revenue with Fail-Open protection and track AI citation traffic from one lightweight observatory.',
+    'Separate real human visitors from bots and AI crawlers in real time. Protect AdSense revenue with Fail-Open AdGuard, track ChatGPT & Perplexity referrals, and ship AI-ready telemetry.',
   icons: {
     icon: '/favicon.svg',
   },
@@ -34,12 +35,19 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="daylight" className={`${inter.variable} ${spaceGrotesk.variable}`} suppressHydrationWarning>
+    <html
+      lang="en"
+      data-theme="daylight"
+      className={`${inter.variable} ${spaceGrotesk.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
       </head>
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
+        <ThemeProvider>
+          <I18nProvider>{children}</I18nProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -36,6 +36,7 @@ class Settings(BaseSettings):
 
     prismuv_schema_path: Path = Path("/app/db/schema.sql")
     prismuv_sdk_path: Path = Path("/app/sdk/dist/f.js")
+    prismuv_skill_path: Path = Path("/app/skill/SKILL.md")
 
     api_host: str = "0.0.0.0"
     api_port: int = 8000

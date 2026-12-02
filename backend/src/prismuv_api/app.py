@@ -9,6 +9,7 @@ from prismuv_api.batcher import EventBatcher
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
 from prismuv_api.routes.auth_routes import build_auth_dependencies, create_auth_router
+from prismuv_api.routes.docs_routes import create_docs_router
 from prismuv_api.routes.ingest import create_ingest_router
 from prismuv_api.routes.public_live import create_public_live_router
 from prismuv_api.routes.sites import create_sites_router
@@ -55,8 +56,10 @@ def create_app(
 
     app = FastAPI(
         title="PrismUV Observatory API",
-        version="1.0.0",
+        version="2.0.0",
         lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
     )
 
     app.add_middleware(
@@ -73,6 +76,7 @@ def create_app(
     app.include_router(create_ingest_router(db_repo, batcher, cfg))
     app.include_router(create_public_live_router(db_repo))
     app.include_router(create_sites_router(db_repo, cfg, require_user, require_site_access))
+    app.include_router(create_docs_router(cfg))
 
     @app.get("/health")
     def health() -> dict[str, object]:

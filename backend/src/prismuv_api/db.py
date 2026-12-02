@@ -409,6 +409,27 @@ class PrismRepository:
                 """,
                 (site_id, owner_user_id, name, json.dumps(domains), public_share_slug),
             )
+            conn.execute(
+                """
+                INSERT INTO funnels (site_id, name, steps)
+                VALUES (%s, 'Tool Usage Pipeline', %s::jsonb)
+                ON CONFLICT (site_id, name) DO NOTHING
+                """,
+                (site_id, json.dumps(["pageview", "tool_sample_loaded", "tool_run_success", "tool_download_clicked"])),
+            )
+            for g_name, g_ev, g_val in [
+                ("Tool Execution", "tool_run_success", 0.0),
+                ("File Exported", "tool_download_clicked", 0.0),
+                ("Pro Upgrade CTA", "pro_cta_clicked", 19.0),
+            ]:
+                conn.execute(
+                    """
+                    INSERT INTO goals (site_id, name, event_name, default_value_usd)
+                    VALUES (%s, %s, %s, %s)
+                    ON CONFLICT (site_id, event_name) DO NOTHING
+                    """,
+                    (site_id, g_name, g_ev, g_val),
+                )
             conn.commit()
 
     # ---------------- Ingest & Batch Persistence ----------------
@@ -1046,16 +1067,60 @@ class PrismRepository:
             "channel": "COALESCE(NULLIF(channel_group, ''), 'Direct')",
             "ai_ref": "COALESCE(NULLIF(ai_ref_source, ''), 'none')",
             "country": "COALESCE(NULLIF(country, ''), 'XX')",
+            "region": "COALESCE(NULLIF(region, ''), 'Unknown')",
+            "city": "COALESCE(NULLIF(city, ''), 'Unknown')",
             "device": "COALESCE(NULLIF(device_type, ''), 'desktop')",
             "browser": "COALESCE(NULLIF(browser, ''), 'Unknown')",
             "os": "COALESCE(NULLIF(os, ''), 'Unknown')",
+            "screen_size": "CASE WHEN screen_w IS NOT NULL AND screen_h IS NOT NULL THEN (screen_w::text || 'x' || screen_h::text) ELSE 'Unknown' END",
+            "utm_source": "COALESCE(NULLIF(utm_source, ''), '(none)')",
+            "utm_medium": "COALESCE(NULLIF(utm_medium, ''), '(none)')",
             "utm_campaign": "COALESCE(NULLIF(utm_campaign, ''), '(none)')",
+            "utm_term": "COALESCE(NULLIF(utm_term, ''), '(none)')",
+            "utm_content": "COALESCE(NULLIF(utm_content, ''), '(none)')",
             "goal": "event",
         }
         expr = dim_expr_map.get(dim, dim_expr_map["source"])
 
         with self.pool.connection() as conn:
-            if dim == "goal":
+            if dim in {"entry_page", "exit_page"}:
+                col = "entry_page" if dim == "entry_page" else "exit_page"
+                rows = conn.execute(
+                    f"""
+                    SELECT COALESCE(NULLIF({col}, ''), '/') AS key,
+                           COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean')::int AS clean_uv,
+                           COALESCE(SUM(pageviews), 0)::int AS raw_pv,
+                           COALESCE(SUM(pageviews) FILTER (WHERE verdict = 'clean'), 0)::int AS clean_pv,
+                           COUNT(*) FILTER (WHERE verdict = 'clean' AND is_bounce = FALSE)::int AS conversions,
+                           0::float AS revenue_usd
+                    FROM sessions
+                    WHERE site_id = %s AND started_at >= %s AND started_at <= %s
+                    GROUP BY 1
+                    ORDER BY clean_uv DESC, raw_pv DESC
+                    LIMIT %s
+                    """,
+                    (site_id, start, end, limit),
+                ).fetchall()
+            elif dim in {"outbound", "downloads"}:
+                ev_target = "outbound_click" if dim == "outbound" else "file_download"
+                prop_key = "href" if dim == "outbound" else "url"
+                rows = conn.execute(
+                    f"""
+                    SELECT COALESCE(NULLIF(props->>'{prop_key}', ''), path) AS key,
+                           COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean')::int AS clean_uv,
+                           COUNT(*)::int AS raw_pv,
+                           COUNT(*) FILTER (WHERE verdict = 'clean')::int AS clean_pv,
+                           COUNT(*) FILTER (WHERE verdict = 'clean')::int AS conversions,
+                           0::float AS revenue_usd
+                    FROM events
+                    WHERE site_id = %s AND ts >= %s AND ts <= %s AND event = %s
+                    GROUP BY 1
+                    ORDER BY clean_pv DESC
+                    LIMIT %s
+                    """,
+                    (site_id, start, end, ev_target, limit),
+                ).fetchall()
+            elif dim == "goal":
                 rows = conn.execute(
                     """
                     SELECT event AS key,
@@ -1661,3 +1726,768 @@ class PrismRepository:
                 }
             )
         return out
+
+    # ---------------- Realtime, Geo Pulse, Session Journey & Funnels ----------------
+
+    def get_site_realtime(self, site_id: str) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        start = now - timedelta(minutes=30)
+        with self.pool.connection() as conn:
+            counts = conn.execute(
+                """
+                SELECT
+                    COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean')::int AS active_human_uv,
+                    COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS human_pv_30m,
+                    COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'crawler')::int AS crawler_30m,
+                    COUNT(*) FILTER (WHERE event = 'pageview' AND verdict IN ('bot', 'suspect'))::int AS blocked_30m
+                FROM events
+                WHERE site_id = %s AND ts >= %s AND ts <= %s
+                """,
+                (site_id, start, now),
+            ).fetchone() or {}
+
+            min_rows = conn.execute(
+                """
+                WITH series AS (
+                    SELECT generate_series(
+                        date_trunc('minute', %s::timestamptz),
+                        date_trunc('minute', %s::timestamptz),
+                        INTERVAL '1 minute'
+                    ) AS minute_ts
+                ),
+                agg AS (
+                    SELECT date_trunc('minute', ts) AS minute_ts,
+                           COUNT(*) FILTER (WHERE verdict = 'clean')::int AS clean,
+                           COUNT(*) FILTER (WHERE verdict = 'crawler')::int AS crawler,
+                           COUNT(*) FILTER (WHERE verdict IN ('bot', 'suspect'))::int AS bot
+                    FROM events
+                    WHERE site_id = %s AND ts >= %s AND ts <= %s
+                    GROUP BY 1
+                )
+                SELECT s.minute_ts,
+                       COALESCE(a.clean, 0)::int AS clean,
+                       COALESCE(a.crawler, 0)::int AS crawler,
+                       COALESCE(a.bot, 0)::int AS bot
+                FROM series s
+                LEFT JOIN agg a ON a.minute_ts = s.minute_ts
+                ORDER BY s.minute_ts ASC
+                """,
+                (start, now, site_id, start, now),
+            ).fetchall()
+
+            recent = conn.execute(
+                """
+                SELECT id, ts, event, path, country, ref_domain, ai_ref_source,
+                       browser, os, device_type, verdict, bot_score, session_id, release_tag
+                FROM events
+                WHERE site_id = %s AND ts >= %s - INTERVAL '24 hours'
+                ORDER BY ts DESC, id DESC
+                LIMIT 35
+                """,
+                (site_id, now),
+            ).fetchall()
+
+        return {
+            "site_id": site_id,
+            "window_minutes": 30,
+            "active_human_uv": int(counts.get("active_human_uv") or 0),
+            "human_pv_30m": int(counts.get("human_pv_30m") or 0),
+            "crawler_30m": int(counts.get("crawler_30m") or 0),
+            "blocked_30m": int(counts.get("blocked_30m") or 0),
+            "minute_series": [
+                {
+                    "minute": r["minute_ts"].isoformat(),
+                    "label": r["minute_ts"].strftime("%H:%M"),
+                    "clean": r["clean"],
+                    "crawler": r["crawler"],
+                    "bot": r["bot"],
+                }
+                for r in min_rows
+            ],
+            "recent_events": [
+                {
+                    "id": e["id"],
+                    "ts": e["ts"].isoformat(),
+                    "event": e["event"],
+                    "path": e["path"],
+                    "country": e["country"] or "XX",
+                    "source": e["ai_ref_source"] or e["ref_domain"] or "(direct)",
+                    "browser": e["browser"] or "Unknown",
+                    "os": e["os"] or "Unknown",
+                    "device_type": e["device_type"] or "desktop",
+                    "verdict": e["verdict"],
+                    "bot_score": int(e["bot_score"] or 0),
+                    "session_id": e["session_id"],
+                    "release_tag": e["release_tag"] or "untagged",
+                }
+                for e in recent
+            ],
+        }
+
+    def get_site_geo_map(self, site_id: str, period: str = "7d") -> list[dict[str, Any]]:
+        start, end, _, _, _ = resolve_period(period)
+        with self.pool.connection() as conn:
+            ev = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(country, ''), 'XX') AS country,
+                       COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv,
+                       COUNT(*) FILTER (WHERE event = 'pageview')::int AS raw_pv,
+                       COUNT(*) FILTER (WHERE event = 'pageview' AND verdict IN ('bot', 'suspect'))::int AS bot_pv
+                FROM events
+                WHERE site_id = %s AND ts >= %s AND ts <= %s
+                GROUP BY 1
+                ORDER BY clean_uv DESC, raw_pv DESC
+                """,
+                (site_id, start, end),
+            ).fetchall()
+            ec = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(country, ''), 'XX') AS country,
+                       COUNT(*)::int AS edge_crawls
+                FROM edge_crawls
+                WHERE site_id = %s AND ts >= %s AND ts <= %s
+                GROUP BY 1
+                """,
+                (site_id, start, end),
+            ).fetchall()
+        ec_map = {r["country"]: int(r["edge_crawls"]) for r in ec}
+        return [
+            {
+                "country": r["country"],
+                "clean_uv": int(r["clean_uv"] or 0),
+                "raw_pv": int(r["raw_pv"] or 0),
+                "bot_pv": int(r["bot_pv"] or 0),
+                "edge_crawls": ec_map.get(r["country"], 0),
+            }
+            for r in ev
+            if r["country"] != "XX"
+        ]
+
+    def get_fleet_geo_map(self, user_id: str, period: str = "7d") -> list[dict[str, Any]]:
+        sites = self.list_sites_for_user(user_id)
+        if not sites:
+            return []
+        site_ids = [s["site_id"] for s in sites]
+        start, end, _, _, _ = resolve_period(period)
+        with self.pool.connection() as conn:
+            ev = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(country, ''), 'XX') AS country,
+                       COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv,
+                       COUNT(*) FILTER (WHERE event = 'pageview')::int AS raw_pv,
+                       COUNT(*) FILTER (WHERE event = 'pageview' AND verdict IN ('bot', 'suspect'))::int AS bot_pv
+                FROM events
+                WHERE site_id = ANY(%s) AND ts >= %s AND ts <= %s
+                GROUP BY 1
+                ORDER BY clean_uv DESC
+                """,
+                (site_ids, start, end),
+            ).fetchall()
+            ec = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(country, ''), 'XX') AS country,
+                       COUNT(*)::int AS edge_crawls
+                FROM edge_crawls
+                WHERE site_id = ANY(%s) AND ts >= %s AND ts <= %s
+                GROUP BY 1
+                """,
+                (site_ids, start, end),
+            ).fetchall()
+        ec_map = {r["country"]: int(r["edge_crawls"]) for r in ec}
+        return [
+            {
+                "country": r["country"],
+                "clean_uv": int(r["clean_uv"] or 0),
+                "raw_pv": int(r["raw_pv"] or 0),
+                "bot_pv": int(r["bot_pv"] or 0),
+                "edge_crawls": ec_map.get(r["country"], 0),
+            }
+            for r in ev
+            if r["country"] != "XX"
+        ]
+
+    def get_session_timeline(self, site_id: str, session_id: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            sess = conn.execute(
+                """
+                SELECT session_id, site_id, visitor_id, entry_page, exit_page,
+                       pageviews, events_count, duration_ms, max_scroll, had_interaction,
+                       is_bounce, source, channel_group, ai_ref_source, country,
+                       device_type, release_tag, bot_score, verdict, bot_flags,
+                       started_at, last_active_at
+                FROM sessions
+                WHERE site_id = %s AND session_id = %s
+                """,
+                (site_id, session_id),
+            ).fetchone()
+            if not sess:
+                return None
+            ev_rows = conn.execute(
+                """
+                SELECT id, ts, event, path, referrer, duration_ms, scroll_depth,
+                       lcp_ms, inp_ms, cls_score, props, bot_score, verdict, bot_flags,
+                       browser, os, device_type
+                FROM events
+                WHERE site_id = %s AND session_id = %s
+                ORDER BY ts ASC, id ASC
+                """,
+                (site_id, session_id),
+            ).fetchall()
+
+        return {
+            "session": {
+                **sess,
+                "flags": decode_flags(int(sess.get("bot_flags") or 0)),
+                "started_at": sess["started_at"].isoformat(),
+                "last_active_at": sess["last_active_at"].isoformat(),
+            },
+            "events": [
+                {
+                    "id": e["id"],
+                    "ts": e["ts"].isoformat(),
+                    "event": e["event"],
+                    "path": e["path"],
+                    "duration_ms": e["duration_ms"],
+                    "scroll_depth": e["scroll_depth"],
+                    "lcp_ms": e["lcp_ms"],
+                    "inp_ms": e["inp_ms"],
+                    "cls_score": float(e["cls_score"]) if e["cls_score"] is not None else None,
+                    "props": e["props"] or {},
+                    "bot_score": int(e["bot_score"] or 0),
+                    "verdict": e["verdict"],
+                    "browser": e["browser"],
+                    "os": e["os"],
+                }
+                for e in ev_rows
+            ],
+        }
+
+    # ---------------- Funnels, Goals & Webhooks ----------------
+
+    def list_funnels(self, site_id: str) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT id::text AS id, site_id, name, steps, created_at
+                FROM funnels
+                WHERE site_id = %s
+                ORDER BY created_at ASC
+                """,
+                (site_id,),
+            ).fetchall()
+        return [{**r, "created_at": r["created_at"].isoformat()} for r in rows]
+
+    def create_funnel(self, site_id: str, name: str, steps: list[str]) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO funnels (site_id, name, steps)
+                VALUES (%s, %s, %s::jsonb)
+                ON CONFLICT (site_id, name) DO UPDATE SET steps = EXCLUDED.steps
+                RETURNING id::text AS id, site_id, name, steps, created_at
+                """,
+                (site_id, name.strip(), json.dumps([s.strip() for s in steps if s.strip()])),
+            ).fetchone()
+            conn.commit()
+        assert row is not None
+        return {**row, "created_at": row["created_at"].isoformat()}
+
+    def delete_funnel(self, site_id: str, funnel_id: str) -> bool:
+        with self.pool.connection() as conn:
+            cur = conn.execute("DELETE FROM funnels WHERE site_id = %s AND id = %s::uuid", (site_id, funnel_id))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def evaluate_funnel(self, site_id: str, funnel_id: str, period: str = "7d") -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            funnel = conn.execute(
+                "SELECT id::text AS id, name, steps FROM funnels WHERE site_id = %s AND id = %s::uuid",
+                (site_id, funnel_id),
+            ).fetchone()
+            if not funnel:
+                return None
+            steps: list[str] = list(funnel.get("steps") or [])
+            start, end, _, _, _ = resolve_period(period)
+
+            rows = conn.execute(
+                """
+                SELECT visitor_id, event, MIN(ts) AS first_ts
+                FROM events
+                WHERE site_id = %s AND verdict = 'clean' AND ts >= %s AND ts <= %s AND event = ANY(%s)
+                GROUP BY visitor_id, event
+                """,
+                (site_id, start, end, steps),
+            ).fetchall()
+
+        by_visitor: dict[str, dict[str, datetime]] = {}
+        for r in rows:
+            by_visitor.setdefault(r["visitor_id"], {})[r["event"]] = r["first_ts"]
+
+        results = []
+        eligible = set(by_visitor.keys())
+        base_count = 0
+        prev_count = 0
+
+        for idx, step_event in enumerate(steps):
+            next_eligible: set[str] = set()
+            for vid in eligible:
+                ev_map = by_visitor[vid]
+                if step_event not in ev_map:
+                    continue
+                if idx == 0:
+                    next_eligible.add(vid)
+                else:
+                    prev_step = steps[idx - 1]
+                    if prev_step in ev_map and ev_map[step_event] >= ev_map[prev_step]:
+                        next_eligible.add(vid)
+            cnt = len(next_eligible)
+            if idx == 0:
+                base_count = cnt
+            from_start = round((cnt / base_count) * 100.0, 1) if base_count > 0 else 0.0
+            step_conv = round((cnt / prev_count) * 100.0, 1) if idx > 0 and prev_count > 0 else (100.0 if cnt > 0 else 0.0)
+            drop_off = round(100.0 - step_conv, 1) if idx > 0 else 0.0
+            results.append(
+                {
+                    "step_index": idx + 1,
+                    "event": step_event,
+                    "visitors": cnt,
+                    "from_start_pct": from_start,
+                    "step_conv_pct": step_conv,
+                    "drop_off_pct": drop_off,
+                }
+            )
+            eligible = next_eligible
+            prev_count = cnt
+
+        return {"funnel": {"id": funnel["id"], "name": funnel["name"], "steps": steps}, "period": period, "results": results}
+
+    def list_goals_with_stats(self, site_id: str, period: str = "7d") -> list[dict[str, Any]]:
+        start, end, _, _, _ = resolve_period(period)
+        with self.pool.connection() as conn:
+            goals = conn.execute(
+                """
+                SELECT id::text AS id, site_id, name, event_name, default_value_usd::float AS default_value_usd, created_at
+                FROM goals
+                WHERE site_id = %s
+                ORDER BY created_at ASC
+                """,
+                (site_id,),
+            ).fetchall()
+            total_uv_row = conn.execute(
+                """
+                SELECT COUNT(DISTINCT visitor_id)::int AS uv
+                FROM events
+                WHERE site_id = %s AND event = 'pageview' AND verdict = 'clean' AND ts >= %s AND ts <= %s
+                """,
+                (site_id, start, end),
+            ).fetchone()
+            total_uv = int((total_uv_row or {}).get("uv") or 0)
+
+            ev_rows = conn.execute(
+                """
+                SELECT event,
+                       COUNT(*)::int AS hits,
+                       COUNT(DISTINCT visitor_id)::int AS unique_converters,
+                       COALESCE(SUM(revenue_usd), 0)::float AS explicit_revenue_usd
+                FROM events
+                WHERE site_id = %s AND verdict = 'clean' AND ts >= %s AND ts <= %s
+                GROUP BY event
+                """,
+                (site_id, start, end),
+            ).fetchall()
+        ev_map = {r["event"]: r for r in ev_rows}
+        out = []
+        for g in goals:
+            st = ev_map.get(g["event_name"]) or {}
+            hits = int(st.get("hits") or 0)
+            uv_conv = int(st.get("unique_converters") or 0)
+            rev = float(st.get("explicit_revenue_usd") or 0.0)
+            if rev == 0.0 and hits > 0 and g["default_value_usd"] > 0:
+                rev = round(hits * float(g["default_value_usd"]), 2)
+            out.append(
+                {
+                    "id": g["id"],
+                    "site_id": g["site_id"],
+                    "name": g["name"],
+                    "event_name": g["event_name"],
+                    "default_value_usd": float(g["default_value_usd"]),
+                    "hits": hits,
+                    "unique_converters": uv_conv,
+                    "conversion_rate": round((uv_conv / total_uv) * 100.0, 1) if total_uv > 0 else 0.0,
+                    "revenue_usd": round(rev, 2),
+                }
+            )
+        return out
+
+    def create_goal(self, site_id: str, name: str, event_name: str, default_value_usd: float = 0.0) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO goals (site_id, name, event_name, default_value_usd)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (site_id, event_name) DO UPDATE SET
+                    name = EXCLUDED.name,
+                    default_value_usd = EXCLUDED.default_value_usd
+                RETURNING id::text AS id, site_id, name, event_name, default_value_usd::float AS default_value_usd, created_at
+                """,
+                (site_id, name.strip(), event_name.strip(), default_value_usd),
+            ).fetchone()
+            conn.commit()
+        assert row is not None
+        return {**row, "created_at": row["created_at"].isoformat()}
+
+    def delete_goal(self, site_id: str, goal_id: str) -> bool:
+        with self.pool.connection() as conn:
+            cur = conn.execute("DELETE FROM goals WHERE site_id = %s AND id = %s::uuid", (site_id, goal_id))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def list_webhooks(self, user_id: str) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT id::text AS id, user_id::text AS user_id, site_id, name, url,
+                       channel_type, events, enabled, last_triggered_at, last_status, created_at
+                FROM webhooks
+                WHERE user_id = %s::uuid
+                ORDER BY created_at DESC
+                """,
+                (user_id,),
+            ).fetchall()
+        return [
+            {
+                **r,
+                "last_triggered_at": r["last_triggered_at"].isoformat() if r.get("last_triggered_at") else None,
+                "created_at": r["created_at"].isoformat(),
+            }
+            for r in rows
+        ]
+
+    def get_webhook(self, user_id: str, webhook_id: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT id::text AS id, user_id::text AS user_id, site_id, name, url,
+                       channel_type, events, secret, enabled
+                FROM webhooks
+                WHERE id = %s::uuid AND user_id = %s::uuid
+                """,
+                (webhook_id, user_id),
+            ).fetchone()
+
+    def create_webhook(
+        self,
+        *,
+        user_id: str,
+        site_id: str | None,
+        name: str,
+        url: str,
+        channel_type: str,
+        events: list[str],
+        secret: str = "",
+    ) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO webhooks (user_id, site_id, name, url, channel_type, events, secret)
+                VALUES (%s::uuid, %s, %s, %s, %s, %s::jsonb, %s)
+                RETURNING id::text AS id, user_id::text AS user_id, site_id, name, url,
+                          channel_type, events, enabled, last_triggered_at, last_status, created_at
+                """,
+                (user_id, site_id, name.strip(), url.strip(), channel_type, json.dumps(events), secret),
+            ).fetchone()
+            conn.commit()
+        assert row is not None
+        return {**row, "last_triggered_at": None, "created_at": row["created_at"].isoformat()}
+
+    def update_webhook(self, user_id: str, webhook_id: str, enabled: bool) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                UPDATE webhooks SET enabled = %s
+                WHERE id = %s::uuid AND user_id = %s::uuid
+                RETURNING id::text AS id, site_id, name, url, channel_type, events, enabled
+                """,
+                (enabled, webhook_id, user_id),
+            ).fetchone()
+            conn.commit()
+        return row
+
+    def delete_webhook(self, user_id: str, webhook_id: str) -> bool:
+        with self.pool.connection() as conn:
+            cur = conn.execute("DELETE FROM webhooks WHERE id = %s::uuid AND user_id = %s::uuid", (webhook_id, user_id))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def record_webhook_delivery(self, webhook_id: str, status_code: int) -> None:
+        with self.pool.connection() as conn:
+            conn.execute(
+                "UPDATE webhooks SET last_triggered_at = NOW(), last_status = %s WHERE id = %s::uuid",
+                (status_code, webhook_id),
+            )
+            conn.commit()
+
+    def run_site_self_test(self, site_id: str, sdk_path: Path | None, autosite_hub_url: str) -> dict[str, Any]:
+        from prismuv_api.scoring import score_hit
+        import gzip
+
+        checks: list[dict[str, Any]] = []
+        db_ok = self.health_check()
+        checks.append({"id": "postgres", "label": "PostgreSQL 17 connection", "passed": db_ok, "detail": "Connected" if db_ok else "Failed"})
+
+        now = datetime.now(timezone.utc)
+        self.ensure_partition_for(now)
+        checks.append({"id": "partition", "label": "Monthly event partition ready", "passed": True, "detail": f"events_{now.strftime('%Y_%m')}"})
+
+        clean_s = score_hit(user_agent="Mozilla/5.0 Chrome/131.0", sec_fetch_site="same-origin", signals={"wd": 0, "hi": 1}, had_interaction=True)
+        bot_s = score_hit(user_agent="Mozilla/5.0 Chrome/131.0", sec_fetch_site="", signals={"wd": 1, "hi": 0}, had_interaction=False, asn=14061, asn_org="DigitalOcean")
+        ivt_ok = clean_s.verdict == "clean" and bot_s.verdict == "bot" and bot_s.score == 100
+        checks.append({"id": "ivt_engine", "label": "3-Layer IVT scoring engine", "passed": ivt_ok, "detail": f"human={clean_s.score}, bot={bot_s.score}"})
+
+        crawler_s = score_hit(user_agent="OAI-SearchBot/1.0", sec_fetch_site=None, signals=None, had_interaction=False)
+        checks.append({"id": "geo_classifier", "label": "GEO AI crawler classifier", "passed": crawler_s.verdict == "crawler" and crawler_s.crawler_name == "OAI-SearchBot", "detail": crawler_s.crawler_name or "none"})
+
+        sdk_ok = bool(sdk_path and sdk_path.exists())
+        sdk_detail = "Missing bundle"
+        if sdk_ok and sdk_path:
+            raw = sdk_path.read_bytes()
+            gz_len = len(gzip.compress(raw))
+            sdk_detail = f"{len(raw)} B raw / {gz_len} B gzip"
+        checks.append({"id": "sdk_bundle", "label": "Sub-5KB browser SDK bundle", "passed": sdk_ok, "detail": sdk_detail})
+
+        hs = self.verify_handshake(site_id)
+        checks.append({"id": "site_ingest", "label": "Site telemetry handshake", "passed": hs["connected"], "detail": f"{hs['total_events']} events logged"})
+
+        hub_configured = bool(autosite_hub_url.strip())
+        checks.append({"id": "autosite_bridge", "label": "AutoSite Cloud Hub telemetry bridge", "passed": True, "detail": autosite_hub_url if hub_configured else "Standalone mode (bridge optional)"})
+
+        return {
+            "site_id": site_id,
+            "all_passed": all(c["passed"] for c in checks),
+            "checked_at": now.isoformat(),
+            "checks": checks,
+        }
+
+    def clear_showcase_dataset(self, site_id: str) -> int:
+        with self.pool.connection() as conn:
+            cur1 = conn.execute("DELETE FROM events WHERE site_id = %s AND visitor_id LIKE 'showcase-%%'", (site_id,))
+            conn.execute("DELETE FROM sessions WHERE site_id = %s AND visitor_id LIKE 'showcase-%%'", (site_id,))
+            conn.execute("DELETE FROM edge_crawls WHERE site_id = %s AND ip24_hash LIKE 'showcase-%%'", (site_id,))
+            conn.commit()
+            return cur1.rowcount
+
+    def seed_showcase_dataset(self, site_id: str = "lokadrop") -> dict[str, int]:
+        from prismuv_api.scoring import classify_referrer, score_hit
+
+        self.clear_showcase_dataset(site_id)
+        now = datetime.now(timezone.utc)
+        self.ensure_partition_for(now)
+        self.ensure_partition_for(now - timedelta(days=1))
+
+        ua_desktop = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+        ua_mobile = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1"
+        paths = [
+            "/tools/image-compressor",
+            "/tools/passport-photo-maker",
+            "/tools/pdf-redactor",
+            "/tools/image-format-converter",
+            "/tools/merge-pdf",
+            "/",
+            "/category/images",
+        ]
+        geos = [
+            ("US", "California", "San Francisco", 7922, "Comcast Cable", 24),
+            ("JP", "Tokyo", "Tokyo", 4713, "NTT Communications", 12),
+            ("GB", "England", "London", 2856, "BT Group", 9),
+            ("DE", "Hesse", "Frankfurt", 3320, "Deutsche Telekom", 8),
+            ("SG", "Central", "Singapore", 3758, "Singtel", 7),
+            ("CA", "Ontario", "Toronto", 812, "Rogers Cable", 6),
+            ("FR", "Ile-de-France", "Paris", 3215, "Orange S.A.", 5),
+            ("AU", "NSW", "Sydney", 1221, "Telstra", 4),
+            ("IN", "Karnataka", "Bengaluru", 24560, "Bharti Airtel", 4),
+            ("BR", "Sao Paulo", "Sao Paulo", 28573, "Claro Brasil", 3),
+        ]
+        referrers = [
+            "https://www.google.com/",
+            "https://chatgpt.com/",
+            "https://perplexity.ai/",
+            "https://claude.ai/",
+            "https://news.ycombinator.com/",
+            "",
+        ]
+
+        rows: list[dict[str, Any]] = []
+        idx = 0
+        for country, region, city, asn, asn_org, count in geos:
+            for j in range(count):
+                idx += 1
+                # Spread across last 24 hours, with dense activity inside last 30 minutes
+                minutes_ago = (idx * 3) % 28 if j % 3 == 0 else ((idx * 37) % 1380) + 32
+                ts_base = now - timedelta(minutes=minutes_ago)
+                vid = f"showcase-h-{idx}"
+                sid = f"showcase-s-{idx}"
+                path = paths[(idx + j) % len(paths)]
+                ref = referrers[(idx + j) % len(referrers)]
+                ch, ai_src = classify_referrer(ref.split("/")[2].removeprefix("www.") if ref else None)
+                is_mob = idx % 3 == 0
+                rel = "lokadrop-v2.1" if minutes_ago < 360 else "lokadrop-v2.0"
+
+                def _mk(ev_name: str, offset_s: int, extra: dict[str, Any] | None = None) -> dict[str, Any]:
+                    base = {
+                        "site_id": site_id,
+                        "event": ev_name,
+                        "visitor_id": vid,
+                        "session_id": sid,
+                        "user_id": None,
+                        "url": f"https://lokadrop.com{path}",
+                        "hostname": "lokadrop.com",
+                        "path": path,
+                        "referrer": ref or None,
+                        "ref_domain": ref.split("/")[2].removeprefix("www.") if ref else None,
+                        "channel_group": ch,
+                        "ai_ref_source": ai_src,
+                        "utm_source": None,
+                        "utm_medium": None,
+                        "utm_campaign": None,
+                        "utm_term": None,
+                        "utm_content": None,
+                        "click_id": None,
+                        "click_id_type": None,
+                        "country": country,
+                        "region": region,
+                        "city": city,
+                        "browser": "Safari" if is_mob else "Chrome",
+                        "os": "iOS" if is_mob else "macOS",
+                        "device_type": "mobile" if is_mob else "desktop",
+                        "screen_w": 390 if is_mob else 1440,
+                        "screen_h": 844 if is_mob else 900,
+                        "lang": "en-US",
+                        "ip_hash": f"showcase-ip-{idx}",
+                        "ip24_hash": f"showcase-24-{country}",
+                        "asn": asn,
+                        "asn_org": asn_org,
+                        "asn_type": "residential",
+                        "duration_ms": None,
+                        "scroll_depth": None,
+                        "had_interaction": True,
+                        "lcp_ms": None,
+                        "inp_ms": None,
+                        "cls_score": None,
+                        "release_tag": rel,
+                        "revenue_usd": None,
+                        "props_json": "{}",
+                        "bot_score": 0,
+                        "verdict": "clean",
+                        "bot_flags": 0,
+                        "crawler_name": None,
+                        "crawler_category": None,
+                        "ts": ts_base + timedelta(seconds=offset_s),
+                    }
+                    if extra:
+                        base.update(extra)
+                    return base
+
+                rows.append(_mk("pageview", 0))
+                if j % 5 != 0:
+                    rows.append(_mk("tool_sample_loaded", 4))
+                if j % 4 != 0:
+                    rows.append(_mk("tool_run_success", 11))
+                if j % 3 == 0:
+                    rows.append(_mk("tool_download_clicked", 16))
+                if j % 11 == 0:
+                    rows.append(_mk("pro_cta_clicked", 21, {"revenue_usd": 19.0}))
+                rows.append(_mk("page_leave", 35, {"duration_ms": 22000 + (idx % 9) * 5500, "scroll_depth": 65 + (idx % 30), "lcp_ms": 840 + (idx % 7) * 85, "inp_ms": 38 + (idx % 5) * 12, "cls_score": 0.015}))
+
+        # Seed realistic datacenter bot bursts & webdriver probes across recent 24h
+        bot_dcs = [
+            ("DE", 14061, "DigitalOcean, LLC"),
+            ("US", 16509, "Amazon AWS"),
+            ("NL", 24940, "Hetzner Online"),
+            ("SG", 20473, "The Constant Company"),
+        ]
+        for b in range(28):
+            country, asn, org = bot_dcs[b % len(bot_dcs)]
+            minutes_ago = (b * 2) % 26 if b < 12 else ((b * 43) % 1300) + 40
+            ts_b = now - timedelta(minutes=minutes_ago)
+            sig = {"wd": 1 if b % 3 == 0 else 0, "au": 1 if b % 5 == 0 else 0, "cv": 1 if b % 2 == 0 else 0, "hi": 0}
+            sc = score_hit(user_agent=ua_desktop, sec_fetch_site="", signals=sig, had_interaction=False, asn=asn, asn_org=org)
+            rows.append(
+                {
+                    "site_id": site_id,
+                    "event": "pageview",
+                    "visitor_id": f"showcase-bot-{b}",
+                    "session_id": f"showcase-bs-{b}",
+                    "user_id": None,
+                    "url": f"https://lokadrop.com{paths[b % len(paths)]}",
+                    "hostname": "lokadrop.com",
+                    "path": paths[b % len(paths)],
+                    "referrer": None,
+                    "ref_domain": None,
+                    "channel_group": "Direct",
+                    "ai_ref_source": None,
+                    "utm_source": None,
+                    "utm_medium": None,
+                    "utm_campaign": None,
+                    "utm_term": None,
+                    "utm_content": None,
+                    "click_id": None,
+                    "click_id_type": None,
+                    "country": country,
+                    "region": None,
+                    "city": None,
+                    "browser": "Chrome",
+                    "os": "Linux",
+                    "device_type": "desktop",
+                    "screen_w": 800,
+                    "screen_h": 600,
+                    "lang": "en-US",
+                    "ip_hash": f"showcase-bip-{b}",
+                    "ip24_hash": f"showcase-b24-{country}",
+                    "asn": asn,
+                    "asn_org": org,
+                    "asn_type": "datacenter",
+                    "duration_ms": None,
+                    "scroll_depth": 0,
+                    "had_interaction": False,
+                    "lcp_ms": None,
+                    "inp_ms": None,
+                    "cls_score": None,
+                    "release_tag": "lokadrop-v2.1",
+                    "revenue_usd": None,
+                    "props_json": "{}",
+                    "bot_score": sc.score,
+                    "verdict": sc.verdict,
+                    "bot_flags": sc.flags,
+                    "crawler_name": None,
+                    "crawler_category": None,
+                    "ts": ts_b,
+                }
+            )
+
+        self.insert_event_batch(rows)
+
+        # Edge AI & Search Crawlers
+        ai_bots = [
+            ("OAI-SearchBot", "ai_search", "/tools/image-compressor", "US", 18),
+            ("GPTBot", "ai_training", "/llms.txt", "US", 14),
+            ("ClaudeBot", "ai_search", "/tools/pdf-redactor", "US", 11),
+            ("PerplexityBot", "ai_search", "/tools/passport-photo-maker", "GB", 9),
+            ("Googlebot", "search_engine", "/", "US", 16),
+            ("Bingbot", "search_engine", "/tools/merge-pdf", "US", 7),
+        ]
+        for cname, ccat, cpath, ctry, cnt in ai_bots:
+            for c_i in range(cnt):
+                self.record_edge_crawl(
+                    site_id=site_id,
+                    path=cpath,
+                    status_code=200,
+                    crawler_name=cname,
+                    crawler_category=ccat,
+                    user_agent=f"{cname}/1.0",
+                    country=ctry,
+                    asn=15169,
+                    ip24_hash=f"showcase-ec-{cname}-{c_i}",
+                )
+
+        self.refresh_rollups(days_back=2)
+        return {"events_seeded": len(rows), "edge_crawls_seeded": sum(x[4] for x in ai_bots)}

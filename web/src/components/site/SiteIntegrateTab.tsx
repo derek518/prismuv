@@ -1,0 +1,275 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Copy,
+  PlayCircle,
+  Radar,
+  RefreshCw,
+  Sparkles,
+  XCircle,
+} from 'lucide-react';
+import { apiFetch } from '@/lib/api';
+import { buildAiIntegrationPrompt, buildFrameworkSnippet, type FrameworkTab } from '@/lib/snippets';
+import type { InstallVerifyResponse, SelfTestReport, SiteConfig } from '@/lib/types';
+import { useI18n } from '@/components/I18nProvider';
+
+interface SiteIntegrateTabProps {
+  site: SiteConfig;
+  onSiteUpdated: (site: SiteConfig) => void;
+}
+
+export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps) {
+  const { lang, tr } = useI18n();
+  const [origin, setOrigin] = useState('https://prismuv.example.com');
+  const [fwTab, setFwTab] = useState<FrameworkTab>('html');
+  const [copied, setCopied] = useState('');
+
+  const [selfTest, setSelfTest] = useState<SelfTestReport | null>(null);
+  const [runningTest, setRunningTest] = useState(false);
+
+  const [verifyUrl, setVerifyUrl] = useState(`https://${site.domains[0] || 'lokadrop.com'}/`);
+  const [verifying, setVerifying] = useState(false);
+  const [verifyRes, setVerifyRes] = useState<InstallVerifyResponse | null>(null);
+
+  const [goalInput, setGoalInput] = useState(site.primary_goal_event);
+  const [publicEnabled, setPublicEnabled] = useState(site.public_share_enabled);
+  const [autositeEnabled, setAutositeEnabled] = useState(site.autosite_sync_enabled);
+  const [syncNotice, setSyncNotice] = useState('');
+
+  useEffect(() => {
+    try {
+      setOrigin(window.location.origin);
+    } catch {}
+  }, []);
+
+  const copy = (id: string, text: string) => {
+    navigator.clipboard?.writeText(text);
+    setCopied(id);
+    setTimeout(() => setCopied(''), 1800);
+  };
+
+  const runSelfTest = async () => {
+    setRunningTest(true);
+    try {
+      const res = await apiFetch<SelfTestReport>(`/v1/sites/${site.site_id}/self-test`, {
+        method: 'POST',
+      });
+      setSelfTest(res);
+    } catch {}
+    setRunningTest(false);
+  };
+
+  const runVerifyInstall = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setVerifying(true);
+    try {
+      const res = await apiFetch<InstallVerifyResponse>(`/v1/sites/${site.site_id}/verify-install`, {
+        method: 'POST',
+        body: JSON.stringify({ url: verifyUrl.trim() }),
+      });
+      setVerifyRes(res);
+    } catch {}
+    setVerifying(false);
+  };
+
+  const saveConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await apiFetch<{ site: SiteConfig }>(`/v1/sites/${site.site_id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        primary_goal_event: goalInput.trim() || 'tool_run_success',
+        public_share_enabled: publicEnabled,
+        autosite_sync_enabled: autositeEnabled,
+      }),
+    });
+    onSiteUpdated(res.site);
+    setSyncNotice(tr('Site settings saved.', '站点配置已更新。'));
+  };
+
+  const triggerSync = async () => {
+    setSyncNotice(tr('Syncing daily aggregates to AutoSite Cloud Hub...', '正在推送汇总数据至 AutoSite 决策中枢...'));
+    try {
+      const res = await apiFetch<{ synced_rows: number }>(`/v1/sites/${site.site_id}/sync-autosite`, {
+        method: 'POST',
+      });
+      setSyncNotice(tr(`Synced ${res.synced_rows} telemetry rows.`, `已同步 ${res.synced_rows} 条站点指标记录。`));
+    } catch (e: unknown) {
+      setSyncNotice(e instanceof Error ? e.message : 'Sync failed');
+    }
+  };
+
+  const snippet = buildFrameworkSnippet(fwTab, {
+    siteId: site.site_id,
+    origin,
+    adguardMode: site.adguard_mode,
+  });
+  const aiPrompt = buildAiIntegrationPrompt({ siteId: site.site_id, origin, lang });
+
+  return (
+    <div className="space-y-6">
+      {/* 1. 6-Point Self-Diagnostic + Live Tag Scanner */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="panel space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+            <div>
+              <h3 className="text-[15.5px] font-semibold">{tr('6-Point Infrastructure Self-Diagnostic', '一键基础设施六维体检')}</h3>
+              <p className="text-[12.5px] text-[var(--ink-secondary)]">
+                {tr('Verifies DB, partition, IVT scoring, GEO classifier, <4KB SDK & handshake.', '校验数据库、月度分区、三层风控、GEO 识别、探针体积及回传握手状态。')}
+              </p>
+            </div>
+            <button type="button" onClick={runSelfTest} disabled={runningTest} className="btn-primary text-[12px]">
+              <PlayCircle className="h-3.5 w-3.5" />
+              {runningTest ? tr('Running...', '检查中...') : tr('Run Self-Test', '运行一键体检')}
+            </button>
+          </div>
+
+          {!selfTest ? (
+            <div className="py-4 text-[13px] text-[var(--ink-muted)]">
+              {tr('Click Run Self-Test to inspect pipeline health live.', '点击上方按钮实时执行全链路健康诊断。')}
+            </div>
+          ) : (
+            <div className="space-y-2">
+              {selfTest.checks.map((c) => (
+                <div
+                  key={c.id}
+                  className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[12.5px]"
+                >
+                  <span className="flex items-center gap-2 font-medium">
+                    {c.passed ? (
+                      <CheckCircle2 className="h-4 w-4 text-[var(--spec-human)]" />
+                    ) : (
+                      <XCircle className="h-4 w-4 text-[var(--spec-bot)]" />
+                    )}
+                    {c.label}
+                  </span>
+                  <span className="font-mono text-[11.5px] text-[var(--ink-muted)]">{c.detail}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="panel space-y-4 p-5">
+          <div className="border-b border-[var(--border-hairline)] pb-3">
+            <h3 className="text-[15.5px] font-semibold">{tr('Live Production Tag Scanner', '线上网站源码实时探针验真')}</h3>
+            <p className="text-[12.5px] text-[var(--ink-secondary)]">
+              {tr('Fetches any live URL server-side and verifies your PrismUV script attributes.', '直接从服务端拉取目标网页 HTML，检测探针脚本与 data-site 是否已上线。')}
+            </p>
+          </div>
+
+          <form onSubmit={runVerifyInstall} className="flex gap-2">
+            <input
+              value={verifyUrl}
+              onChange={(e) => setVerifyUrl(e.target.value)}
+              className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] outline-none"
+            />
+            <button type="submit" disabled={verifying} className="btn-secondary shrink-0 text-[12px]">
+              <Radar className="h-3.5 w-3.5" />
+              {verifying ? tr('Scanning...', '扫描中...') : tr('Verify Tag', '扫描检测')}
+            </button>
+          </form>
+
+          {verifyRes && (
+            <div className="space-y-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5 text-[12.5px]">
+              <div className="font-semibold text-[var(--ink-primary)]">{verifyRes.message}</div>
+              <div className="grid grid-cols-2 gap-1.5 pt-1 font-mono text-[11.5px] text-[var(--ink-secondary)]">
+                <span>HTTP Status: {verifyRes.status_code}</span>
+                <span>SDK Tag: {verifyRes.has_script ? 'FOUND' : 'MISSING'}</span>
+                <span>data-site: {verifyRes.has_site_attr ? 'MATCHED' : 'MISSING'}</span>
+                <span>Error Queue: {verifyRes.has_error_queue ? 'READY' : 'OPTIONAL'}</span>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* 2. Framework Snippet Generator + AI Prompt */}
+      <div className="grid gap-6 lg:grid-cols-12">
+        <div className="panel overflow-hidden lg:col-span-7">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-2.5">
+            <div className="flex flex-wrap gap-1">
+              {(['html', 'nextjs', 'worker', 'vite', 'astro', 'wordpress'] as FrameworkTab[]).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setFwTab(t)}
+                  className={`rounded px-2.5 py-1 text-[11.5px] font-semibold uppercase ${
+                    fwTab === t ? 'bg-[#071A21] text-white' : 'text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+            <button type="button" onClick={() => copy('site-snip', snippet)} className="btn-primary text-[12px]">
+              {copied === 'site-snip' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+              {copied === 'site-snip' ? tr('Copied', '已复制') : tr('Copy Snippet', '复制代码')}
+            </button>
+          </div>
+          <pre className="overflow-x-auto bg-[#040A14] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
+            {snippet}
+          </pre>
+        </div>
+
+        <div className="panel space-y-4 p-5 lg:col-span-5">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
+              <Sparkles className="h-4 w-4 text-[var(--spec-human)]" />
+              <span>{tr('One-Shot AI Coding Prompt', 'AI 编程助手一键接码指令')}</span>
+            </div>
+            <button type="button" onClick={() => copy('site-ai', aiPrompt)} className="btn-secondary text-[12px]">
+              {copied === 'site-ai' ? tr('Copied', '已复制') : tr('Copy', '复制')}
+            </button>
+          </div>
+          <pre className="whitespace-pre-wrap rounded-md bg-[var(--bg-inset)] p-3 font-mono text-[11.5px] text-[var(--ink-secondary)]">
+            {aiPrompt}
+          </pre>
+
+          <form onSubmit={saveConfig} className="space-y-3 border-t border-[var(--border-hairline)] pt-4 text-[13px]">
+            <div>
+              <label className="mb-1 block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                {tr('Primary Conversion Event', '默认核心转化事件名')}
+              </label>
+              <input
+                value={goalInput}
+                onChange={(e) => setGoalInput(e.target.value)}
+                className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-[12.5px]"
+              />
+            </div>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={publicEnabled}
+                onChange={(e) => setPublicEnabled(e.target.checked)}
+                className="accent-[var(--spec-human)]"
+              />
+              <span>{tr('Public Share Board (/live)', '启用公开审计看板 (/live)')}</span>
+            </label>
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={autositeEnabled}
+                onChange={(e) => setAutositeEnabled(e.target.checked)}
+                className="accent-[var(--spec-human)]"
+              />
+              <span>{tr('AutoSite Cloud Hub Daily Bridge', '自动回传指标至 AutoSite 决策中枢')}</span>
+            </label>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button type="submit" className="btn-primary text-[12px]">
+                {tr('Save Settings', '保存设置')}
+              </button>
+              <button type="button" onClick={triggerSync} className="btn-secondary text-[12px]">
+                <RefreshCw className="h-3.5 w-3.5" />
+                {tr('Sync AutoSite Now', '立即同步数据')}
+              </button>
+            </div>
+            {syncNotice && <div className="text-[12px] font-medium text-[var(--spec-human)]">{syncNotice}</div>}
+          </form>
+        </div>
+      </div>
+    </div>
+  );
+}

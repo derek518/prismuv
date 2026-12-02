@@ -1,4 +1,5 @@
 export type PeriodKey = '24h' | 'today' | '7d' | '30d' | '90d';
+export type AdGuardMode = 'off' | 'shadow' | 'loose' | 'balanced' | 'strict';
 
 export interface UserProfile {
   id: string;
@@ -15,7 +16,7 @@ export interface SiteConfig {
   domains: string[];
   timezone: string;
   group_tag: string;
-  adguard_mode: 'off' | 'shadow' | 'loose' | 'balanced' | 'strict';
+  adguard_mode: AdGuardMode;
   adclient: string;
   public_share_slug: string | null;
   public_share_enabled: boolean;
@@ -50,6 +51,14 @@ export interface FleetOverviewResponse {
     open_js_errors: number;
   };
   sites: FleetSiteRow[];
+}
+
+export interface GeoCountryRow {
+  country: string;
+  clean_uv: number;
+  raw_pv: number;
+  bot_pv: number;
+  edge_crawls: number;
 }
 
 export interface TimeseriesBucket {
@@ -119,4 +128,259 @@ export interface DemoPayload {
   ai_referrals: { source: string; clean_uv: number; conversions: number; conversion_rate: number }[];
   js_errors: { release_tag: string; path: string; message: string; occurrences: number; status: string }[];
   adguard_simulation: Record<'loose' | 'balanced' | 'strict', { blocked_pct: number; false_positive_pct: number }>;
+}
+
+export interface RealtimeMinuteBucket {
+  minute: string;
+  label: string;
+  clean: number;
+  crawler: number;
+  bot: number;
+}
+
+export interface RealtimeEventRow {
+  id: number;
+  ts: string;
+  event: string;
+  path: string;
+  country: string;
+  source: string;
+  browser: string;
+  os: string;
+  device_type: string;
+  verdict: 'clean' | 'crawler' | 'suspect' | 'bot';
+  bot_score: number;
+  session_id: string;
+  release_tag: string;
+}
+
+export interface RealtimeResponse {
+  site_id: string;
+  window_minutes: number;
+  active_human_uv: number;
+  human_pv_30m: number;
+  crawler_30m: number;
+  blocked_30m: number;
+  minute_series: RealtimeMinuteBucket[];
+  recent_events: RealtimeEventRow[];
+}
+
+export interface SessionTimelineResponse {
+  session: {
+    session_id: string;
+    site_id: string;
+    visitor_id: string;
+    entry_page: string;
+    exit_page: string;
+    pageviews: number;
+    events_count: number;
+    duration_ms: number;
+    max_scroll: number;
+    had_interaction: boolean;
+    is_bounce: boolean;
+    source: string | null;
+    channel_group: string | null;
+    ai_ref_source: string | null;
+    country: string | null;
+    device_type: string | null;
+    release_tag: string | null;
+    bot_score: number;
+    verdict: 'clean' | 'crawler' | 'suspect' | 'bot';
+    flags: string[];
+    started_at: string;
+    last_active_at: string;
+  };
+  events: {
+    id: number;
+    ts: string;
+    event: string;
+    path: string;
+    duration_ms: number | null;
+    scroll_depth: number | null;
+    lcp_ms: number | null;
+    inp_ms: number | null;
+    cls_score: number | null;
+    props: Record<string, unknown>;
+    bot_score: number;
+    verdict: string;
+    browser: string | null;
+    os: string | null;
+  }[];
+}
+
+export interface SitePageRow {
+  path: string;
+  raw_pv: number;
+  clean_pv: number;
+  clean_uv: number;
+  avg_duration_ms: number;
+  avg_scroll: number;
+  goal_conversions: number;
+  conversion_rate: number;
+  open_js_errors: number;
+}
+
+export interface BreakdownRow {
+  key: string;
+  clean_uv: number;
+  raw_pv: number;
+  clean_pv: number;
+  conversions: number;
+  conversion_rate: number;
+  revenue_usd: number;
+}
+
+export interface FunnelConfig {
+  id: string;
+  site_id: string;
+  name: string;
+  steps: string[];
+  created_at: string;
+}
+
+export interface FunnelStepResult {
+  step_index: number;
+  event: string;
+  visitors: number;
+  from_start_pct: number;
+  step_conv_pct: number;
+  drop_off_pct: number;
+}
+
+export interface FunnelReport {
+  funnel: { id: string; name: string; steps: string[] };
+  period: string;
+  results: FunnelStepResult[];
+}
+
+export interface GoalRow {
+  id: string;
+  site_id: string;
+  name: string;
+  event_name: string;
+  default_value_usd: number;
+  hits: number;
+  unique_converters: number;
+  conversion_rate: number;
+  revenue_usd: number;
+}
+
+export interface WebhookConfig {
+  id: string;
+  user_id: string;
+  site_id: string | null;
+  name: string;
+  url: string;
+  channel_type: 'generic' | 'slack' | 'discord' | 'feishu';
+  events: string[];
+  enabled: boolean;
+  last_triggered_at: string | null;
+  last_status: number | null;
+  created_at: string;
+}
+
+export interface ApiTokenRow {
+  id: string;
+  site_id: string | null;
+  name: string;
+  token_prefix: string;
+  scope: 'read' | 'write';
+  last_used_at: string | null;
+  created_at: string;
+}
+
+export interface SelfTestCheck {
+  id: string;
+  label: string;
+  passed: boolean;
+  detail: string;
+}
+
+export interface SelfTestReport {
+  site_id: string;
+  all_passed: boolean;
+  checked_at: string;
+  checks: SelfTestCheck[];
+}
+
+export interface InstallVerifyResponse {
+  site_id: string;
+  url: string;
+  reachable: boolean;
+  status_code: number;
+  has_script: boolean;
+  has_site_attr: boolean;
+  has_error_queue: boolean;
+  has_adguard: boolean;
+  verified: boolean;
+  message: string;
+}
+
+export interface QualityResponse {
+  site_id: string;
+  period: string;
+  verdicts: Record<'clean' | 'crawler' | 'suspect' | 'bot', number>;
+  histogram: { band: string; count: number }[];
+  signals: { bit: number; label: string; count: number }[];
+  suspicious_sessions: {
+    session_id: string;
+    entry_page: string;
+    country: string;
+    source: string;
+    bot_score: number;
+    verdict: string;
+    flags: string[];
+    duration_ms: number;
+    pageviews: number;
+    last_active_at: string;
+  }[];
+  anomalies?: { id: number; day: string; dimension: string; metric: string; summary: string; status: string }[];
+}
+
+export interface CrawlersResponse {
+  site_id: string;
+  period: string;
+  edge_crawlers: { crawler: string; category: string; hits: number; unique_paths: number; last_seen_at: string }[];
+  crawled_paths: { path: string; hits: number; crawlers: string[] }[];
+  ai_referrals: { source: string; clean_uv: number; conversions: number; conversion_rate: number }[];
+}
+
+export interface ErrorsResponse {
+  site_id: string;
+  period: string;
+  errors: {
+    id: number;
+    fingerprint: string;
+    release_tag: string;
+    path: string;
+    message: string;
+    filename: string | null;
+    lineno: number | null;
+    colno: number | null;
+    stack: string | null;
+    browser: string | null;
+    os: string | null;
+    occurrences: number;
+    first_seen_at: string;
+    last_seen_at: string;
+    status: 'open' | 'resolved' | 'ignored';
+  }[];
+  vitals: { lcp_p75: number | null; inp_p75: number | null; cls_p75: number | null };
+  vitals_by_release: {
+    release_tag: string;
+    samples: number;
+    lcp_p75: number | null;
+    inp_p75: number | null;
+    cls_p75: number | null;
+  }[];
+  releases: ReleasePin[];
+}
+
+export interface AdGuardSimulation {
+  total_pv: number;
+  modes: Record<
+    'shadow' | 'loose' | 'balanced' | 'strict',
+    { blocked_pv: number; blocked_pct: number; est_false_positive_pct: number }
+  >;
+  top_blocked_asns: { asn_org: string; hits: number }[];
 }

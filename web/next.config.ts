@@ -10,6 +10,11 @@ const nextConfig: NextConfig = {
       { source: '/auth/:path*', destination: `${internalApi}/auth/:path*` },
       { source: '/t/:path*', destination: `${internalApi}/t/:path*` },
       { source: '/f.js', destination: `${internalApi}/f.js` },
+      { source: '/llms.txt', destination: `${internalApi}/llms.txt` },
+      { source: '/openapi.json', destination: `${internalApi}/openapi.json` },
+      { source: '/docs/api.md', destination: `${internalApi}/docs/api.md` },
+      { source: '/docs/ai-integration.md', destination: `${internalApi}/docs/ai-integration.md` },
+      { source: '/docs/prismuv-skill.md', destination: `${internalApi}/docs/prismuv-skill.md` },
     ];
   },
 };

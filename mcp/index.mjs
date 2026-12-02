@@ -2,14 +2,52 @@
 import readline from 'node:readline';
 
 const PROTOCOL_VERSION = '2024-11-05';
-const SERVER_INFO = { name: 'prismuv-mcp', version: '1.0.0' };
+const SERVER_INFO = { name: 'prismuv-mcp', version: '2.0.0' };
 const PERIODS = ['24h', 'today', '7d', '30d', '90d'];
+const DIMS = [
+  'source',
+  'channel',
+  'ai_ref',
+  'country',
+  'region',
+  'city',
+  'device',
+  'browser',
+  'os',
+  'screen_size',
+  'utm_source',
+  'utm_medium',
+  'utm_campaign',
+  'utm_term',
+  'utm_content',
+  'entry_page',
+  'exit_page',
+  'goal',
+  'outbound',
+  'downloads',
+];
 
 const TOOLS = [
   {
     name: 'list_sites',
     description: 'List active sites tracked in PrismUV with their site_id, domains, and AdGuard mode.',
     inputSchema: { type: 'object', properties: {} },
+  },
+  {
+    name: 'create_site',
+    description: 'Register a new site in PrismUV (requires a write-scoped API token). Returns created site metadata and site_id.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        name: { type: 'string', description: 'Display name of the site' },
+        domains: { type: 'array', items: { type: 'string' }, description: 'Allowed hostnames e.g. ["example.com", "www.example.com"]' },
+        site_id: { type: 'string', description: 'Optional custom slug ID' },
+        adguard_mode: { type: 'string', enum: ['off', 'shadow', 'loose', 'balanced', 'strict'] },
+        primary_goal_event: { type: 'string', description: 'Primary conversion event name (default tool_run_success)' },
+        public_share_enabled: { type: 'boolean' },
+      },
+      required: ['name', 'domains'],
+    },
   },
   {
     name: 'get_fleet_overview',
@@ -20,8 +58,37 @@ const TOOLS = [
     },
   },
   {
+    name: 'get_fleet_geo',
+    description: 'Country-level traffic and AI edge crawl aggregation across all sites in the workspace.',
+    inputSchema: {
+      type: 'object',
+      properties: { period: { type: 'string', enum: PERIODS, description: 'Window (default 7d)' } },
+    },
+  },
+  {
     name: 'get_site_overview',
     description: 'Headline optical metrics for one site: verified human UV, purity %, bounce rate, conversion rate, AI crawls, and open JS errors.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        period: { type: 'string', enum: PERIODS },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'get_realtime',
+    description: 'Last 30 minutes live traffic telemetry: active human UV, minute-by-minute pulse bars, and recent live hits.',
+    inputSchema: {
+      type: 'object',
+      properties: { site_id: { type: 'string' } },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'get_geo_map',
+    description: 'Country breakdown (clean UV, raw PV, bot hits, and AI edge crawls) for one site.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -54,6 +121,42 @@ const TOOLS = [
         period: { type: 'string', enum: PERIODS },
       },
       required: ['site_id'],
+    },
+  },
+  {
+    name: 'get_breakdown',
+    description: 'Break down traffic across source, channel, UTM tags, GEO AI referrals, device, browser, country, entry/exit pages, outbound links, or downloads.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        dim: { type: 'string', enum: DIMS },
+        period: { type: 'string', enum: PERIODS },
+        limit: { type: 'number' },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'list_funnels',
+    description: 'List configured conversion funnels for a site.',
+    inputSchema: {
+      type: 'object',
+      properties: { site_id: { type: 'string' } },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'get_funnel_report',
+    description: 'Evaluate step-by-step drop-off and conversion rate for a funnel.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        funnel_id: { type: 'string' },
+        period: { type: 'string', enum: PERIODS },
+      },
+      required: ['site_id', 'funnel_id'],
     },
   },
   {
@@ -104,20 +207,62 @@ const TOOLS = [
       required: ['site_id'],
     },
   },
+  {
+    name: 'get_session_timeline',
+    description: 'Inspect the ordered event timeline, IVT risk flags, device metadata, and Web Vitals for a single session.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        session_id: { type: 'string' },
+      },
+      required: ['site_id', 'session_id'],
+    },
+  },
+  {
+    name: 'run_self_test',
+    description: 'Run the 6-point infrastructure, IVT scoring, GEO classifier, SDK size, and ingestion handshake self-diagnostic for a site.',
+    inputSchema: {
+      type: 'object',
+      properties: { site_id: { type: 'string' } },
+      required: ['site_id'],
+    },
+  },
 ];
 
-async function apiGet(path, params = {}) {
+function config() {
   const base = (process.env.PRISMUV_API_URL || '').replace(/\/+$/, '');
   const token = process.env.PRISMUV_TOKEN || '';
   if (!base || !token) {
     throw new Error('PRISMUV_API_URL and PRISMUV_TOKEN environment variables are required.');
   }
+  return { base, token };
+}
+
+async function apiGet(path, params = {}) {
+  const { base, token } = config();
   const url = new URL(base + path);
   for (const [k, v] of Object.entries(params)) {
     if (v !== undefined && v !== null && v !== '') url.searchParams.set(k, String(v));
   }
   const res = await fetch(url, {
     headers: { authorization: `Bearer ${token}`, accept: 'application/json' },
+  });
+  const txt = await res.text();
+  if (!res.ok) throw new Error(`HTTP ${res.status}: ${txt.slice(0, 200)}`);
+  return JSON.parse(txt);
+}
+
+async function apiPost(path, body = {}) {
+  const { base, token } = config();
+  const res = await fetch(new URL(base + path), {
+    method: 'POST',
+    headers: {
+      authorization: `Bearer ${token}`,
+      'content-type': 'application/json',
+      accept: 'application/json',
+    },
+    body: JSON.stringify(body),
   });
   const txt = await res.text();
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${txt.slice(0, 200)}`);
@@ -133,14 +278,40 @@ async function runTool(name, args = {}) {
   switch (name) {
     case 'list_sites':
       return apiGet('/v1/sites');
+    case 'create_site':
+      return apiPost('/v1/sites', {
+        name: args.name,
+        domains: args.domains,
+        site_id: args.site_id,
+        adguard_mode: args.adguard_mode || 'shadow',
+        primary_goal_event: args.primary_goal_event || 'tool_run_success',
+        public_share_enabled: Boolean(args.public_share_enabled),
+      });
     case 'get_fleet_overview':
       return apiGet('/v1/fleet/overview', { period });
+    case 'get_fleet_geo':
+      return apiGet('/v1/fleet/geo', { period });
     case 'get_site_overview':
       return apiGet(`/v1/sites/${sid()}/overview`, { period });
+    case 'get_realtime':
+      return apiGet(`/v1/sites/${sid()}/realtime`);
+    case 'get_geo_map':
+      return apiGet(`/v1/sites/${sid()}/geo`, { period });
     case 'get_timeseries':
       return apiGet(`/v1/sites/${sid()}/timeseries`, { period, interval: args.interval });
     case 'get_pages_funnel':
       return apiGet(`/v1/sites/${sid()}/pages`, { period });
+    case 'get_breakdown':
+      return apiGet(`/v1/sites/${sid()}/breakdown`, {
+        period,
+        dim: args.dim || 'source',
+        limit: args.limit || 20,
+      });
+    case 'list_funnels':
+      return apiGet(`/v1/sites/${sid()}/funnels`);
+    case 'get_funnel_report':
+      if (!args.funnel_id) throw new Error('funnel_id is required');
+      return apiGet(`/v1/sites/${sid()}/funnels/${encodeURIComponent(args.funnel_id)}/report`, { period });
     case 'get_traffic_quality':
       return apiGet(`/v1/sites/${sid()}/quality`, { period });
     case 'get_ai_crawlers':
@@ -149,6 +320,11 @@ async function runTool(name, args = {}) {
       return apiGet(`/v1/sites/${sid()}/errors`, { period });
     case 'get_adguard_simulation':
       return apiGet(`/v1/sites/${sid()}/adguard/simulate`, { period });
+    case 'get_session_timeline':
+      if (!args.session_id) throw new Error('session_id is required');
+      return apiGet(`/v1/sites/${sid()}/sessions/${encodeURIComponent(args.session_id)}`);
+    case 'run_self_test':
+      return apiPost(`/v1/sites/${sid()}/self-test`, {});
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

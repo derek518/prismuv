@@ -305,3 +305,46 @@ CREATE TABLE IF NOT EXISTS anomaly_reports (
 );
 
 CREATE INDEX IF NOT EXISTS idx_anomaly_reports_site ON anomaly_reports(site_id, day DESC);
+
+-- 10. Custom Conversion Funnels
+CREATE TABLE IF NOT EXISTS funnels (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    steps JSONB NOT NULL DEFAULT '[]'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (site_id, name)
+);
+
+CREATE INDEX IF NOT EXISTS idx_funnels_site ON funnels(site_id, created_at ASC);
+
+-- 11. Custom Revenue & Conversion Goals
+CREATE TABLE IF NOT EXISTS goals (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    event_name TEXT NOT NULL,
+    default_value_usd NUMERIC(10,2) NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (site_id, event_name)
+);
+
+CREATE INDEX IF NOT EXISTS idx_goals_site ON goals(site_id, created_at ASC);
+
+-- 12. Alert & Digest Webhooks (Slack / Discord / Feishu / Generic)
+CREATE TABLE IF NOT EXISTS webhooks (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    site_id TEXT REFERENCES sites(site_id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    channel_type TEXT NOT NULL DEFAULT 'generic',
+    events JSONB NOT NULL DEFAULT '["bot_spike","js_error","daily_digest"]'::jsonb,
+    secret TEXT NOT NULL DEFAULT '',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    last_triggered_at TIMESTAMPTZ,
+    last_status INT,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_webhooks_user ON webhooks(user_id, created_at DESC);
