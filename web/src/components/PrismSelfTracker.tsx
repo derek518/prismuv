@@ -18,6 +18,7 @@ export function PrismSelfTracker() {
       strategy="afterInteractive"
       data-prism-self="1"
       data-release="v3.1.0"
+      data-exclude="/app,/app/*"
     />
   );
 }
