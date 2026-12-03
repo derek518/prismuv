@@ -5,6 +5,7 @@ import io
 import json
 import re
 import secrets
+import time
 from typing import Any, Literal
 from urllib.parse import urljoin, urlparse
 
@@ -237,30 +238,7 @@ def _sanitize_site_for_user(site: dict[str, Any] | None, user: dict[str, Any]) -
     return out
 
 
-def inspect_site_install(site_id: str, raw_url: str) -> dict[str, Any]:
-    url_input = raw_url.strip()
-    if not url_input.startswith(("http://", "https://")):
-        url_input = f"https://{url_input}"
-    target_url = validate_public_http_url(url_input)
-
-    reachable = False
-    status_code = 0
-    html = ""
-    error_msg = ""
-    try:
-        resp = safe_http_request(
-            "GET",
-            target_url,
-            timeout=8.0,
-            max_redirects=3,
-            headers={"User-Agent": "PrismUV-InstallVerifier/2.0"},
-        )
-        status_code = resp.status_code
-        reachable = 200 <= status_code < 400
-        html = resp.text[:400_000]
-    except httpx.HTTPError as exc:
-        error_msg = str(exc)
-
+def _scan_html_tags(site_id: str, html: str) -> tuple[bool, bool, bool, bool, bool]:
     has_single_js = f"/s/{site_id}/prismuv.js" in html or f"/p/{site_id}.js" in html
     has_script = has_single_js or "/prismuv.js" in html or "/f.js" in html or "pvuv.js" in html
     has_site_attr = (
@@ -271,6 +249,86 @@ def inspect_site_install(site_id: str, raw_url: str) -> dict[str, Any]:
     )
     has_error_queue = "__eq" in html or has_single_js
     has_adguard = "data-adguard" in html or has_single_js
+    return has_single_js, has_script, has_site_attr, has_error_queue, has_adguard
+
+
+def _header_str(headers: Any, key: str) -> str:
+    if not headers or not hasattr(headers, "get"):
+        return ""
+    val = headers.get(key)
+    return val.strip() if isinstance(val, str) else ""
+
+
+def inspect_site_install(site_id: str, raw_url: str) -> dict[str, Any]:
+    url_input = raw_url.strip()
+    if not url_input.startswith(("http://", "https://")):
+        url_input = f"https://{url_input}"
+    target_url = validate_public_http_url(url_input)
+
+    reachable = False
+    status_code = 0
+    html = ""
+    error_msg = ""
+    cf_cache = ""
+    x_cache = ""
+    age_raw = ""
+    try:
+        resp = safe_http_request(
+            "GET",
+            target_url,
+            timeout=12.0,
+            max_redirects=3,
+            headers={"User-Agent": "PrismUV-InstallVerifier/2.0"},
+        )
+        status_code = resp.status_code
+        reachable = 200 <= status_code < 400
+        html = resp.text[:400_000]
+        hdrs = getattr(resp, "headers", None)
+        cf_cache = _header_str(hdrs, "cf-cache-status")
+        x_cache = _header_str(hdrs, "x-cache")
+        age_raw = _header_str(hdrs, "age")
+    except httpx.HTTPError as exc:
+        error_msg = str(exc)
+
+    has_single_js, has_script, has_site_attr, has_error_queue, has_adguard = _scan_html_tags(site_id, html)
+    cdn_cache_age = int(age_raw) if age_raw.isdigit() else None
+    stale_cdn_hit = (
+        (cf_cache.upper() in {"HIT", "STALE", "UPDATING", "REVALIDATED"})
+        or ("HIT" in x_cache.upper())
+        or (cdn_cache_age is not None and cdn_cache_age > 0)
+    )
+    cdn_cache_bypassed = False
+    if reachable and not (has_script and has_site_attr) and stale_cdn_hit:
+        sep = "&" if "?" in target_url else "?"
+        bust_url = f"{target_url}{sep}_pv_verify={int(time.time())}"
+        try:
+            bust_resp = safe_http_request(
+                "GET",
+                bust_url,
+                timeout=12.0,
+                max_redirects=3,
+                headers={
+                    "User-Agent": "PrismUV-InstallVerifier/2.0",
+                    "Cache-Control": "no-cache",
+                    "Pragma": "no-cache",
+                },
+            )
+            if 200 <= bust_resp.status_code < 400:
+                bust_html = bust_resp.text[:400_000]
+                b_single, b_script, b_site, b_eq, b_ag = _scan_html_tags(site_id, bust_html)
+                if b_script and b_site:
+                    html = bust_html
+                    status_code = bust_resp.status_code
+                    has_single_js, has_script, has_site_attr, has_error_queue, has_adguard = (
+                        b_single,
+                        b_script,
+                        b_site,
+                        b_eq,
+                        b_ag,
+                    )
+                    cdn_cache_bypassed = True
+        except httpx.HTTPError:
+            pass
 
     sdk_url = ""
     sdk_status_code = 0
@@ -322,7 +380,11 @@ def inspect_site_install(site_id: str, raw_url: str) -> dict[str, Any]:
     if error_msg:
         msg = error_msg
     elif verified:
-        msg = "SDK tag and live bundle verified"
+        if cdn_cache_bypassed:
+            age_txt = f" age {cdn_cache_age}s" if cdn_cache_age is not None else ""
+            msg = f"SDK tag and live bundle verified on origin (bypassed stale CDN cache{age_txt}; purge CDN cache so all visitors receive it immediately)"
+        else:
+            msg = "SDK tag and live bundle verified"
     elif has_script and has_site_attr and sdk_fail_open:
         msg = "SDK tag found, but endpoint returned a fail_open stub (check Worker PRISMUV_UPSTREAM)"
     elif has_script and has_site_attr and not sdk_live:
@@ -343,6 +405,8 @@ def inspect_site_install(site_id: str, raw_url: str) -> dict[str, Any]:
         "sdk_status_code": sdk_status_code,
         "sdk_live": sdk_live,
         "sdk_fail_open": sdk_fail_open,
+        "cdn_cache_bypassed": cdn_cache_bypassed,
+        "cdn_cache_age": cdn_cache_age,
         "verified": verified,
         "message": msg,
     }

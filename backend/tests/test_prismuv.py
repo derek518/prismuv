@@ -2104,6 +2104,56 @@ def test_verify_install_rejects_fail_open_stub_and_accepts_live_sdk() -> None:
             assert d_next["verified"] is True
 
 
+def test_verify_install_bypasses_stale_cdn_cache() -> None:
+    from unittest.mock import MagicMock, patch
+
+    repo = FakeRepo()
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+    )
+    app = create_app(cfg, repo=repo)
+
+    def make_resp(text: str, headers: dict[str, str] | None = None) -> MagicMock:
+        resp = MagicMock()
+        resp.status_code = 200
+        resp.text = text
+        resp.headers = headers or {}
+        return resp
+
+    stale_html = "<html><head><title>AISignal</title></head><body>cached</body></html>"
+    origin_html = '<html><head><script defer src="/_t/f.js" data-site="lokadrop"></script></head></html>'
+    real_js = '(function(){loadAds(true,{verdict:"clean",allow_ads:true,mode:"shadow"});})();' + ("x" * 1200)
+
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        with (
+            patch("prismuv_api.routes.sites.validate_public_http_url", side_effect=lambda u: u),
+            patch(
+                "prismuv_api.routes.sites.safe_http_request",
+                side_effect=[
+                    make_resp(stale_html, {"cf-cache-status": "HIT", "age": "1184"}),
+                    make_resp(origin_html, {"cf-cache-status": "MISS"}),
+                    make_resp(real_js),
+                ],
+            ) as mock_req,
+        ):
+            r = client.post("/v1/sites/lokadrop/verify-install", json={"url": "https://lokadrop.com/"})
+            assert r.status_code == 200
+            d = r.json()
+            assert d["verified"] is True
+            assert d["has_script"] is True
+            assert d["has_site_attr"] is True
+            assert d["sdk_live"] is True
+            assert d["cdn_cache_bypassed"] is True
+            assert d["cdn_cache_age"] == 1184
+            assert "stale CDN cache" in d["message"]
+            assert "_pv_verify=" in mock_req.call_args_list[1].args[1]
+
+
 def test_growth_copilot_generate_apply_and_assets() -> None:
     from unittest.mock import MagicMock, patch
     from prismuv_api.scheduler import check_active_sites_sdk_health
