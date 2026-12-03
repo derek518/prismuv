@@ -791,6 +791,9 @@ export interface AiVisibilitySummaryResponse {
   ai_ref_conversions_30d: number;
   engines: {
     google_ai_overview: boolean;
+    google_ai_overview_provider?: 'dataforseo' | 'serper' | 'none';
+    chatgpt_web_search?: boolean;
+    serper_serp?: boolean;
     perplexity_sonar: boolean;
   };
   top_competitors: AiCitationDomainStat[];

@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 
 DATAFORSEO_SEARCH_VOLUME_URL = "https://api.dataforseo.com/v3/keywords_data/google_ads/search_volume/live"
 DATAFORSEO_RANKED_KEYWORDS_URL = "https://api.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live"
+DATAFORSEO_SERP_ADVANCED_URL = "https://api.dataforseo.com/v3/serp/google/organic/live/advanced"
+DATAFORSEO_CHATGPT_LIVE_URL = "https://api.dataforseo.com/v3/ai_optimization/chat_gpt/llm_responses/live"
 SERPER_SEARCH_URL = "https://google.serper.dev/search"
 PERPLEXITY_CHAT_URL = "https://api.perplexity.ai/chat/completions"
 GSC_SITES_URL = "https://www.googleapis.com/webmasters/v3/sites"
@@ -676,6 +678,7 @@ def run_serper_ai_citation_check(
     *,
     site_name: str = "",
     country: str = "US",
+    engine: str = "google_ai_overview",
     client: httpx.Client | None = None,
 ) -> dict[str, Any]:
     if not settings.serper_enabled:
@@ -698,9 +701,221 @@ def run_serper_ai_citation_check(
             data.get("organic") or [],
             site_domains,
             terms,
+            engine=engine,
+            prompt=prompt,
+        )
+    finally:
+        if owns:
+            http_client.close()
+
+
+def run_dataforseo_ai_overview_check(
+    prompt: str,
+    site_domains: list[str],
+    brand_terms: list[str],
+    settings: Settings,
+    *,
+    site_name: str = "",
+    country: str = "US",
+    client: httpx.Client | None = None,
+) -> tuple[dict[str, Any], float]:
+    if not settings.dataforseo_enabled:
+        raise ValueError("DataForSEO credentials are not configured")
+    terms = _normalize_brand_terms(site_domains, brand_terms, site_name=site_name)
+    loc = _location_code_for_country(country)
+    body = [
+        {
+            "keyword": prompt[:300],
+            "location_code": loc,
+            "language_code": "en",
+            "depth": 10,
+            "load_async_ai_overview": True,
+        }
+    ]
+    owns = client is None
+    http_client = client or httpx.Client(timeout=35.0)
+    try:
+        resp = http_client.post(
+            DATAFORSEO_SERP_ADVANCED_URL,
+            auth=(settings.dataforseo_login.strip(), settings.dataforseo_password.strip()),
+            json=body,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        cost = float(payload.get("cost") or 0.0)
+        err = _extract_dfs_error(payload)
+        if err:
+            raise RuntimeError(err)
+
+        tasks = payload.get("tasks") or []
+        res_list = (tasks[0].get("result") or []) if tasks else []
+        raw_items = (res_list[0].get("items") or []) if res_list else []
+
+        ai_text_parts: list[str] = []
+        cited_sources: list[dict[str, str]] = []
+        seen_urls: set[str] = set()
+        organic_items: list[dict[str, Any]] = []
+
+        def _add_ref(ref: Any) -> None:
+            if not isinstance(ref, dict):
+                return
+            u = str(ref.get("url") or "").strip()
+            if not u.startswith(("http://", "https://")) or u in seen_urls:
+                return
+            seen_urls.add(u)
+            cited_sources.append({
+                "url": u[:500],
+                "title": str(ref.get("title") or ref.get("source") or "")[:180],
+                "domain": str(ref.get("domain") or _extract_domain(u))[:120],
+            })
+
+        def _walk_aio(node: Any) -> None:
+            if isinstance(node, list):
+                for entry in node:
+                    _walk_aio(entry)
+                return
+            if not isinstance(node, dict):
+                return
+            for key in ("markdown", "text", "title"):
+                v = node.get(key)
+                if isinstance(v, str) and v.strip():
+                    ai_text_parts.append(v.strip())
+            for r in node.get("references") or []:
+                _add_ref(r)
+            if node.get("items"):
+                _walk_aio(node["items"])
+
+        for entry in raw_items:
+            etype = str(entry.get("type") or "").lower()
+            if etype == "ai_overview":
+                _walk_aio(entry)
+            elif etype == "featured_snippet" and not ai_text_parts:
+                snippet_txt = " ".join(
+                    str(entry.get(k) or "").strip() for k in ("title", "description") if entry.get(k)
+                )
+                if snippet_txt:
+                    ai_text_parts.append(snippet_txt)
+                _add_ref({
+                    "url": entry.get("url"),
+                    "title": entry.get("title"),
+                    "domain": entry.get("domain"),
+                })
+            elif etype == "organic":
+                link = str(entry.get("url") or "").strip()
+                if link:
+                    organic_items.append({
+                        "position": int(entry.get("rank_group") or entry.get("rank_absolute") or (len(organic_items) + 1)),
+                        "title": str(entry.get("title") or ""),
+                        "link": link,
+                        "snippet": str(entry.get("description") or ""),
+                    })
+
+        parsed = _analyze_citation_payload(
+            " ".join(ai_text_parts),
+            cited_sources,
+            organic_items,
+            site_domains,
+            terms,
             engine="google_ai_overview",
             prompt=prompt,
         )
+        return parsed, round(cost, 6)
+    finally:
+        if owns:
+            http_client.close()
+
+
+def run_dataforseo_chatgpt_citation_check(
+    prompt: str,
+    site_domains: list[str],
+    brand_terms: list[str],
+    settings: Settings,
+    *,
+    site_name: str = "",
+    country: str = "US",
+    model_name: str = "gpt-4o-mini",
+    client: httpx.Client | None = None,
+) -> tuple[dict[str, Any], float]:
+    if not settings.dataforseo_enabled:
+        raise ValueError("DataForSEO credentials are not configured")
+    terms = _normalize_brand_terms(site_domains, brand_terms, site_name=site_name)
+    iso = (country or "US").strip().upper()[:2]
+    if iso == "UK":
+        iso = "GB"
+    body = [
+        {
+            "user_prompt": prompt[:500],
+            "model_name": model_name,
+            "web_search": True,
+            "web_search_country_iso_code": iso,
+            "max_output_tokens": 450,
+        }
+    ]
+    owns = client is None
+    http_client = client or httpx.Client(timeout=45.0)
+    try:
+        resp = http_client.post(
+            DATAFORSEO_CHATGPT_LIVE_URL,
+            auth=(settings.dataforseo_login.strip(), settings.dataforseo_password.strip()),
+            json=body,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        cost = float(payload.get("cost") or 0.0)
+        err = _extract_dfs_error(payload)
+        if err:
+            raise RuntimeError(err)
+
+        tasks = payload.get("tasks") or []
+        res_list = (tasks[0].get("result") or []) if tasks else []
+        first_res = res_list[0] if res_list and isinstance(res_list[0], dict) else {}
+
+        text_parts: list[str] = []
+        cited_sources: list[dict[str, str]] = []
+        seen_urls: set[str] = set()
+
+        for msg_item in first_res.get("items") or []:
+            if not isinstance(msg_item, dict):
+                continue
+            for sec in msg_item.get("sections") or []:
+                if not isinstance(sec, dict):
+                    continue
+                if isinstance(sec.get("text"), str) and sec["text"].strip():
+                    text_parts.append(sec["text"].strip())
+                for ann in sec.get("annotations") or []:
+                    if not isinstance(ann, dict):
+                        continue
+                    u = str(ann.get("url") or "").strip()
+                    if u.startswith(("http://", "https://")) and u not in seen_urls:
+                        seen_urls.add(u)
+                        cited_sources.append({
+                            "url": u[:500],
+                            "title": str(ann.get("title") or "")[:180],
+                            "domain": _extract_domain(u)[:120],
+                        })
+
+        search_pool: list[dict[str, Any]] = []
+        for idx, sr in enumerate(first_res.get("search_results") or [], start=1):
+            if isinstance(sr, dict) and str(sr.get("url") or "").startswith(("http://", "https://")):
+                search_pool.append({
+                    "position": idx,
+                    "title": str(sr.get("title") or ""),
+                    "link": str(sr.get("url") or "").strip(),
+                    "snippet": str(sr.get("description") or sr.get("snippet") or ""),
+                })
+
+        parsed = _analyze_citation_payload(
+            " ".join(text_parts),
+            cited_sources,
+            search_pool,
+            site_domains,
+            terms,
+            engine="chatgpt_web_search",
+            prompt=prompt,
+        )
+        # search_results order in ChatGPT is discovery context, not Google SERP organic rank
+        parsed["organic_rank"] = None
+        return parsed, round(cost, 6)
     finally:
         if owns:
             http_client.close()

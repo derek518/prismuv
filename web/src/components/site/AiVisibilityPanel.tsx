@@ -24,7 +24,7 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
   const { tr } = useI18n();
   const [summary, setSummary] = useState<AiVisibilitySummaryResponse | null>(null);
   const [promptInput, setPromptInput] = useState('');
-  const [engine, setEngine] = useState<'auto' | 'google_ai_overview' | 'perplexity_sonar'>('auto');
+  const [engine, setEngine] = useState<'auto' | 'google_ai_overview' | 'chatgpt_web_search' | 'serper_serp' | 'perplexity_sonar'>('auto');
   const [busy, setBusy] = useState<'' | 'seed' | 'add' | 'check'>('');
   const [notice, setNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -91,7 +91,7 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
     setNotice('');
     setErrorMsg('');
     try {
-      const res = await apiFetch<{ checked: number; summary: AiVisibilitySummaryResponse }>(
+      const res = await apiFetch<{ checked: number; cost_usd?: number; summary: AiVisibilitySummaryResponse }>(
         `/v1/sites/${site.site_id}/ai-visibility/check`,
         {
           method: 'POST',
@@ -103,10 +103,11 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
         }
       );
       setSummary(res.summary);
+      const costSuffix = res.cost_usd && res.cost_usd > 0 ? ` ($${res.cost_usd.toFixed(4)})` : '';
       setNotice(
         tr(
-          `Ran ${res.checked} live AI Answer & citation check(s).`,
-          `已完成 ${res.checked} 次实时 AI 回答引用检测与竞品源抓取。`
+          `Ran ${res.checked} live AI Answer & citation check(s)${costSuffix}.`,
+          `已完成 ${res.checked} 次实时 AI 回答引用检测与竞品源抓取${costSuffix}。`
         )
       );
     } catch (err: unknown) {
@@ -122,7 +123,19 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
   };
 
   const prompts = summary?.prompts || [];
-  const engines = summary?.engines || { google_ai_overview: false, perplexity_sonar: false };
+  const engines = summary?.engines || {
+    google_ai_overview: false,
+    google_ai_overview_provider: 'none',
+    chatgpt_web_search: false,
+    serper_serp: false,
+    perplexity_sonar: false,
+  };
+  const aioProvLabel =
+    engines.google_ai_overview_provider === 'dataforseo'
+      ? 'READY · DataForSEO'
+      : engines.google_ai_overview_provider === 'serper'
+      ? 'READY · Serper'
+      : 'OFF';
 
   return (
     <section className="panel space-y-5 overflow-hidden p-5 sm:p-6">
@@ -130,12 +143,12 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
         <div>
           <h2 className="flex items-center gap-2 text-[16px] font-semibold">
             <Bot className="h-4 w-4 text-[var(--spec-human)]" />
-            {tr('AI Answer Citation & Share-of-Voice Tracker', 'AI 回答引用率与声量占有率追踪 (Google AI Overview / Perplexity)')}
+            {tr('AI Answer Citation & Share-of-Voice Tracker', 'AI 回答引用率与声量占有率追踪 (Google AI Overview / ChatGPT)')}
           </h2>
           <p className="mt-1 text-[13px] text-[var(--ink-secondary)]">
             {tr(
-              'Probes live Google AI Overviews & Answer Boxes (plus optional Perplexity Sonar) to see if your brand is cited, which competitors appear, and which Reddit/G2/GitHub pages AI models trust.',
-              '自动检测真实买家提问下的 Google AI Overview / 精选摘要（及可选 Perplexity Sonar）是否提及或引用你的域名，定位竞品信源与 Reddit/GitHub 等权威媒体渠道。'
+              'Probes live Google AI Overviews and ChatGPT Web Search (powered directly by your DataForSEO credentials — zero extra API keys required) to track brand citations, competitors, and Reddit/G2/GitHub authority sources.',
+              '直接复用现有 DataForSEO 凭据，实时探测 Google AI Overview 与 ChatGPT 联网搜索中的品牌提及、域名直链引用、竞品分布及 Reddit/G2/GitHub 高权重信源。'
             )}
           </p>
         </div>
@@ -148,17 +161,22 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
                 : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'
             }`}
           >
-            AI Overview: {engines.google_ai_overview ? 'READY' : 'OFF'}
+            Google AI Overview: {aioProvLabel}
           </span>
           <span
             className={`rounded px-2 py-0.5 ${
-              engines.perplexity_sonar
+              engines.chatgpt_web_search
                 ? 'bg-[var(--spec-crawler-soft)] text-[var(--spec-crawler)]'
                 : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'
             }`}
           >
-            Perplexity: {engines.perplexity_sonar ? 'READY' : 'OPTIONAL'}
+            ChatGPT Web: {engines.chatgpt_web_search ? 'READY' : 'OFF'}
           </span>
+          {engines.perplexity_sonar && (
+            <span className="rounded bg-[var(--spec-crawler-soft)] px-2 py-0.5 text-[var(--spec-crawler)]">
+              Perplexity: READY
+            </span>
+          )}
         </div>
       </div>
 
@@ -217,18 +235,32 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
         </form>
 
         <div className="flex flex-wrap items-center gap-2">
-          {engines.perplexity_sonar && (
-            <select
-              aria-label={tr('Select AI Citation engine', '选择 AI 检测引擎')}
-              value={engine}
-              onChange={(e) => setEngine(e.target.value as typeof engine)}
-              className="min-h-[38px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 text-[12px]"
-            >
-              <option value="auto">{tr('Auto (All Active)', '自动（全部可用引擎）')}</option>
-              <option value="google_ai_overview">Google AI Overview (Serper)</option>
+          <select
+            aria-label={tr('Select AI Citation engine', '选择 AI 检测引擎')}
+            value={engine}
+            onChange={(e) => setEngine(e.target.value as typeof engine)}
+            className="min-h-[38px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 text-[12px]"
+          >
+            <option value="auto">
+              {engines.google_ai_overview_provider === 'dataforseo'
+                ? tr('Auto (Google AI Overview · DataForSEO)', '自动（Google AI Overview · DataForSEO）')
+                : tr('Auto (Best Active Engine)', '自动（优先可用 AI 引擎）')}
+            </option>
+            <option value="google_ai_overview">
+              {engines.google_ai_overview_provider === 'dataforseo'
+                ? 'Google AI Overview (DataForSEO)'
+                : 'Google AI Overview'}
+            </option>
+            {engines.chatgpt_web_search && (
+              <option value="chatgpt_web_search">ChatGPT Web Search (gpt-4o-mini)</option>
+            )}
+            {engines.serper_serp && (
+              <option value="serper_serp">Google Top-10 Competitor Pool (Serper)</option>
+            )}
+            {engines.perplexity_sonar && (
               <option value="perplexity_sonar">Perplexity Sonar</option>
-            </select>
-          )}
+            )}
+          </select>
           <button type="button" disabled={!!busy} onClick={handleAutoSeed} className="btn-secondary min-h-[38px] text-[12px]">
             <Sparkles className="h-3.5 w-3.5" />
             {busy === 'seed' ? tr('Generating...', '生成中...') : tr('Auto-Generate Prompts', '自动生成高意图提问')}

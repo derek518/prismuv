@@ -137,5 +137,5 @@
    - **Overview 全量环比徽章** + **Search & GEO 30/90 天历史走势图与版本发版竖线标记**；MCP 扩充至 **33 项工具**。
 2. **Phase 4B（本轮上线）**：
    - **全站 `/sitemap.xml` 批量 GEO 巡检与最差页面排行**（递归解析 `<sitemapindex>` / `<urlset>`，并发诊断 SSR 字数密度、JSON-LD、跨页重复 Title/Meta 与非 HTML 过滤），并一键生成全站级 **`public/llms-full.txt`**。
-   - **Google AI Overview + 可选 Perplexity Sonar 品牌引用率与声量占有率（Share-of-Voice）追踪**（零额外收费复用 Serper `aiOverview` / `answerBox` / Top-10，同时识别竞品域名及 Reddit/G2/GitHub 等高权重第三方权威平台，联动 30 天真实 AI 引流 UV 与 Growth Copilot 工单）；MCP 扩充至 **36 项工具**。
+   - **Google AI Overview + ChatGPT Web Search 品牌引用率与声量占有率（Share-of-Voice）追踪**（直接复用已有 `DATAFORSEO_LOGIN/PASSWORD` 开启 `load_async_ai_overview` 与 ChatGPT `gpt-4o-mini` 联网检索，零额外第三方 Key；Serper 作为免费竞品池补充、Perplexity 作为可选扩展，识别竞品域名及 Reddit/G2/GitHub 等高权重信源，联动 30 天真实 AI 引流 UV 与 Growth Copilot 工单）；MCP 扩充至 **36 项工具**。
 

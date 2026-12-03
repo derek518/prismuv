@@ -438,13 +438,13 @@ const TOOLS = [
   },
   {
     name: 'run_ai_citation_check',
-    description: 'Probe Google AI Overview (Serper) and/or Perplexity Sonar across monitored buyer prompts for brand mentions, domain citations & competitors.',
+    description: 'Probe Google AI Overview (DataForSEO load_async_ai_overview) and/or ChatGPT Web Search across monitored buyer prompts for brand mentions, domain citations & competitors.',
     inputSchema: {
       type: 'object',
       properties: {
         site_id: { type: 'string' },
         limit: { type: 'number', description: 'Max prompts to probe 1..10 (default 5)' },
-        engine: { type: 'string', description: 'auto | google_ai_overview | perplexity_sonar' },
+        engine: { type: 'string', description: 'auto | google_ai_overview | chatgpt_web_search | serper_serp | perplexity_sonar' },
       },
       required: ['site_id'],
     },

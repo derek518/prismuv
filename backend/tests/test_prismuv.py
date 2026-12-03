@@ -2833,3 +2833,191 @@ def test_sitemap_audit_and_ai_visibility_routes(tmp_path: Path) -> None:
 
         mon_id = sj["prompts"][0]["id"]
         assert client.delete(f"/v1/sites/lokadrop/ai-visibility/prompts/{mon_id}").status_code == 200
+
+
+def test_dataforseo_ai_overview_and_chatgpt_citation_parsers() -> None:
+    from unittest.mock import MagicMock
+    from prismuv_api.search_providers import (
+        run_dataforseo_ai_overview_check,
+        run_dataforseo_chatgpt_citation_check,
+    )
+
+    cfg = Settings(dataforseo_login="dfs-user", dataforseo_password="dfs-pass")
+    mock_http = MagicMock()
+
+    aio_payload = {
+        "status_code": 20000,
+        "cost": 0.004,
+        "tasks": [
+            {
+                "status_code": 20000,
+                "result": [
+                    {
+                        "items": [
+                            {
+                                "type": "ai_overview",
+                                "markdown": "For private local PDF processing in your browser, LokaDrop and PDF24 run without server uploads.",
+                                "items": [
+                                    {"type": "ai_overview_element", "text": "Both support instant client-side merging."},
+                                ],
+                                "references": [
+                                    {"domain": "reddit.com", "url": "https://www.reddit.com/r/privacy/comments/123", "title": "Local PDF tools"},
+                                    {"domain": "lokadrop.com", "url": "https://lokadrop.com/tools/merge-pdf?utm_source=aio", "title": "LokaDrop"},
+                                ],
+                            },
+                            {
+                                "type": "organic",
+                                "rank_group": 1,
+                                "title": "Smallpdf",
+                                "url": "https://smallpdf.com/merge-pdf",
+                                "description": "Online PDF tools.",
+                            },
+                            {
+                                "type": "organic",
+                                "rank_group": 3,
+                                "title": "LokaDrop",
+                                "url": "https://lokadrop.com/tools/merge-pdf",
+                                "description": "Client-side PDF tools.",
+                            },
+                        ]
+                    }
+                ],
+            }
+        ],
+    }
+    aio_resp = MagicMock()
+    aio_resp.json.return_value = aio_payload
+    mock_http.post.return_value = aio_resp
+
+    res_aio, cost_aio = run_dataforseo_ai_overview_check(
+        "best private pdf merger without uploading",
+        ["lokadrop.com"],
+        ["LokaDrop"],
+        cfg,
+        client=mock_http,
+    )
+    assert cost_aio == 0.004
+    assert res_aio["engine"] == "google_ai_overview"
+    assert res_aio["has_ai_answer"] is True
+    assert res_aio["brand_mentioned"] is True
+    assert res_aio["domain_cited"] is True
+    assert res_aio["citation_rank"] == 2
+    assert res_aio["organic_rank"] == 3
+    assert "reddit.com" in res_aio["third_party_sources"]
+    assert "smallpdf.com" in res_aio["competitor_domains"]
+
+    cgpt_payload = {
+        "status_code": 20000,
+        "cost": 0.0106,
+        "tasks": [
+            {
+                "status_code": 20000,
+                "result": [
+                    {
+                        "items": [
+                            {
+                                "type": "message",
+                                "sections": [
+                                    {
+                                        "type": "text",
+                                        "text": "You can use LokaDrop or Stirling PDF to merge files locally in browser.",
+                                        "annotations": [
+                                            {"title": "LokaDrop", "url": "https://lokadrop.com/tools/merge-pdf?utm_source=openai"},
+                                            {"title": "GitHub", "url": "https://github.com/Stirling-Tools/Stirling-PDF"},
+                                        ],
+                                    }
+                                ],
+                            }
+                        ],
+                        "search_results": [
+                            {"title": "Smallpdf", "url": "https://smallpdf.com/merge-pdf", "description": "Cloud PDF tool"},
+                        ],
+                    }
+                ],
+            }
+        ],
+    }
+    cgpt_resp = MagicMock()
+    cgpt_resp.json.return_value = cgpt_payload
+    mock_http.post.return_value = cgpt_resp
+
+    res_cgpt, cost_cgpt = run_dataforseo_chatgpt_citation_check(
+        "best private pdf merger without uploading",
+        ["lokadrop.com"],
+        ["LokaDrop"],
+        cfg,
+        client=mock_http,
+    )
+    assert cost_cgpt == 0.0106
+    assert res_cgpt["engine"] == "chatgpt_web_search"
+    assert res_cgpt["has_ai_answer"] is True
+    assert res_cgpt["brand_mentioned"] is True
+    assert res_cgpt["domain_cited"] is True
+    assert res_cgpt["citation_rank"] == 1
+    assert res_cgpt["organic_rank"] is None
+    assert "github.com" in res_cgpt["third_party_sources"]
+    assert "smallpdf.com" in res_cgpt["competitor_domains"]
+
+
+def test_dataforseo_ai_visibility_routes(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+        dataforseo_login="dfs-user",
+        dataforseo_password="dfs-pass",
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    mock_aio = ({
+        "engine": "google_ai_overview",
+        "prompt": "best private pdf tool",
+        "has_ai_answer": True,
+        "brand_mentioned": True,
+        "domain_cited": True,
+        "citation_rank": 1,
+        "organic_rank": 2,
+        "cited_urls": [{"url": "https://lokadrop.com/", "title": "LokaDrop", "domain": "lokadrop.com"}],
+        "competitor_domains": ["pdf24.org"],
+        "third_party_sources": ["reddit.com"],
+        "answer_excerpt": "LokaDrop runs 100% locally in your browser.",
+    }, 0.004)
+    mock_cgpt = ({
+        "engine": "chatgpt_web_search",
+        "prompt": "best private pdf tool",
+        "has_ai_answer": True,
+        "brand_mentioned": False,
+        "domain_cited": False,
+        "citation_rank": None,
+        "organic_rank": None,
+        "cited_urls": [{"url": "https://pdf24.org/", "title": "PDF24", "domain": "pdf24.org"}],
+        "competitor_domains": ["pdf24.org"],
+        "third_party_sources": ["github.com"],
+        "answer_excerpt": "PDF24 and Stirling PDF are popular offline tools.",
+    }, 0.0106)
+
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        client.post("/v1/sites/lokadrop/ai-visibility/prompts", json={"prompt": "best private pdf tool"})
+
+        with patch("prismuv_api.routes.search_intel.run_dataforseo_ai_overview_check", return_value=mock_aio):
+            r_aio = client.post("/v1/sites/lokadrop/ai-visibility/check", json={"limit": 1, "engine": "auto"})
+        assert r_aio.status_code == 200
+        assert r_aio.json()["cost_usd"] == 0.004
+        assert r_aio.json()["summary"]["engines"]["google_ai_overview_provider"] == "dataforseo"
+        assert r_aio.json()["summary"]["engines"]["chatgpt_web_search"] is True
+
+        with patch("prismuv_api.routes.search_intel.run_dataforseo_chatgpt_citation_check", return_value=mock_cgpt):
+            r_c = client.post("/v1/sites/lokadrop/ai-visibility/check", json={"limit": 1, "engine": "chatgpt_web_search"})
+        assert r_c.status_code == 200
+        assert r_c.json()["cost_usd"] == 0.0106
+        assert r_c.json()["summary"]["prompts"][0]["last_engine"] == "chatgpt_web_search"

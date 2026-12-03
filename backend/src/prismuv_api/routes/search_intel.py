@@ -27,6 +27,8 @@ from prismuv_api.search_providers import (
     generate_buyer_prompts,
     list_gsc_properties,
     match_gsc_property,
+    run_dataforseo_ai_overview_check,
+    run_dataforseo_chatgpt_citation_check,
     run_perplexity_citation_check,
     run_serper_ai_citation_check,
 )
@@ -57,7 +59,7 @@ class CreateAiPromptsRequest(BaseModel):
 class RunAiCitationCheckRequest(BaseModel):
     monitor_ids: list[str] = Field(default_factory=list, max_length=15)
     limit: int = Field(default=5, ge=1, le=10)
-    engine: Literal["auto", "google_ai_overview", "perplexity_sonar"] = "auto"
+    engine: Literal["auto", "google_ai_overview", "chatgpt_web_search", "serper_serp", "perplexity_sonar"] = "auto"
 
 
 def _require_write_token(user: dict[str, Any]) -> None:
@@ -436,7 +438,10 @@ def create_search_intel_router(
     def _ai_summary_with_engines(site_id: str, days: int = 30) -> dict[str, Any]:
         summary = repo.get_ai_visibility_summary(site_id, days=days)
         summary["engines"] = {
-            "google_ai_overview": settings.serper_enabled,
+            "google_ai_overview": settings.dataforseo_enabled or settings.serper_enabled,
+            "google_ai_overview_provider": "dataforseo" if settings.dataforseo_enabled else ("serper" if settings.serper_enabled else "none"),
+            "chatgpt_web_search": settings.dataforseo_enabled,
+            "serper_serp": settings.serper_enabled,
             "perplexity_sonar": settings.perplexity_enabled,
         }
         return summary
@@ -516,14 +521,39 @@ def create_search_intel_router(
         _require_write_token(user)
 
         req_engine = body.engine if body else "auto"
-        use_serper = req_engine in ("auto", "google_ai_overview") and settings.serper_enabled
-        use_pplx = (req_engine == "perplexity_sonar" or req_engine == "auto") and settings.perplexity_enabled
-        if req_engine == "google_ai_overview" and not settings.serper_enabled:
-            raise HTTPException(status_code=503, detail="SERPER_API_KEY is not configured on this server.")
-        if req_engine == "perplexity_sonar" and not settings.perplexity_enabled:
-            raise HTTPException(status_code=503, detail="PERPLEXITY_API_KEY is not configured on this server.")
-        if not use_serper and not use_pplx:
-            raise HTTPException(status_code=503, detail="No AI Citation provider (Serper or Perplexity) is configured.")
+        use_dfs_aio = False
+        use_dfs_chatgpt = False
+        use_serper = False
+        use_pplx = False
+
+        if req_engine in ("auto", "google_ai_overview"):
+            if settings.dataforseo_enabled:
+                use_dfs_aio = True
+            elif settings.serper_enabled:
+                use_serper = True
+            elif req_engine == "google_ai_overview":
+                raise HTTPException(
+                    status_code=503,
+                    detail="Configure DataForSEO (recommended for Google AI Overview) or Serper credentials.",
+                )
+        elif req_engine == "chatgpt_web_search":
+            if not settings.dataforseo_enabled:
+                raise HTTPException(status_code=503, detail="DataForSEO credentials are not configured on this server.")
+            use_dfs_chatgpt = True
+        elif req_engine == "serper_serp":
+            if not settings.serper_enabled:
+                raise HTTPException(status_code=503, detail="SERPER_API_KEY is not configured on this server.")
+            use_serper = True
+        elif req_engine == "perplexity_sonar":
+            if not settings.perplexity_enabled:
+                raise HTTPException(status_code=503, detail="PERPLEXITY_API_KEY is not configured on this server.")
+            use_pplx = True
+
+        if not (use_dfs_aio or use_dfs_chatgpt or use_serper or use_pplx):
+            raise HTTPException(
+                status_code=503,
+                detail="No AI Citation provider (DataForSEO, Serper, or Perplexity) is configured.",
+            )
 
         monitors = repo.list_ai_prompt_monitors(site_id)
         if not monitors:
@@ -531,7 +561,7 @@ def create_search_intel_router(
             seeded = generate_buyer_prompts(site, kws)
             monitors = repo.upsert_ai_prompt_monitors(site_id, seeded) if seeded else []
         if not monitors:
-            return {"checked": 0, "summary": _ai_summary_with_engines(site_id, days=30)}
+            return {"checked": 0, "cost_usd": 0.0, "summary": _ai_summary_with_engines(site_id, days=30)}
 
         req_ids = set(body.monitor_ids if body else [])
         limit = body.limit if body else 5
@@ -543,42 +573,90 @@ def create_search_intel_router(
                 key=lambda m: (m.get("last_checked_at") is not None, m.get("last_checked_at") or ""),
             )[:limit]
 
-        calls_per_monitor = (1 if use_serper else 0) + (1 if use_pplx else 0)
         check_quota_or_402(
             user,
             settings,
             resource="serp_checks",
             current_count=repo.get_user_serp_checks_today(user["id"]),
-            adding=max(1, len(targets) * calls_per_monitor),
+            adding=max(1, len(targets)),
         )
 
+        if use_dfs_aio or use_dfs_chatgpt:
+            _, dfs_spent_today = repo.get_global_provider_usage_today("dataforseo")
+            if dfs_spent_today >= settings.max_daily_dataforseo_usd:
+                raise HTTPException(
+                    status_code=429,
+                    detail=f"Daily DataForSEO USD budget cap reached (${settings.max_daily_dataforseo_usd:.2f}).",
+                )
         if use_serper:
             serper_calls_today, _ = repo.get_global_provider_usage_today("serper")
             if serper_calls_today >= settings.max_daily_serper_calls:
                 raise HTTPException(status_code=429, detail="Daily Serper API quota cap reached.")
 
         checked = 0
+        total_cost = 0.0
+        last_err = ""
         site_domains = site.get("domains") or []
         site_name = str(site.get("name") or "")
         for m in targets:
-            if use_serper:
+            if use_dfs_aio:
+                _, dfs_spent_today = repo.get_global_provider_usage_today("dataforseo")
+                if dfs_spent_today >= settings.max_daily_dataforseo_usd:
+                    break
+                try:
+                    res, cost = run_dataforseo_ai_overview_check(
+                        m["prompt"],
+                        site_domains,
+                        m.get("brand_terms") or [],
+                        settings,
+                        site_name=site_name,
+                        country=m.get("country") or "US",
+                    )
+                    total_cost += cost
+                    repo.record_provider_usage(user["id"], "dataforseo", calls=1, cost_usd=cost)
+                    repo.save_ai_citation_run(site_id, m["id"], res)
+                    checked += 1
+                except Exception as exc:
+                    last_err = str(exc)
+            elif use_dfs_chatgpt:
+                _, dfs_spent_today = repo.get_global_provider_usage_today("dataforseo")
+                if dfs_spent_today >= settings.max_daily_dataforseo_usd:
+                    break
+                try:
+                    res, cost = run_dataforseo_chatgpt_citation_check(
+                        m["prompt"],
+                        site_domains,
+                        m.get("brand_terms") or [],
+                        settings,
+                        site_name=site_name,
+                        country=m.get("country") or "US",
+                    )
+                    total_cost += cost
+                    repo.record_provider_usage(user["id"], "dataforseo", calls=1, cost_usd=cost)
+                    repo.save_ai_citation_run(site_id, m["id"], res)
+                    checked += 1
+                except Exception as exc:
+                    last_err = str(exc)
+            elif use_serper:
                 serper_calls_today, _ = repo.get_global_provider_usage_today("serper")
-                if serper_calls_today < settings.max_daily_serper_calls:
-                    try:
-                        res = run_serper_ai_citation_check(
-                            m["prompt"],
-                            site_domains,
-                            m.get("brand_terms") or [],
-                            settings,
-                            site_name=site_name,
-                            country=m.get("country") or "US",
-                        )
-                        repo.record_provider_usage(user["id"], "serper", calls=1, cost_usd=0.0)
-                        repo.save_ai_citation_run(site_id, m["id"], res)
-                        checked += 1
-                    except Exception:
-                        pass
-            if use_pplx:
+                if serper_calls_today >= settings.max_daily_serper_calls:
+                    break
+                try:
+                    res = run_serper_ai_citation_check(
+                        m["prompt"],
+                        site_domains,
+                        m.get("brand_terms") or [],
+                        settings,
+                        site_name=site_name,
+                        country=m.get("country") or "US",
+                        engine="serper_serp" if req_engine == "serper_serp" else "google_ai_overview",
+                    )
+                    repo.record_provider_usage(user["id"], "serper", calls=1, cost_usd=0.0)
+                    repo.save_ai_citation_run(site_id, m["id"], res)
+                    checked += 1
+                except Exception as exc:
+                    last_err = str(exc)
+            elif use_pplx:
                 try:
                     res_p = run_perplexity_citation_check(
                         m["prompt"],
@@ -590,9 +668,16 @@ def create_search_intel_router(
                     repo.record_provider_usage(user["id"], "perplexity", calls=1, cost_usd=0.0)
                     repo.save_ai_citation_run(site_id, m["id"], res_p)
                     checked += 1
-                except Exception:
-                    pass
+                except Exception as exc:
+                    last_err = str(exc)
 
-        return {"checked": checked, "summary": _ai_summary_with_engines(site_id, days=30)}
+        if checked == 0 and last_err:
+            raise HTTPException(status_code=502, detail=f"AI citation check failed: {last_err}")
+
+        return {
+            "checked": checked,
+            "cost_usd": round(total_cost, 6),
+            "summary": _ai_summary_with_engines(site_id, days=30),
+        }
 
     return router

@@ -96,7 +96,7 @@ All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`)
 - `GET /v1/sites/{site_id}/quality?period=7d` — Bot score distribution, fired signals, suspicious sessions
 - `GET /v1/sites/{site_id}/crawlers?period=7d` — AI Edge crawlers + ChatGPT/Perplexity/Claude human referral conversions
 - `GET /v1/sites/{site_id}/geo/audits`, `POST /v1/sites/{site_id}/geo/audit`, `POST /v1/sites/{site_id}/geo/audit-sitemap` — Live 100-pt GEO citability & site-wide sitemap batch crawler
-- `GET /v1/sites/{site_id}/ai-visibility/summary`, `POST /v1/sites/{site_id}/ai-visibility/prompts`, `POST /v1/sites/{site_id}/ai-visibility/auto-seed`, `POST /v1/sites/{site_id}/ai-visibility/check` — Google AI Overview & Perplexity citation Share-of-Voice tracker
+- `GET /v1/sites/{site_id}/ai-visibility/summary`, `POST /v1/sites/{site_id}/ai-visibility/prompts`, `POST /v1/sites/{site_id}/ai-visibility/auto-seed`, `POST /v1/sites/{site_id}/ai-visibility/check` — Google AI Overview (`DataForSEO load_async_ai_overview`) & ChatGPT Web Search citation Share-of-Voice tracker
 - `GET /v1/sites/{site_id}/keywords?period=30d`, `POST /v1/sites/{site_id}/keywords`, `POST /v1/sites/{site_id}/keywords/check`, `POST /v1/sites/{site_id}/keywords/discover`, `POST /v1/sites/{site_id}/keywords/pull-ranked`, `POST /v1/sites/{site_id}/keywords/enrich` — DataForSEO volume/CPC, Serper Google rank & on-page keyword monitor
 - `GET /v1/sites/{site_id}/gsc/queries`, `POST /v1/sites/{site_id}/gsc/sync` — Google Search Console incoming queries correlated with clean human conversions
 - `GET /v1/sites/{site_id}/errors?period=7d` — Release-grouped JS errors & P75 LCP/INP/CLS
