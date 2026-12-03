@@ -96,11 +96,18 @@ export interface SiteOverviewResponse {
   goal_conversions: number;
   conversion_rate: number;
   revenue_usd: number;
+  verified_revenue_usd?: number;
+  payments_count?: number;
+  rpv_usd?: number;
   edge_ai_crawls: number;
   ai_ref_visits: number;
   open_js_errors: number;
   delta_clean_uv_pct: number;
   delta_purity_pts: number;
+  delta_conversion_pts?: number;
+  delta_ai_crawls_pct?: number;
+  delta_revenue_pct?: number;
+  delta_avg_duration_pct?: number;
 }
 
 export interface DemoPayload {
@@ -229,6 +236,7 @@ export interface BreakdownRow {
   conversions: number;
   conversion_rate: number;
   revenue_usd: number;
+  rpv_usd?: number;
 }
 
 export interface FunnelConfig {
@@ -526,10 +534,16 @@ export interface PlanTierInfo {
 export interface BillingStatusResponse {
   plan: string;
   role: string;
+  billing_provider?: string;
   subscription_status: string;
   plan_period_end: string | null;
   has_stripe_customer: boolean;
+  has_creem_customer?: boolean;
+  has_billing_portal?: boolean;
   stripe_enabled: boolean;
+  creem_enabled?: boolean;
+  billing_enabled?: boolean;
+  active_providers?: ('creem' | 'stripe')[];
   enforce_quotas: boolean;
   limits: PlanTierInfo;
   usage: {
@@ -541,6 +555,92 @@ export interface BillingStatusResponse {
     webhooks: number;
   };
   plans: PlanTierInfo[];
+}
+
+export interface PaymentConnectorRow {
+  id: string;
+  site_id: string;
+  provider: 'creem' | 'stripe';
+  enabled: boolean;
+  has_secret: boolean;
+  last_event_at: string | null;
+  total_events: number;
+  updated_at: string | null;
+}
+
+export interface RevenueSummaryResponse {
+  site_id: string;
+  period: string;
+  verified_revenue_usd: number;
+  gross_revenue_usd: number;
+  refunds_usd: number;
+  payments_count: number;
+  refunds_count: number;
+  attributed_payments: number;
+  attributed_pct: number;
+  clean_uv: number;
+  rpv_usd: number;
+  by_source: { source: string; revenue_usd: number; payments: number; clean_uv: number; rpv_usd: number }[];
+  by_channel: { channel: string; revenue_usd: number; payments: number; clean_uv: number; rpv_usd: number }[];
+  recent_payments: {
+    id: string;
+    provider: string;
+    external_order_id: string;
+    payment_type: string;
+    amount_usd: number;
+    currency: string;
+    attributed: boolean;
+    source: string;
+    channel_group: string;
+    ai_ref_source: string | null;
+    country: string;
+    entry_page: string;
+    occurred_at: string;
+  }[];
+}
+
+export interface KeywordHistoryPoint {
+  day: string;
+  match_score: number;
+  google_rank: number | null;
+  search_volume: number | null;
+  cpc_usd: number | null;
+  clean_uv: number;
+  organic_uv: number;
+  ai_ref_uv: number;
+  ai_crawl_hits: number;
+  conversions: number;
+  conversion_rate: number;
+}
+
+export interface KeywordHistoryResponse {
+  site_id: string;
+  keyword_id: string;
+  keyword: string;
+  target_path: string;
+  days: number;
+  points: KeywordHistoryPoint[];
+  releases: ReleasePin[];
+}
+
+export interface GeoTrendPoint {
+  id: string;
+  url: string;
+  path: string;
+  day: string;
+  created_at: string;
+  overall_score: number;
+  access_score: number;
+  schema_score: number;
+  citability_score: number;
+  signal_score: number;
+}
+
+export interface GeoTrendResponse {
+  site_id: string;
+  days: number;
+  points: GeoTrendPoint[];
+  releases: ReleasePin[];
 }
 
 export interface GrowthTaskImpactDelta {

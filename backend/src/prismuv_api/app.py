@@ -14,6 +14,7 @@ from prismuv_api.routes.copilot import create_copilot_router
 from prismuv_api.routes.docs_routes import create_docs_router
 from prismuv_api.routes.ingest import create_ingest_router
 from prismuv_api.routes.public_live import create_public_live_router
+from prismuv_api.routes.revenue import create_revenue_router
 from prismuv_api.routes.search_intel import create_search_intel_router
 from prismuv_api.routes.sites import create_sites_router
 from prismuv_api.scheduler import create_scheduler
@@ -148,6 +149,7 @@ def create_app(
     app.include_router(create_ingest_router(db_repo, batcher, cfg))
     app.include_router(create_public_live_router(db_repo))
     app.include_router(create_sites_router(db_repo, cfg, require_user, require_site_access))
+    app.include_router(create_revenue_router(db_repo, cfg, require_user, require_site_access))
     app.include_router(create_search_intel_router(db_repo, cfg, require_user, require_site_access))
     app.include_router(create_copilot_router(db_repo, cfg, require_user, require_site_access))
     app.include_router(create_billing_router(db_repo, cfg, require_user))

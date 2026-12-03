@@ -19,11 +19,14 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useI18n } from '@/components/I18nProvider';
+import { SearchGeoTrendChart } from '@/components/site/SearchGeoTrendChart';
 import { apiFetch, csvExportUrl, formatCompact, formatRelativeTime } from '@/lib/api';
 import type {
   CrawlersResponse,
   GeoAuditRecord,
+  GeoTrendResponse,
   GscQueryRow,
+  KeywordHistoryResponse,
   KeywordSuggestion,
   PeriodKey,
   SearchIntelStatus,
@@ -85,22 +88,41 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
   const [selectedAuditId, setSelectedAuditId] = useState('');
   const [auditing, setAuditing] = useState(false);
   const [auditErr, setAuditErr] = useState('');
+  const [selectedKeywordId, setSelectedKeywordId] = useState('');
+  const [kwHistory, setKwHistory] = useState<KeywordHistoryResponse | null>(null);
+  const [geoTrend, setGeoTrend] = useState<GeoTrendResponse | null>(null);
 
   const loadGeoState = async () => {
-    const [stRes, aRes, kRes, gRes] = await Promise.all([
+    const [stRes, aRes, kRes, gRes, gtRes] = await Promise.all([
       apiFetch<SearchIntelStatus>(`/v1/sites/${site.site_id}/search-intel/status`),
       apiFetch<{ audits: GeoAuditRecord[] }>(`/v1/sites/${site.site_id}/geo/audits`),
       apiFetch<{ keywords: SiteKeywordRow[] }>(`/v1/sites/${site.site_id}/keywords?period=${period}`),
       apiFetch<{ queries: GscQueryRow[] }>(`/v1/sites/${site.site_id}/gsc/queries?limit=100`),
+      apiFetch<GeoTrendResponse>(`/v1/sites/${site.site_id}/geo/trend?days=90`).catch(() => null),
     ]);
     setIntelStatus(stRes);
     setAudits(aRes.audits || []);
     if ((aRes.audits || []).length > 0) {
       setSelectedAuditId((prev) => (aRes.audits.some((a) => a.id === prev) ? prev : aRes.audits[0].id));
     }
-    setKeywords(kRes.keywords || []);
+    const kwList = kRes.keywords || [];
+    setKeywords(kwList);
+    if (kwList.length > 0) {
+      setSelectedKeywordId((prev) => (kwList.some((k) => k.id === prev) ? prev : kwList[0].id));
+    } else {
+      setSelectedKeywordId('');
+      setKwHistory(null);
+    }
     setGscQueries(gRes.queries || []);
+    setGeoTrend(gtRes);
   };
+
+  useEffect(() => {
+    if (!selectedKeywordId) return;
+    apiFetch<KeywordHistoryResponse>(`/v1/sites/${site.site_id}/keywords/${selectedKeywordId}/history?days=90`)
+      .then((res) => setKwHistory(res))
+      .catch(() => setKwHistory(null));
+  }, [site.site_id, selectedKeywordId]);
 
   useEffect(() => {
     setAuditUrl(defaultDomain ? `https://${defaultDomain}/` : '');
@@ -331,6 +353,9 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
       });
       setAudits((prev) => [res.audit, ...prev]);
       setSelectedAuditId(res.audit.id);
+      apiFetch<GeoTrendResponse>(`/v1/sites/${site.site_id}/geo/trend?days=90`)
+        .then((gt) => setGeoTrend(gt))
+        .catch(() => {});
     } catch (err: unknown) {
       setAuditErr(err instanceof Error ? err.message : tr('Audit failed', '体检请求失败'));
     } finally {
@@ -634,7 +659,13 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
                     </tr>
                   ) : (
                     keywords.map((k) => (
-                      <tr key={k.id}>
+                      <tr
+                        key={k.id}
+                        onClick={() => setSelectedKeywordId(k.id)}
+                        className={`cursor-pointer transition-colors hover:bg-[var(--bg-inset)] ${
+                          selectedKeywordId === k.id ? 'bg-[var(--bg-inset)]/80' : ''
+                        }`}
+                      >
                         <td className="px-4 py-2.5">
                           <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
                             <span>{k.keyword}</span>
@@ -735,6 +766,16 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
                   ))}
                 </div>
               </div>
+            )}
+
+            {keywords.length > 0 && kwHistory && (
+              <SearchGeoTrendChart
+                mode="keyword"
+                title={tr(`90d Rank & Fit Trend · "${kwHistory.keyword}"`, `90 天排名与页面匹配走势 · 「${kwHistory.keyword}」`)}
+                subtitle={tr('Click any keyword row above to inspect its multi-day trend and release pins', '点击上方任意关键词行即可切换查看该词历史排名与发版对比')}
+                keywordPoints={kwHistory.points}
+                releases={kwHistory.releases}
+              />
             )}
           </div>
         ) : (
@@ -965,6 +1006,16 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
                 )}
               </div>
             </div>
+
+            {geoTrend && geoTrend.points.length > 0 && (
+              <SearchGeoTrendChart
+                mode="geo"
+                title={tr('90d GEO Citability Score Trend', '90 天 GEO 评分历史变化曲线')}
+                subtitle={tr('Tracks overall score changes across site audits & deployed releases', '追踪每次页面改造与发版后的 GEO 综合评分走势')}
+                geoPoints={geoTrend.points}
+                releases={geoTrend.releases}
+              />
+            )}
           </div>
         )}
       </section>

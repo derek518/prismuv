@@ -1,9 +1,16 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Filter, Plus, Target, Trash2 } from 'lucide-react';
-import { apiFetch, formatCompact } from '@/lib/api';
-import type { FunnelConfig, FunnelReport, GoalRow, PeriodKey } from '@/lib/types';
+import { Check, Copy, DollarSign, Filter, Plus, Target, Trash2 } from 'lucide-react';
+import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
+import type {
+  FunnelConfig,
+  FunnelReport,
+  GoalRow,
+  PaymentConnectorRow,
+  PeriodKey,
+  RevenueSummaryResponse,
+} from '@/lib/types';
 import { useI18n } from '@/components/I18nProvider';
 
 interface SiteFunnelsTabProps {
@@ -12,11 +19,17 @@ interface SiteFunnelsTabProps {
 }
 
 export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const [funnels, setFunnels] = useState<FunnelConfig[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [report, setReport] = useState<FunnelReport | null>(null);
   const [goals, setGoals] = useState<GoalRow[]>([]);
+  const [connectors, setConnectors] = useState<PaymentConnectorRow[]>([]);
+  const [revSummary, setRevSummary] = useState<RevenueSummaryResponse | null>(null);
+  const [payProvider, setPayProvider] = useState<'creem' | 'stripe'>('creem');
+  const [paySecret, setPaySecret] = useState('');
+  const [origin, setOrigin] = useState('https://prismuv.com');
+  const [copiedKey, setCopiedKey] = useState('');
 
   const [fName, setFName] = useState('');
   const [fSteps, setFSteps] = useState('pageview, tool_run_success, tool_download_clicked');
@@ -26,12 +39,16 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
   const [notice, setNotice] = useState('');
 
   const loadMeta = async () => {
-    const [fRes, gRes] = await Promise.all([
+    const [fRes, gRes, cRes, rRes] = await Promise.all([
       apiFetch<{ funnels: FunnelConfig[] }>(`/v1/sites/${siteId}/funnels`),
       apiFetch<{ goals: GoalRow[] }>(`/v1/sites/${siteId}/goals?period=${period}`),
+      apiFetch<{ connectors: PaymentConnectorRow[] }>(`/v1/sites/${siteId}/revenue/connectors`).catch(() => ({ connectors: [] })),
+      apiFetch<RevenueSummaryResponse>(`/v1/sites/${siteId}/revenue/summary?period=${period}`).catch(() => null),
     ]);
     setFunnels(fRes.funnels);
     setGoals(gRes.goals);
+    setConnectors(cRes.connectors || []);
+    setRevSummary(rRes);
     if (fRes.funnels.length > 0) {
       setSelectedId((prev) => (fRes.funnels.some((x) => x.id === prev) ? prev : fRes.funnels[0].id));
     } else {
@@ -41,8 +58,42 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
   };
 
   useEffect(() => {
+    try {
+      setOrigin(window.location.origin);
+    } catch {}
     loadMeta().catch(() => {});
   }, [siteId, period]);
+
+  const copyText = (k: string, val: string) => {
+    navigator.clipboard?.writeText(val);
+    setCopiedKey(k);
+    setTimeout(() => setCopiedKey(''), 1800);
+  };
+
+  const savePayConnector = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setNotice('');
+    try {
+      await apiFetch(`/v1/sites/${siteId}/revenue/connectors/${payProvider}`, {
+        method: 'PUT',
+        body: JSON.stringify({ webhook_secret: paySecret.trim(), enabled: true }),
+      });
+      setPaySecret('');
+      setNotice(tr(`${payProvider.toUpperCase()} revenue webhook connector saved.`, `${payProvider.toUpperCase()} 真实支付 Webhook 归因已保存启用。`));
+      await loadMeta();
+    } catch (err: unknown) {
+      setNotice(err instanceof Error ? err.message : tr('Save failed', '保存失败'));
+    }
+  };
+
+  const removePayConnector = async (provider: 'creem' | 'stripe') => {
+    await apiFetch(`/v1/sites/${siteId}/revenue/connectors/${provider}`, { method: 'DELETE' });
+    await loadMeta();
+  };
+
+  const activeConn = connectors.find((c) => c.provider === payProvider);
+  const webhookUrl = `${origin}/t/pay/${siteId}/${payProvider}`;
+  const checkoutSnippet = `// Pass PrismUV visitor ID into ${payProvider === 'creem' ? 'Creem' : 'Stripe'} Checkout metadata\nmetadata: {\n  prism_vid: window.pvuv?.vid?.() || undefined,\n}`;
 
   useEffect(() => {
     if (!selectedId) return;
@@ -288,6 +339,171 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
             {tr('Add Goal', '添加目标')}
           </button>
         </form>
+      </section>
+
+      {/* Native Payment Revenue Attribution & RPV (Creem / Stripe) */}
+      <section className="panel space-y-5 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+          <div className="flex items-center gap-2">
+            <DollarSign className="h-5 w-5 text-[var(--spec-human)]" />
+            <div>
+              <h2 className="text-[16px] font-semibold">
+                {tr('Native Payment Revenue Attribution & RPV (Creem / Stripe)', '真实支付归因与每访客收入 RPV (Creem / Stripe)')}
+              </h2>
+              <p className="text-[12.5px] text-[var(--ink-secondary)]">
+                {tr(
+                  'Receive signed Creem or Stripe webhooks, deduct refunds automatically, and compute true USD Revenue Per Visitor across channels and AI referrals.',
+                  '接收 Creem / Stripe 签名 Webhook，自动扣除退款，直接算出 Google、ChatGPT、各来源与落地页的真实美元收入与 RPV。'
+                )}
+              </p>
+            </div>
+          </div>
+          <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
+            {(
+              [
+                ['creem', tr('Creem (Alipay/MoR)', 'Creem (支持支付宝提现)')],
+                ['stripe', 'Stripe'],
+              ] as const
+            ).map(([k, lbl]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setPayProvider(k)}
+                className={`rounded px-2.5 py-1 font-medium ${
+                  payProvider === k ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+                }`}
+              >
+                {lbl}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+          <div className="p-3.5">
+            <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Verified Revenue', '净确认收入')}</div>
+            <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
+              ${(revSummary?.verified_revenue_usd ?? 0).toFixed(2)}
+            </div>
+          </div>
+          <div className="p-3.5">
+            <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Revenue / Visitor (RPV)', '每人类访客收入 RPV')}</div>
+            <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-crawler)]">
+              ${(revSummary?.rpv_usd ?? 0).toFixed(2)}
+            </div>
+          </div>
+          <div className="p-3.5">
+            <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Paid Orders', '成交笔数')}</div>
+            <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold">
+              {revSummary?.payments_count ?? 0}
+              {(revSummary?.refunds_count ?? 0) > 0 && (
+                <span className="ml-1.5 text-[11.5px] font-normal text-[var(--spec-bot)]">
+                  (-{revSummary?.refunds_count} refund)
+                </span>
+              )}
+            </div>
+          </div>
+          <div className="p-3.5">
+            <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Visitor Attributed', '成功归因率')}</div>
+            <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold">
+              {revSummary?.attributed_pct ?? 0}%
+            </div>
+          </div>
+        </div>
+
+        <div className="grid gap-4 lg:grid-cols-12">
+          <form onSubmit={savePayConnector} className="space-y-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-4 lg:col-span-7">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+              <span className="font-semibold text-[var(--ink-primary)]">
+                {tr(`1. Paste Webhook URL into ${payProvider.toUpperCase()}`, `1. 在 ${payProvider.toUpperCase()} 后台填入此 Webhook 地址`)}
+              </span>
+              {activeConn?.has_secret && (
+                <span className="rounded bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--spec-human)]">
+                  {tr(`Active · ${activeConn.total_events} events`, `已连通 · ${activeConn.total_events} 笔`)}
+                  {activeConn.last_event_at ? ` · ${formatRelativeTime(activeConn.last_event_at, lang)}` : ''}
+                </span>
+              )}
+            </div>
+            <div className="flex items-center gap-2 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2">
+              <span className="min-w-0 flex-1 truncate font-mono text-[11.5px]">{webhookUrl}</span>
+              <button type="button" onClick={() => copyText('pay-wh', webhookUrl)} className="btn-secondary shrink-0 px-2.5 py-1 text-[11px]">
+                {copiedKey === 'pay-wh' ? <Check className="h-3 w-3 text-[var(--spec-human)]" /> : <Copy className="h-3 w-3" />}
+                {copiedKey === 'pay-wh' ? tr('Copied', '已复制') : tr('Copy', '复制')}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="password"
+                value={paySecret}
+                onChange={(e) => setPaySecret(e.target.value)}
+                placeholder={
+                  activeConn?.has_secret
+                    ? tr('Enter new webhook secret to rotate...', '输入新 Webhook Signing Secret 进行轮换...')
+                    : tr(`Paste ${payProvider.toUpperCase()} webhook signing secret...`, `粘贴 ${payProvider.toUpperCase()} Webhook Signing Secret...`)
+                }
+                className="min-h-[38px] min-w-[200px] flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[12px]"
+              />
+              <button type="submit" disabled={!paySecret.trim() && !activeConn?.has_secret} className="btn-primary text-[12px]">
+                {activeConn?.has_secret ? tr('Update Secret', '更新密钥') : tr('Save Connector', '保存连接器')}
+              </button>
+              {activeConn && (
+                <button
+                  type="button"
+                  onClick={() => removePayConnector(payProvider)}
+                  className="btn-secondary text-[12px] text-[var(--spec-bot)]"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              )}
+            </div>
+          </form>
+
+          <div className="space-y-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-4 lg:col-span-5">
+            <div className="flex items-center justify-between text-[12px]">
+              <span className="font-semibold text-[var(--ink-primary)]">
+                {tr('2. Pass visitor ID at checkout', '2. 结账时附带访客 ID (实现渠道归因)')}
+              </span>
+              <button type="button" onClick={() => copyText('pay-code', checkoutSnippet)} className="btn-secondary px-2 py-1 text-[11px]">
+                {copiedKey === 'pay-code' ? <Check className="h-3 w-3 text-[var(--spec-human)]" /> : <Copy className="h-3 w-3" />}
+                {copiedKey === 'pay-code' ? tr('Copied', '已复制') : tr('Copy JS', '复制')}
+              </button>
+            </div>
+            <pre className="overflow-x-auto rounded border border-[var(--border-hairline)] bg-[#040812] p-3 font-mono text-[11px] leading-relaxed text-[#D8EAE7]">
+              {checkoutSnippet}
+            </pre>
+          </div>
+        </div>
+
+        {revSummary && revSummary.by_source.length > 0 && (
+          <div className="overflow-x-auto rounded-md border border-[var(--border-hairline)]">
+            <table className="w-full text-left text-[12.5px]">
+              <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                <tr>
+                  <th className="px-4 py-2">{tr('Attributed Source', '归因来源')}</th>
+                  <th className="px-3 py-2 text-right">{tr('Human UV', '人类 UV')}</th>
+                  <th className="px-3 py-2 text-right">{tr('Orders', '订单')}</th>
+                  <th className="px-3 py-2 text-right">{tr('Revenue ($)', '净收入')}</th>
+                  <th className="px-4 py-2 text-right">{tr('RPV ($/UV)', '每访客收入 RPV')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-hairline)]">
+                {revSummary.by_source.map((row) => (
+                  <tr key={row.source}>
+                    <td className="px-4 py-2 font-mono font-semibold">{row.source}</td>
+                    <td className="tabular px-3 py-2 text-right">{formatCompact(row.clean_uv)}</td>
+                    <td className="tabular px-3 py-2 text-right">{row.payments}</td>
+                    <td className="tabular px-3 py-2 text-right font-mono font-semibold text-[var(--spec-human)]">
+                      ${row.revenue_usd.toFixed(2)}
+                    </td>
+                    <td className="tabular px-4 py-2 text-right font-mono font-semibold text-[var(--spec-crawler)]">
+                      ${row.rpv_usd.toFixed(2)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
     </div>
   );

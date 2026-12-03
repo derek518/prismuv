@@ -7,7 +7,7 @@ const base = getSiteBaseUrl();
 export const metadata: Metadata = {
   title: 'PrismUV — Pure Human Analytics, AdGuard Shield & GEO Radar',
   description:
-    'Separate real humans, AI crawlers, and bots with 1 line of JS (<4KB). Fail-Open AdGuard, GSC/SERP intel, Growth Copilot, and 30 MCP tools.',
+    'Separate real humans, AI crawlers, and bots with 1 line of JS (<4KB). Fail-Open AdGuard, Creem/Stripe RPV, Growth Copilot, and 33 MCP tools.',
   alternates: {
     canonical: '/',
   },
@@ -42,8 +42,8 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     qEn: 'Can AI coding assistants like Claude Code, Cursor, or Codex integrate and query PrismUV automatically?',
     qZh: 'Claude Code、Cursor 或 Codex 等 AI 编程工具能自动完成集成与查数吗？',
-    aEn: 'Yes. Point your coding agent to `/llms.txt` or `/docs/prismuv-skill.md`, or attach `prismuv-mcp` to unlock 30 live query and diagnostic tools including `get_realtime`, `get_funnel_report`, `get_ai_crawlers`, `pull_ranked_keywords`, `generate_growth_plan`, and `generate_geo_assets`.',
-    aZh: '可以。把 `/llms.txt` 或 `/docs/prismuv-skill.md` 发给 AI 助手即可自动在项目中加好单行 JS 与埋点；挂载 `prismuv-mcp` 还能解锁 30 个实时查询、关键词情报与 Growth Copilot 优化资产生成工具。',
+    aEn: 'Yes. Point your coding agent to `/llms.txt` or `/docs/prismuv-skill.md`, or attach `prismuv-mcp` to unlock 33 live query and diagnostic tools including `get_realtime`, `get_funnel_report`, `get_ai_crawlers`, `pull_ranked_keywords`, `generate_growth_plan`, `get_revenue_summary`, and `get_geo_trend`.',
+    aZh: '可以。把 `/llms.txt` 或 `/docs/prismuv-skill.md` 发给 AI 助手即可自动在项目中加好单行 JS 与埋点；挂载 `prismuv-mcp` 还能解锁 33 个实时查询、关键词趋势、真实付费 RPV 与 Growth Copilot 优化资产生成工具。',
   },
   {
     qEn: 'Does PrismUV store cookies or plaintext visitor IP addresses?',
@@ -54,8 +54,8 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     qEn: 'Are custom conversion funnels and webhook alerts included in self-hosted deployments?',
     qZh: '私有自部署版本是否包含自定义转化漏斗、收入归因与 Webhook 告警？',
-    aEn: 'All features — including 3-layer IVT scoring, multi-step funnels, revenue goals, DataForSEO/Serper/GSC search intelligence, Growth Copilot, webhooks, CSV export, and 30 MCP tools — are included out of the box with zero per-event fees.',
-    aZh: '全部包含。无论三层反爬、多步转化漏斗、DataForSEO/Serper/GSC 搜索情报、Growth Copilot 工单、Discord/Slack/飞书告警、CSV 导出还是 30 个 MCP 工具均开箱即用，无任何按事件收费限制。',
+    aEn: 'All features — including 3-layer IVT scoring, multi-step funnels, Creem/Stripe RPV attribution, DataForSEO/Serper/GSC search intelligence, Growth Copilot, webhooks, CSV export, and 33 MCP tools — are included out of the box with zero per-event fees.',
+    aZh: '全部包含。无论三层反爬、多步转化漏斗、Creem/Stripe 真实支付 RPV 归因、DataForSEO/Serper/GSC 搜索情报、Growth Copilot 工单、Discord/Slack/飞书告警、CSV 导出还是 33 个 MCP 工具均开箱即用，无任何按事件收费限制。',
   },
 ];
 
@@ -68,7 +68,7 @@ export default function HomePage() {
     operatingSystem: 'Linux, Docker, Web',
     url: `${base}/`,
     description:
-      'Optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard, GEO AI search radar, Growth Copilot, and 30-tool MCP server deployable with a 1-line single-file JS tag.',
+      'Optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard, Creem/Stripe RPV attribution, GEO AI radar, Growth Copilot, and 33-tool MCP server deployable with a 1-line JS tag.',
     offers: [
       { '@type': 'Offer', name: 'Self-Hosted Core', price: '0', priceCurrency: 'USD' },
       { '@type': 'Offer', name: 'Fleet Pro Studio', price: '19', priceCurrency: 'USD' },

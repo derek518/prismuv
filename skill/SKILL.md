@@ -69,6 +69,9 @@ window.pvuv?.('event', 'pro_upgrade', { revenue: 19.0, plan: 'pro' });
 
 // Tie anonymous visitor to authenticated user ID
 window.pvuv?.('identify', user.id, { plan: 'pro' });
+
+// Read PrismUV visitor ID for Creem / Stripe Checkout metadata attribution (RPV)
+const prismVid = window.pvuv?.vid?.();
 ```
 
 Check Fail-Open AdGuard status in React components:
@@ -78,7 +81,7 @@ const allowAds = window.__prismVerdict ? (window.__prismVerdict.shadow || window
 
 ---
 
-## 4. Open REST API & MCP Usage for AI Agents (30 MCP Tools)
+## 4. Open REST API & MCP Usage for AI Agents (33 MCP Tools)
 
 All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`) created under **Settings -> API Tokens**:
 
@@ -96,7 +99,9 @@ All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`)
 - `GET /v1/sites/{site_id}/keywords?period=30d`, `POST /v1/sites/{site_id}/keywords`, `POST /v1/sites/{site_id}/keywords/check`, `POST /v1/sites/{site_id}/keywords/discover`, `POST /v1/sites/{site_id}/keywords/pull-ranked`, `POST /v1/sites/{site_id}/keywords/enrich` — DataForSEO volume/CPC, Serper Google rank & on-page keyword monitor
 - `GET /v1/sites/{site_id}/gsc/queries`, `POST /v1/sites/{site_id}/gsc/sync` — Google Search Console incoming queries correlated with clean human conversions
 - `GET /v1/sites/{site_id}/errors?period=7d` — Release-grouped JS errors & P75 LCP/INP/CLS
-- `GET /v1/billing/status` & `POST /v1/billing/checkout` — Workspace plan quotas & Stripe billing
+- `GET /v1/billing/status`, `POST /v1/billing/checkout` & `POST /v1/billing/portal` — Workspace plan quotas & Creem/Stripe billing
+- `GET /v1/sites/{site_id}/revenue/summary?period=30d` & `POST /t/pay/{site_id}/creem|stripe` — Native Creem/Stripe payment webhook attribution & RPV
+- `GET /v1/sites/{site_id}/keywords/{keyword_id}/history?days=30` & `GET /v1/sites/{site_id}/geo/trend?days=90` — 30/90d rank & GEO score trends with release markers
 - `POST /v1/sites/{site_id}/verify-install` — Live HTML tag & SDK bundle validator (detects Cloudflare Worker `fail_open` stubs; returns `sdk_live`, `sdk_fail_open`, `sdk_url`, `sdk_status_code`)
 - `GET /v1/sites/{site_id}/copilot/tasks`, `POST /v1/sites/{site_id}/copilot/generate`, `PATCH /v1/sites/{site_id}/copilot/tasks/{task_id}` — Growth Copilot P0–P2 action plan & Before/After impact tracking
 - `POST /v1/sites/{site_id}/copilot/generate-assets` — Generate deployable `llms.txt`, `FAQPage` JSON-LD & `SoftwareApplication` JSON-LD

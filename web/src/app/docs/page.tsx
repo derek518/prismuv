@@ -7,7 +7,7 @@ const base = getSiteBaseUrl();
 export const metadata: Metadata = {
   title: 'Docs — 1-Line Single-JS Integration, REST API & AI MCP Guide',
   description:
-    'Integrate PrismUV analytics in 1 line (<script defer src="/s/SITE_ID/prismuv.js">) across HTML, Next.js, Cloudflare Workers, Vite, Astro, and WordPress. Explore /llms.txt, SKILL.md, and 30 MCP tools.',
+    'Integrate PrismUV analytics in 1 line (<script defer src="/s/SITE_ID/prismuv.js">) across HTML, Next.js, Cloudflare Workers, Vite, Astro, and WordPress. Explore /llms.txt, SKILL.md, and 33 MCP tools.',
   alternates: {
     canonical: '/docs',
   },
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     type: 'article',
     title: 'PrismUV Integration, API & AI Agent Guide',
     description:
-      '1-line single JS installation, custom conversion funnels, Fail-Open AdGuard, and 30-tool MCP setup for Claude Code, Cursor, and Codex.',
+      '1-line single JS installation, custom conversion funnels, Creem/Stripe RPV attribution, Fail-Open AdGuard, and 33-tool MCP setup.',
   },
 };
 
@@ -28,7 +28,7 @@ export default function DocsPortalPage() {
     url: `${base}/docs`,
     author: { '@type': 'Organization', name: 'PrismUV' },
     description:
-      'Step-by-step developer and AI agent documentation for installing PrismUV via /s/{site_id}/prismuv.js, querying /v1 REST API, and attaching the 30-tool prismuv-mcp server.',
+      'Step-by-step developer and AI agent documentation for installing PrismUV via /s/{site_id}/prismuv.js, querying /v1 REST API, and attaching the 33-tool prismuv-mcp server.',
   };
 
   return (

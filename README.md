@@ -1,6 +1,6 @@
 # PrismUV — Optical Web Analytics, IVT Shield & AI Search Radar
 
-Self-hosted, multi-tenant web analytics platform designed around optical traffic purity, three-layer invalid-traffic (IVT) scoring, Fail-Open AdGuard protection, AI/Search crawler visibility (GEO Radar), release-aware client JS crash capture, and MCP readiness.
+Self-hosted, multi-tenant web analytics platform designed around optical traffic purity, three-layer invalid-traffic (IVT) scoring, Fail-Open AdGuard protection, AI/Search crawler visibility (GEO Radar), Creem/Stripe payment revenue attribution (RPV), release-aware client JS crash capture, and 33 MCP tools.
 
 ## Quick Start (Docker Compose)
 

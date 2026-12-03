@@ -400,4 +400,17 @@ def create_search_intel_router(
         require_site_access(site_id, user, write=False)
         return {"site_id": site_id, "queries": repo.list_gsc_queries(site_id, limit=limit)}
 
+    @router.get("/sites/{site_id}/keywords/{keyword_id}/history")
+    def get_keyword_history(
+        site_id: str,
+        keyword_id: str,
+        days: int = Query(default=30, ge=7, le=180),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=False)
+        hist = repo.get_keyword_history(site_id, keyword_id, days=days)
+        if not hist:
+            raise HTTPException(status_code=404, detail="Tracked keyword not found")
+        return hist
+
     return router

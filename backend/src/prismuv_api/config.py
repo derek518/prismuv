@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     stripe_price_pro: str = ""
     stripe_price_enterprise: str = ""
 
+    creem_api_key: str = ""
+    creem_webhook_secret: str = ""
+    creem_product_pro: str = ""
+    creem_product_enterprise: str = ""
+    creem_test_mode: bool = False
+
     dataforseo_login: str = ""
     dataforseo_password: str = ""
     serper_api_key: str = ""
@@ -63,6 +69,21 @@ class Settings(BaseSettings):
             self.stripe_secret_key.strip()
             and (self.stripe_price_pro.strip() or self.stripe_price_enterprise.strip())
         )
+
+    @property
+    def creem_enabled(self) -> bool:
+        return bool(
+            self.creem_api_key.strip()
+            and (self.creem_product_pro.strip() or self.creem_product_enterprise.strip())
+        )
+
+    @property
+    def creem_api_base(self) -> str:
+        return "https://test-api.creem.io" if self.creem_test_mode else "https://api.creem.io"
+
+    @property
+    def billing_enabled(self) -> bool:
+        return self.creem_enabled or self.stripe_enabled
 
     @property
     def dataforseo_enabled(self) -> bool:

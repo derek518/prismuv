@@ -67,6 +67,9 @@ const MCP_TOOLS_SUMMARY = [
   ['list_growth_tasks', 'List Copilot work orders & Before/After deltas'],
   ['update_growth_task', 'Mark Copilot task applied with telemetry baseline'],
   ['generate_geo_assets', 'Generate llms.txt & FAQ/SoftwareApplication JSON-LD'],
+  ['get_revenue_summary', 'Verified Creem/Stripe revenue, refunds & RPV breakdown'],
+  ['get_keyword_history', '30d/90d keyword rank & fit snapshots + releases'],
+  ['get_geo_trend', 'Multi-day GEO citability score progression + releases'],
 ];
 
 function CodeSlab({
@@ -452,7 +455,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
             <div className="panel overflow-hidden">
               <div className="flex items-center gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-3 text-[13px] font-semibold">
                 <Bot className="h-4 w-4 text-[var(--spec-crawler)]" />
-                <span>{tr('Included MCP Tools (30 Tools)', '内置 30 个 MCP 观测与诊断工具')}</span>
+                <span>{tr('Included MCP Tools (33 Tools)', '内置 33 个 MCP 观测与诊断工具')}</span>
               </div>
               <div className="grid divide-y divide-[var(--border-hairline)] sm:grid-cols-2 sm:divide-x">
                 {MCP_TOOLS_SUMMARY.map(([name, desc]) => (

@@ -89,10 +89,11 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 ## Public Ingest Endpoints
 - `GET {b}/s/{{site_id}}/prismuv.js` — Canonical zero-config 1-line site-specific JS bundle (auto-configures `site_id`, `/t` endpoint, AdGuard mode, and AdSense client). Legacy `/p/{{site_id}}.js` and `/prismuv.js?site={{site_id}}` remain supported.
 - `GET {b}/prismuv.js` (alias `/f.js`) — Generic SDK bundle (<4KB gzip) configured via `?site=YOUR_SITE_ID` or `data-*` attributes.
-- `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`).
+- `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`). Client visitor ID available via `window.pvuv?.vid?.()` for Creem/Stripe checkout `metadata.prism_vid` revenue attribution.
 - `POST {b}/t/v` — Sub-50ms Fail-Open AdGuard check returning `{{ verdict, score, allow_ads, mode, shadow }}`.
 - `POST {b}/t/err` — Deduplicated frontend JS exception ingest tagged by `release`.
 - `POST {b}/t/edge` — Edge AI/Search crawler ingestion (`X-Prism-Edge-Secret` verified).
+- `POST {b}/t/pay/{{site_id}}/creem|stripe` — Signed payment webhook receiver deducting refunds and computing USD Revenue Per Visitor (RPV).
 
 ## Authenticated Analytics Endpoints (`/v1/*`)
 - `GET /v1/fleet/overview?period=24h|7d|30d|90d`
@@ -110,17 +111,18 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `GET /v1/sites/{{site_id}}/sessions/{{session_id}}`
 - `GET /v1/sites/{{site_id}}/adguard/simulate?period=7d`
 - `GET /v1/sites/{{site_id}}/crawlers?period=7d`
-- `GET /v1/sites/{{site_id}}/geo/audits` | `POST /v1/sites/{{site_id}}/geo/audit` — GEO citability score & recommendations
-- `GET /v1/sites/{{site_id}}/keywords?period=30d` | `POST /v1/sites/{{site_id}}/keywords` | `POST /v1/sites/{{site_id}}/keywords/check` | `POST /v1/sites/{{site_id}}/keywords/discover`
+- `GET /v1/sites/{{site_id}}/geo/audits` | `POST /v1/sites/{{site_id}}/geo/audit` | `GET /v1/sites/{{site_id}}/geo/trend?days=90` — GEO citability score, trend & recommendations
+- `GET /v1/sites/{{site_id}}/keywords?period=30d` | `POST /v1/sites/{{site_id}}/keywords` | `GET /v1/sites/{{site_id}}/keywords/{{keyword_id}}/history?days=30` | `POST /v1/sites/{{site_id}}/keywords/check` | `POST /v1/sites/{{site_id}}/keywords/discover`
 - `POST /v1/sites/{{site_id}}/keywords/pull-ranked` | `POST /v1/sites/{{site_id}}/keywords/enrich` — DataForSEO volume/CPC & Serper live Google rank
 - `GET /v1/sites/{{site_id}}/gsc/start` | `GET /v1/sites/{{site_id}}/gsc/queries` | `POST /v1/sites/{{site_id}}/gsc/sync` — Google Search Console incoming queries
+- `GET /v1/sites/{{site_id}}/revenue/summary?period=30d` | `GET/PUT/DELETE /v1/sites/{{site_id}}/revenue/connectors` — Creem/Stripe verified RPV revenue attribution
 - `GET /v1/sites/{{site_id}}/errors?period=7d`
 - `GET /v1/sites/{{site_id}}/export.csv?period=7d&kind=pages|sources|crawlers|errors`
 - `POST /v1/sites/{{site_id}}/self-test` — 6-point pipeline verification
 - `POST /v1/sites/{{site_id}}/verify-install` — Live HTML tag & SDK bundle validator (detects Worker `fail_open` stubs)
 - `GET /v1/sites/{{site_id}}/copilot/tasks` | `POST /v1/sites/{{site_id}}/copilot/generate` | `PATCH /v1/sites/{{site_id}}/copilot/tasks/{{task_id}}` — Growth Copilot optimization backlog & Before/After impact tracking
 - `POST /v1/sites/{{site_id}}/copilot/generate-assets` — Generate deployable `llms.txt`, `FAQPage` JSON-LD, and `SoftwareApplication` JSON-LD
-- `GET /v1/billing/status` | `POST /v1/billing/checkout` | `POST /v1/billing/portal`
+- `GET /v1/billing/status` | `POST /v1/billing/checkout` | `POST /v1/billing/portal` (Creem & Stripe)
 - `GET / POST / PATCH / DELETE /v1/webhooks`
 """
         return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
@@ -157,8 +159,8 @@ Works natively with Claude Code, Cursor, Windsurf, and OpenAI Codex CLI:
 }}
 ```
 
-## 3. Available MCP Tools (30 Tools)
-- `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`, `run_geo_audit`, `get_geo_audits`, `list_keywords`, `add_keywords`, `check_keywords`, `pull_ranked_keywords`, `enrich_keywords_serp`, `get_gsc_queries`, `generate_growth_plan`, `list_growth_tasks`, `update_growth_task`, `generate_geo_assets`.
+## 3. Available MCP Tools (33 Tools)
+- `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`, `run_geo_audit`, `get_geo_audits`, `list_keywords`, `add_keywords`, `check_keywords`, `pull_ranked_keywords`, `enrich_keywords_serp`, `get_gsc_queries`, `generate_growth_plan`, `list_growth_tasks`, `update_growth_task`, `generate_geo_assets`, `get_revenue_summary`, `get_keyword_history`, `get_geo_trend`.
 
 ## 4. One-Shot AI Coding Prompt
 Paste this prompt into Cursor / Claude Code / Codex:

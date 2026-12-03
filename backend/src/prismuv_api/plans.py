@@ -121,6 +121,17 @@ def verify_stripe_signature(
     return any(hmac.compare_digest(expected, candidate) for candidate in v1_sigs)
 
 
+def verify_creem_signature(
+    raw_body: bytes,
+    sig_header: str | None,
+    secret: str,
+) -> bool:
+    if not sig_header or not secret:
+        return False
+    expected = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(expected, sig_header.strip().lower())
+
+
 def _fernet_for_secret(secret: str) -> Fernet:
     key_bytes = base64.urlsafe_b64encode(hashlib.sha256(f"prismuv-gsc:{secret}".encode("utf-8")).digest())
     return Fernet(key_bytes)

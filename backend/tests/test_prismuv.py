@@ -46,6 +46,9 @@ class FakeRepo:
         self.gsc_connections: dict[str, dict[str, Any]] = {}
         self.gsc_queries: dict[str, list[dict[str, Any]]] = {}
         self.growth_recs: dict[str, dict[str, dict[str, Any]]] = {}
+        self.payment_connectors: dict[str, dict[str, dict[str, Any]]] = {}
+        self.revenue_payments: dict[str, list[dict[str, Any]]] = {}
+        self.keyword_snapshots: dict[str, list[dict[str, Any]]] = {}
 
     def close(self) -> None:
         pass
@@ -242,8 +245,12 @@ class FakeRepo:
 
     def get_site_overview(self, site_id: str, period: str = "7d") -> dict[str, Any]:
         open_errs = len([e for e in self.js_errors if e.get("site_id") == site_id and e.get("status", "open") == "open"])
+        pays = self.revenue_payments.get(site_id, [])
+        pay_rev = round(sum(float(p["amount_usd"]) for p in pays), 2)
+        clean_uv = 42
+        eff_rev = pay_rev if pays else 0.0
         return {
-            "clean_uv": 42,
+            "clean_uv": clean_uv,
             "clean_pv": 60,
             "raw_pv": 85,
             "purity_pct": 70.6,
@@ -251,6 +258,16 @@ class FakeRepo:
             "avg_duration_ms": 34000,
             "edge_ai_crawls": 12,
             "open_js_errors": open_errs,
+            "revenue_usd": eff_rev,
+            "verified_revenue_usd": pay_rev,
+            "payments_count": len(pays),
+            "rpv_usd": round(eff_rev / clean_uv, 4) if clean_uv > 0 else 0.0,
+            "delta_clean_uv_pct": 12.5,
+            "delta_purity_pts": 1.2,
+            "delta_conversion_pts": 2.4,
+            "delta_ai_crawls_pct": 20.0,
+            "delta_revenue_pct": 15.0,
+            "delta_avg_duration_pct": 5.0,
         }
 
     def get_site_pages(self, site_id: str, period: str = "7d", limit: int = 30) -> list[dict[str, Any]]:
@@ -444,17 +461,27 @@ class FakeRepo:
                 return u
         return None
 
+    def get_user_by_creem_customer(self, customer_id: str) -> dict[str, Any] | None:
+        for u in self.users.values():
+            if u.get("creem_customer_id") == customer_id:
+                return u
+        return None
+
     def update_user_billing(self, user_id: str, **kwargs: Any) -> dict[str, Any] | None:
         u = self.get_user_by_id(user_id)
         if not u:
             return None
-        for k in ("plan", "stripe_customer_id", "subscription_status"):
+        for k in ("plan", "billing_provider", "stripe_customer_id", "creem_customer_id", "subscription_status"):
             if kwargs.get(k) is not None:
                 u[k] = kwargs[k]
         if kwargs.get("clear_subscription"):
             u["stripe_subscription_id"] = None
-        elif kwargs.get("stripe_subscription_id") is not None:
-            u["stripe_subscription_id"] = kwargs["stripe_subscription_id"]
+            u["creem_subscription_id"] = None
+        else:
+            if kwargs.get("stripe_subscription_id") is not None:
+                u["stripe_subscription_id"] = kwargs["stripe_subscription_id"]
+            if kwargs.get("creem_subscription_id") is not None:
+                u["creem_subscription_id"] = kwargs["creem_subscription_id"]
         if kwargs.get("plan_period_end") is not None:
             u["plan_period_end"] = kwargs["plan_period_end"]
         return u
@@ -571,6 +598,20 @@ class FakeRepo:
             rec["last_match_score"] = match_score
             rec["last_checked_at"] = "2026-12-03T07:05:00+00:00"
             rec["last_signals"] = signals
+            snaps = self.keyword_snapshots.setdefault(keyword_id, [])
+            snaps.append({
+                "day": "2026-12-03",
+                "match_score": match_score,
+                "google_rank": rec.get("google_rank"),
+                "search_volume": rec.get("search_volume"),
+                "cpc_usd": rec.get("cpc_usd"),
+                "clean_uv": rec.get("clean_uv", 0),
+                "organic_uv": rec.get("organic_uv", 0),
+                "ai_ref_uv": rec.get("ai_ref_uv", 0),
+                "ai_crawl_hits": rec.get("ai_crawl_hits", 0),
+                "conversions": rec.get("conversions", 0),
+                "conversion_rate": rec.get("conversion_rate", 0.0),
+            })
 
     def update_keyword_serp_enrichment(
         self,
@@ -783,6 +824,209 @@ class FakeRepo:
 
     def delete_growth_recommendation(self, site_id: str, task_id: str) -> bool:
         return (self.growth_recs.get(site_id) or {}).pop(task_id, None) is not None
+
+    def list_site_payment_connectors(self, site_id: str) -> list[dict[str, Any]]:
+        return [
+            {
+                "id": c["id"],
+                "site_id": c["site_id"],
+                "provider": c["provider"],
+                "enabled": c["enabled"],
+                "has_secret": bool(c.get("webhook_secret_enc")),
+                "last_event_at": c.get("last_event_at"),
+                "total_events": c.get("total_events", 0),
+                "updated_at": c.get("updated_at"),
+            }
+            for c in sorted((self.payment_connectors.get(site_id) or {}).values(), key=lambda x: x["provider"])
+        ]
+
+    def get_site_payment_connector(self, site_id: str, provider: str) -> dict[str, Any] | None:
+        return (self.payment_connectors.get(site_id) or {}).get(provider)
+
+    def upsert_site_payment_connector(
+        self,
+        site_id: str,
+        provider: str,
+        *,
+        webhook_secret_enc: str | None,
+        enabled: bool = True,
+    ) -> dict[str, Any]:
+        bucket = self.payment_connectors.setdefault(site_id, {})
+        prev = bucket.get(provider) or {}
+        rec = {
+            "id": prev.get("id") or f"conn-{provider}",
+            "site_id": site_id,
+            "provider": provider,
+            "webhook_secret_enc": webhook_secret_enc or prev.get("webhook_secret_enc", ""),
+            "enabled": enabled,
+            "last_event_at": prev.get("last_event_at"),
+            "total_events": prev.get("total_events", 0),
+            "updated_at": "2026-12-03T12:00:00+00:00",
+        }
+        bucket[provider] = rec
+        return {
+            "id": rec["id"],
+            "site_id": site_id,
+            "provider": provider,
+            "enabled": enabled,
+            "has_secret": bool(rec["webhook_secret_enc"]),
+            "last_event_at": rec["last_event_at"],
+            "total_events": rec["total_events"],
+            "updated_at": rec["updated_at"],
+        }
+
+    def delete_site_payment_connector(self, site_id: str, provider: str) -> bool:
+        return (self.payment_connectors.get(site_id) or {}).pop(provider, None) is not None
+
+    def resolve_visitor_attribution(self, site_id: str, visitor_id: str | None) -> dict[str, Any]:
+        if visitor_id == "v-chat":
+            return {
+                "source": "chatgpt.com",
+                "channel_group": "AI Search",
+                "ai_ref_source": "chatgpt",
+                "country": "US",
+                "entry_page": "/tools/merge-pdf",
+                "utm_source": None,
+                "utm_campaign": None,
+            }
+        return {
+            "source": "(direct)",
+            "channel_group": "Direct",
+            "ai_ref_source": None,
+            "country": "XX",
+            "entry_page": "/",
+            "utm_source": None,
+            "utm_campaign": None,
+        }
+
+    def record_revenue_payment(
+        self,
+        site_id: str,
+        *,
+        provider: str,
+        external_event_id: str,
+        external_order_id: str,
+        payment_type: str,
+        amount_usd: float,
+        currency: str,
+        visitor_id: str | None,
+        customer_email_hash: str | None,
+        attribution: dict[str, Any],
+        occurred_at: datetime | None = None,
+    ) -> tuple[bool, dict[str, Any] | None]:
+        bucket = self.revenue_payments.setdefault(site_id, [])
+        if any(p["provider"] == provider and p["external_event_id"] == external_event_id for p in bucket):
+            return False, None
+        rec = {
+            "id": f"pay-{len(bucket) + 1}",
+            "site_id": site_id,
+            "provider": provider,
+            "external_event_id": external_event_id,
+            "external_order_id": external_order_id,
+            "payment_type": payment_type,
+            "amount_usd": round(float(amount_usd), 2),
+            "currency": currency,
+            "visitor_id": visitor_id,
+            "attributed": bool(visitor_id),
+            "source": attribution.get("source") or "(direct)",
+            "channel_group": attribution.get("channel_group") or "Direct",
+            "ai_ref_source": attribution.get("ai_ref_source"),
+            "country": attribution.get("country") or "XX",
+            "entry_page": attribution.get("entry_page") or "/",
+            "occurred_at": (occurred_at or datetime.now(timezone.utc)).isoformat(),
+        }
+        bucket.append(rec)
+        conn = (self.payment_connectors.get(site_id) or {}).get(provider)
+        if conn:
+            conn["total_events"] = int(conn.get("total_events") or 0) + 1
+            conn["last_event_at"] = rec["occurred_at"]
+        return True, rec
+
+    def get_site_revenue_summary(self, site_id: str, period: str = "30d") -> dict[str, Any]:
+        rows = self.revenue_payments.get(site_id, [])
+        clean_uv = 42
+        verified_rev = round(sum(float(r["amount_usd"]) for r in rows), 2)
+        gross_rev = round(sum(float(r["amount_usd"]) for r in rows if float(r["amount_usd"]) > 0), 2)
+        refunds = round(abs(sum(float(r["amount_usd"]) for r in rows if float(r["amount_usd"]) < 0)), 2)
+        pay_cnt = sum(1 for r in rows if float(r["amount_usd"]) > 0)
+        ref_cnt = sum(1 for r in rows if float(r["amount_usd"]) < 0)
+        attr_cnt = sum(1 for r in rows if float(r["amount_usd"]) > 0 and r.get("visitor_id"))
+        by_src_map: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            src = r["source"]
+            entry = by_src_map.setdefault(src, {"source": src, "revenue_usd": 0.0, "payments": 0, "clean_uv": 12 if src == "chatgpt.com" else 30, "rpv_usd": 0.0})
+            entry["revenue_usd"] = round(entry["revenue_usd"] + float(r["amount_usd"]), 2)
+            if float(r["amount_usd"]) > 0:
+                entry["payments"] += 1
+            entry["rpv_usd"] = round(entry["revenue_usd"] / entry["clean_uv"], 4) if entry["clean_uv"] > 0 else 0.0
+        return {
+            "site_id": site_id,
+            "period": period,
+            "verified_revenue_usd": verified_rev,
+            "gross_revenue_usd": gross_rev,
+            "refunds_usd": refunds,
+            "payments_count": pay_cnt,
+            "refunds_count": ref_cnt,
+            "attributed_payments": attr_cnt,
+            "attributed_pct": round((attr_cnt / pay_cnt) * 100.0, 1) if pay_cnt > 0 else 0.0,
+            "clean_uv": clean_uv,
+            "rpv_usd": round(verified_rev / clean_uv, 4) if clean_uv > 0 else 0.0,
+            "by_source": list(by_src_map.values()),
+            "by_channel": [],
+            "recent_payments": list(reversed(rows))[:15],
+        }
+
+    def get_keyword_history(self, site_id: str, keyword_id: str, days: int = 30) -> dict[str, Any] | None:
+        rec = (self.site_keywords.get(site_id) or {}).get(keyword_id)
+        if not rec:
+            return None
+        pts = list(self.keyword_snapshots.get(keyword_id) or [])
+        if not pts:
+            pts = [{
+                "day": "2026-12-03",
+                "match_score": int(rec.get("last_match_score") or 70),
+                "google_rank": rec.get("google_rank"),
+                "search_volume": rec.get("search_volume"),
+                "cpc_usd": rec.get("cpc_usd"),
+                "clean_uv": rec.get("clean_uv", 0),
+                "organic_uv": rec.get("organic_uv", 0),
+                "ai_ref_uv": rec.get("ai_ref_uv", 0),
+                "ai_crawl_hits": rec.get("ai_crawl_hits", 0),
+                "conversions": rec.get("conversions", 0),
+                "conversion_rate": rec.get("conversion_rate", 0.0),
+            }]
+        return {
+            "site_id": site_id,
+            "keyword_id": keyword_id,
+            "keyword": rec["keyword"],
+            "target_path": rec.get("target_path") or "/",
+            "days": days,
+            "points": pts,
+            "releases": [{"release_tag": "lokadrop-v1", "deployed_at": "2026-12-03T06:00:00+00:00"}],
+        }
+
+    def get_geo_score_trend(self, site_id: str, days: int = 90) -> dict[str, Any]:
+        audits = list(reversed(self.geo_audits.get(site_id) or []))
+        return {
+            "site_id": site_id,
+            "days": days,
+            "points": [
+                {
+                    "id": a["id"],
+                    "url": a["url"],
+                    "path": a.get("path") or "/",
+                    "day": "2026-12-03",
+                    "created_at": a["created_at"],
+                    "overall_score": a["overall_score"],
+                    "access_score": a["access_score"],
+                    "schema_score": a["schema_score"],
+                    "citability_score": a["citability_score"],
+                    "signal_score": a["signal_score"],
+                }
+                for a in audits
+            ],
+            "releases": [{"release_tag": "lokadrop-v1", "deployed_at": "2026-12-03T06:00:00+00:00"}],
+        }
 
 
 def test_scoring_layers_and_crawlers() -> None:
@@ -1870,3 +2114,212 @@ def test_copilot_ivt_and_meta_suboptimal_checks() -> None:
         errors=[],
     )
     assert "adguard_ivt" in {t["category"] for t in bot_tasks}
+
+
+def test_creem_checkout_portal_and_webhook(tmp_path: Path) -> None:
+    import hashlib
+    import hmac
+    from unittest.mock import MagicMock, patch
+    from prismuv_api.plans import verify_creem_signature
+
+    wh_secret = "creem_whsec_test_123"
+    assert verify_creem_signature(b'{"a":1}', hmac.new(wh_secret.encode(), b'{"a":1}', hashlib.sha256).hexdigest(), wh_secret) is True
+    assert verify_creem_signature(b'{"a":1}', "deadbeef", wh_secret) is False
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        admin_email="owner@prismuv.com",
+        admin_password="dev-password-123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+        enforce_plan_quotas=True,
+        creem_api_key="creem_test_key_123",
+        creem_webhook_secret=wh_secret,
+        creem_product_pro="prod_pro_creem",
+        creem_product_enterprise="prod_ent_creem",
+        creem_test_mode=True,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    def sign_creem(body_bytes: bytes) -> str:
+        return hmac.new(wh_secret.encode("utf-8"), body_bytes, hashlib.sha256).hexdigest()
+
+    with TestClient(app) as client:
+        reg = client.post("/auth/register", json={"email": "creem@prismuv.com", "password": "strong-password-1", "name": "Creem User"})
+        assert reg.status_code == 201
+        user_id = reg.json()["user"]["id"]
+
+        st = client.get("/v1/billing/status").json()
+        assert st["creem_enabled"] is True
+        assert st["billing_enabled"] is True
+        assert "creem" in st["active_providers"]
+
+        mock_co = MagicMock()
+        mock_co.status_code = 200
+        mock_co.json.return_value = {"id": "ch_test_1", "checkout_url": "https://checkout.creem.io/ch_test_1"}
+        with patch("prismuv_api.routes.billing.httpx.post", return_value=mock_co) as post_mock:
+            co = client.post("/v1/billing/checkout", json={"plan": "pro", "provider": "creem"})
+            assert co.status_code == 200
+            assert co.json()["url"] == "https://checkout.creem.io/ch_test_1"
+            assert "test-api.creem.io/v1/checkouts" in post_mock.call_args.args[0]
+
+        # Reject bad Creem signature
+        assert client.post("/v1/billing/webhook/creem", content=b"{}", headers={"creem-signature": "bad"}).status_code == 400
+
+        up_body = json.dumps({
+            "id": "evt_creem_1",
+            "eventType": "checkout.completed",
+            "object": {
+                "id": "ch_test_1",
+                "product": {"id": "prod_pro_creem"},
+                "customer": {"id": "cust_creem_1", "email": "creem@prismuv.com"},
+                "subscription": {"id": "sub_creem_1"},
+                "metadata": {"user_id": user_id, "target_plan": "pro"},
+            },
+        }).encode("utf-8")
+        wh1 = client.post("/v1/billing/webhook/creem", content=up_body, headers={"creem-signature": sign_creem(up_body)})
+        assert wh1.status_code == 200
+        assert wh1.json()["duplicate"] is False
+        assert client.post("/v1/billing/webhook/creem", content=up_body, headers={"creem-signature": sign_creem(up_body)}).json()["duplicate"] is True
+
+        st_after = client.get("/v1/billing/status").json()
+        assert st_after["plan"] == "pro"
+        assert st_after["billing_provider"] == "creem"
+        assert st_after["has_billing_portal"] is True
+
+        mock_portal = MagicMock()
+        mock_portal.status_code = 200
+        mock_portal.json.return_value = {"customer_portal_link": "https://creem.io/portal/cust_creem_1"}
+        with patch("prismuv_api.routes.billing.httpx.post", return_value=mock_portal):
+            portal = client.post("/v1/billing/portal")
+            assert portal.status_code == 200
+            assert portal.json()["url"] == "https://creem.io/portal/cust_creem_1"
+
+        cancel_body = json.dumps({
+            "id": "evt_creem_cancel",
+            "eventType": "subscription.canceled",
+            "object": {"id": "sub_creem_1", "customer": {"id": "cust_creem_1"}},
+        }).encode("utf-8")
+        assert client.post("/v1/billing/webhook/creem", content=cancel_body, headers={"creem-signature": sign_creem(cancel_body)}).status_code == 200
+        assert client.get("/v1/billing/status").json()["plan"] == "free"
+
+
+def test_revenue_connectors_attribution_and_trends(tmp_path: Path) -> None:
+    import hashlib
+    import hmac
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    site_creem_sec = "site_creem_secret_abc"
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+
+        put_res = client.put(
+            "/v1/sites/lokadrop/revenue/connectors/creem",
+            json={"webhook_secret": site_creem_sec, "enabled": True},
+        )
+        assert put_res.status_code == 200
+        assert put_res.json()["connector"]["has_secret"] is True
+
+        # Bad signature rejected
+        assert client.post("/t/pay/lokadrop/creem", content=b"{}", headers={"creem-signature": "wrong"}).status_code == 400
+
+        # Checkout payment with prism_vid attribution
+        pay_body = json.dumps({
+            "id": "evt_site_1",
+            "eventType": "checkout.completed",
+            "object": {
+                "order": {"id": "ord_1001", "amount": 2900, "currency": "USD"},
+                "customer": {"email": "buyer@example.com"},
+                "metadata": {"prism_vid": "v-chat"},
+            },
+        }).encode("utf-8")
+        sig1 = hmac.new(site_creem_sec.encode(), pay_body, hashlib.sha256).hexdigest()
+        r1 = client.post("/t/pay/lokadrop/creem", content=pay_body, headers={"creem-signature": sig1})
+        assert r1.status_code == 200
+        assert r1.json() == {"received": True, "duplicate": False, "attributed": True, "amount_usd": 29.0}
+
+        # Same order arriving via subscription.paid is deduplicated cleanly
+        sub_paid_body = json.dumps({
+            "id": "evt_site_2",
+            "eventType": "subscription.paid",
+            "object": {
+                "order": {"id": "ord_1001", "amount": 2900, "currency": "USD"},
+                "metadata": {"prism_vid": "v-chat"},
+            },
+        }).encode("utf-8")
+        sig2 = hmac.new(site_creem_sec.encode(), sub_paid_body, hashlib.sha256).hexdigest()
+        r2 = client.post("/t/pay/lokadrop/creem", content=sub_paid_body, headers={"creem-signature": sig2})
+        assert r2.status_code == 200
+        assert r2.json()["duplicate"] is True
+
+        # Partial refund deducts from net revenue
+        ref_body = json.dumps({
+            "id": "evt_site_ref",
+            "eventType": "refund.created",
+            "object": {
+                "order": {"id": "ord_1001", "amount": 900, "currency": "USD"},
+                "metadata": {"prism_vid": "v-chat"},
+            },
+        }).encode("utf-8")
+        sig3 = hmac.new(site_creem_sec.encode(), ref_body, hashlib.sha256).hexdigest()
+        r3 = client.post("/t/pay/lokadrop/creem", content=ref_body, headers={"creem-signature": sig3})
+        assert r3.status_code == 200
+        assert r3.json()["amount_usd"] == -9.0
+
+        summary = client.get("/v1/sites/lokadrop/revenue/summary?period=30d")
+        assert summary.status_code == 200
+        sjson = summary.json()
+        assert sjson["verified_revenue_usd"] == 20.0
+        assert sjson["refunds_usd"] == 9.0
+        assert sjson["payments_count"] == 1
+        assert sjson["attributed_pct"] == 100.0
+        assert sjson["by_source"][0]["source"] == "chatgpt.com"
+
+        ov = client.get("/v1/sites/lokadrop/overview?period=7d").json()
+        assert ov["verified_revenue_usd"] == 20.0
+        assert "rpv_usd" in ov and ov["rpv_usd"] > 0
+        assert "delta_conversion_pts" in ov
+
+        # Keyword history & GEO score trend endpoints
+        added = repo.upsert_site_keywords("lokadrop", [{"keyword": "merge pdf free", "target_path": "/tools/merge-pdf", "google_rank": 5}])
+        repo.save_geo_audit("lokadrop", {
+            "url": "https://lokadrop.com/",
+            "path": "/",
+            "overall_score": 91,
+            "access_score": 25,
+            "schema_score": 25,
+            "citability_score": 25,
+            "signal_score": 16,
+            "http_status": 200,
+            "title": "LokaDrop",
+            "meta_description": "Private PDF tools",
+            "word_count": 400,
+            "schema_types": ["SoftwareApplication"],
+            "bot_access": {},
+            "checks": [],
+            "recommendations": [],
+            "metrics": {},
+        })
+        kw_hist = client.get(f"/v1/sites/lokadrop/keywords/{added[0]['id']}/history?days=30")
+        assert kw_hist.status_code == 200
+        assert len(kw_hist.json()["points"]) == 1
+        assert len(kw_hist.json()["releases"]) == 1
+
+        geo_trend = client.get("/v1/sites/lokadrop/geo/trend?days=90")
+        assert geo_trend.status_code == 200
+        assert geo_trend.json()["points"][0]["overall_score"] == 91

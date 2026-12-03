@@ -459,6 +459,8 @@
   };
   (cmd as any).isValidTraffic = () => (w.__prismVerdict ? w.__prismVerdict.allow_ads !== false : true);
   (cmd as any).track = (name: string, props?: Record<string, any>) => cmd('event', name, props);
+  (cmd as any).vid = () => vid;
+  (cmd as any).sid = () => sid;
 
   const flushQ = (obj: any) => {
     if (obj && Array.isArray(obj.q)) {

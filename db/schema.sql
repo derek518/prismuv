@@ -504,3 +504,47 @@ CREATE TABLE IF NOT EXISTS growth_recommendations (
 );
 
 CREATE INDEX IF NOT EXISTS idx_growth_recs_site ON growth_recommendations(site_id, status, priority, updated_at DESC);
+
+-- 16. Phase 4A Dual Creem/Stripe Billing & Native Payment Revenue Attribution (RPV)
+ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_provider TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS creem_customer_id TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS creem_subscription_id TEXT;
+CREATE INDEX IF NOT EXISTS idx_users_creem_customer ON users(creem_customer_id) WHERE creem_customer_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS site_payment_connectors (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    webhook_secret_enc TEXT NOT NULL DEFAULT '',
+    enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    last_event_at TIMESTAMPTZ,
+    total_events INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (site_id, provider)
+);
+
+CREATE TABLE IF NOT EXISTS revenue_payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    provider TEXT NOT NULL,
+    external_event_id TEXT NOT NULL,
+    external_order_id TEXT NOT NULL DEFAULT '',
+    payment_type TEXT NOT NULL DEFAULT 'payment',
+    amount_usd NUMERIC(12,2) NOT NULL DEFAULT 0,
+    currency TEXT NOT NULL DEFAULT 'USD',
+    visitor_id TEXT,
+    customer_email_hash TEXT,
+    source TEXT NOT NULL DEFAULT '(direct)',
+    channel_group TEXT NOT NULL DEFAULT 'Direct',
+    ai_ref_source TEXT,
+    country TEXT NOT NULL DEFAULT 'XX',
+    entry_page TEXT NOT NULL DEFAULT '/',
+    utm_source TEXT,
+    utm_campaign TEXT,
+    occurred_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (site_id, provider, external_event_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_revenue_payments_site_ts ON revenue_payments(site_id, occurred_at DESC);

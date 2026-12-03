@@ -105,7 +105,11 @@ class PrismRepository:
         with self.pool.connection() as conn:
             return conn.execute(
                 """
-                SELECT id::text AS id, email, name, avatar_url, google_sub, password_hash, plan, role, created_at, last_login_at
+                SELECT id::text AS id, email, name, avatar_url, google_sub, password_hash, plan, role,
+                       COALESCE(billing_provider, '') AS billing_provider,
+                       stripe_customer_id, stripe_subscription_id,
+                       creem_customer_id, creem_subscription_id,
+                       created_at, last_login_at
                 FROM users
                 WHERE email = %s
                 """,
@@ -868,11 +872,13 @@ class PrismRepository:
                 SELECT
                     COUNT(*) FILTER (WHERE event = 'pageview')::int AS raw_pv,
                     COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_pv,
-                    COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv
+                    COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv,
+                    COUNT(*) FILTER (WHERE verdict = 'clean' AND event = %s)::int AS goal_conversions,
+                    COALESCE(SUM(revenue_usd) FILTER (WHERE verdict = 'clean'), 0)::float AS revenue_usd
                 FROM events
                 WHERE site_id = %s AND ts >= %s AND ts < %s
                 """,
-                (site_id, prev_start, prev_end),
+                (goal_event, site_id, prev_start, prev_end),
             ).fetchone() or {}
 
             sess = conn.execute(
@@ -886,6 +892,15 @@ class PrismRepository:
                 (site_id, start, end),
             ).fetchone() or {}
 
+            prev_sess = conn.execute(
+                """
+                SELECT COALESCE(AVG(duration_ms), 0)::int AS avg_duration_ms
+                FROM sessions
+                WHERE site_id = %s AND verdict = 'clean' AND started_at >= %s AND started_at < %s
+                """,
+                (site_id, prev_start, prev_end),
+            ).fetchone() or {}
+
             crawls_row = conn.execute(
                 """
                 SELECT COUNT(*)::int AS edge_ai_crawls
@@ -893,6 +908,35 @@ class PrismRepository:
                 WHERE site_id = %s AND ts >= %s AND ts <= %s
                 """,
                 (site_id, start, end),
+            ).fetchone() or {}
+
+            prev_crawls_row = conn.execute(
+                """
+                SELECT COUNT(*)::int AS edge_ai_crawls
+                FROM edge_crawls
+                WHERE site_id = %s AND ts >= %s AND ts < %s
+                """,
+                (site_id, prev_start, prev_end),
+            ).fetchone() or {}
+
+            cur_pay_row = conn.execute(
+                """
+                SELECT COUNT(*)::int AS payments_count,
+                       COALESCE(SUM(amount_usd), 0)::float AS net_usd
+                FROM revenue_payments
+                WHERE site_id = %s AND occurred_at >= %s AND occurred_at <= %s
+                """,
+                (site_id, start, end),
+            ).fetchone() or {}
+
+            prev_pay_row = conn.execute(
+                """
+                SELECT COUNT(*)::int AS payments_count,
+                       COALESCE(SUM(amount_usd), 0)::float AS net_usd
+                FROM revenue_payments
+                WHERE site_id = %s AND occurred_at >= %s AND occurred_at < %s
+                """,
+                (site_id, prev_start, prev_end),
             ).fetchone() or {}
 
             err_row = conn.execute(
@@ -922,6 +966,33 @@ class PrismRepository:
         bounce_rate = round((bounces / total_sess) * 100.0, 1) if total_sess > 0 else 0.0
         convs = int(cur_ev.get("goal_conversions") or 0)
         conv_rate = round((convs / clean_uv) * 100.0, 1) if clean_uv > 0 else 0.0
+        prev_convs = int(prev_ev.get("goal_conversions") or 0)
+        prev_conv_rate = round((prev_convs / prev_clean_uv) * 100.0, 1) if prev_clean_uv > 0 else 0.0
+        delta_conv_pts = round(conv_rate - prev_conv_rate, 1) if prev_clean_uv > 0 else 0.0
+
+        cur_dur = int(sess.get("avg_duration_ms") or 0)
+        prev_dur = int(prev_sess.get("avg_duration_ms") or 0)
+        delta_dur_pct = round(((cur_dur - prev_dur) / prev_dur) * 100.0, 1) if prev_dur > 0 else 0.0
+
+        cur_crawls = int(crawls_row.get("edge_ai_crawls") or 0)
+        prev_crawls = int(prev_crawls_row.get("edge_ai_crawls") or 0)
+        delta_crawls_pct = round(((cur_crawls - prev_crawls) / prev_crawls) * 100.0, 1) if prev_crawls > 0 else 0.0
+
+        cur_pay_cnt = int(cur_pay_row.get("payments_count") or 0)
+        cur_pay_rev = float(cur_pay_row.get("net_usd") or 0.0)
+        prev_pay_cnt = int(prev_pay_row.get("payments_count") or 0)
+        prev_pay_rev = float(prev_pay_row.get("net_usd") or 0.0)
+
+        event_rev = float(cur_ev.get("revenue_usd") or 0.0)
+        prev_event_rev = float(prev_ev.get("revenue_usd") or 0.0)
+        effective_rev = round(cur_pay_rev, 2) if cur_pay_cnt > 0 else round(event_rev, 2)
+        prev_effective_rev = prev_pay_rev if prev_pay_cnt > 0 else prev_event_rev
+        delta_rev_pct = (
+            round(((effective_rev - prev_effective_rev) / prev_effective_rev) * 100.0, 1)
+            if prev_effective_rev > 0
+            else 0.0
+        )
+        rpv_usd = round(effective_rev / clean_uv, 4) if clean_uv > 0 else 0.0
 
         return {
             "site_id": site_id,
@@ -936,15 +1007,22 @@ class PrismRepository:
             "sessions": total_sess,
             "purity_pct": purity,
             "bounce_rate": bounce_rate,
-            "avg_duration_ms": int(sess.get("avg_duration_ms") or 0),
+            "avg_duration_ms": cur_dur,
             "goal_conversions": convs,
             "conversion_rate": conv_rate,
-            "revenue_usd": round(float(cur_ev.get("revenue_usd") or 0.0), 2),
-            "edge_ai_crawls": int(crawls_row.get("edge_ai_crawls") or 0),
+            "revenue_usd": effective_rev,
+            "verified_revenue_usd": round(cur_pay_rev, 2),
+            "payments_count": cur_pay_cnt,
+            "rpv_usd": rpv_usd,
+            "edge_ai_crawls": cur_crawls,
             "ai_ref_visits": int(cur_ev.get("ai_ref_visits") or 0),
             "open_js_errors": int(err_row.get("open_js_errors") or 0),
             "delta_clean_uv_pct": delta_uv_pct,
             "delta_purity_pts": delta_purity_pts,
+            "delta_conversion_pts": delta_conv_pts,
+            "delta_ai_crawls_pct": delta_crawls_pct,
+            "delta_revenue_pct": delta_rev_pct,
+            "delta_avg_duration_pct": delta_dur_pct,
         }
 
     def get_site_timeseries(self, site_id: str, period: str = "7d", interval: str | None = None) -> dict[str, Any]:
@@ -1220,20 +1298,66 @@ class PrismRepository:
                     (site_id, start, end, goal_event, site_id, start, end, limit),
                 ).fetchall()
 
-        return [
-            {
-                "key": r["key"],
-                "clean_uv": int(r["clean_uv"] or 0),
+        verified_rev_by_key: dict[str, float] = {}
+        rev_dim_expr = {
+            "source": "COALESCE(NULLIF(source, ''), '(direct)')",
+            "channel": "COALESCE(NULLIF(channel_group, ''), 'Direct')",
+            "ai_ref": "COALESCE(NULLIF(ai_ref_source, ''), 'none')",
+            "country": "COALESCE(NULLIF(country, ''), 'XX')",
+            "entry_page": "COALESCE(NULLIF(entry_page, ''), '/')",
+            "utm_source": "COALESCE(NULLIF(utm_source, ''), '(none)')",
+            "utm_campaign": "COALESCE(NULLIF(utm_campaign, ''), '(none)')",
+        }.get(dim)
+        if rev_dim_expr:
+            with self.pool.connection() as conn:
+                ai_filter = "AND ai_ref_source IS NOT NULL" if dim == "ai_ref" else ""
+                rev_rows = conn.execute(
+                    f"""
+                    SELECT {rev_dim_expr} AS key,
+                           COALESCE(SUM(amount_usd), 0)::float AS rev_usd
+                    FROM revenue_payments
+                    WHERE site_id = %s AND occurred_at >= %s AND occurred_at <= %s {ai_filter}
+                    GROUP BY 1
+                    """,
+                    (site_id, start, end),
+                ).fetchall()
+            for rr in rev_rows:
+                val = float(rr["rev_usd"] or 0.0)
+                if val != 0.0:
+                    verified_rev_by_key[str(rr["key"])] = val
+
+        by_key: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            k = str(r["key"])
+            c_uv = int(r["clean_uv"] or 0)
+            convs_val = int(r["conversions"] or 0)
+            rev = float(r["revenue_usd"] or 0.0) + verified_rev_by_key.pop(k, 0.0)
+            by_key[k] = {
+                "key": k,
+                "clean_uv": c_uv,
                 "raw_pv": int(r["raw_pv"] or 0),
                 "clean_pv": int(r["clean_pv"] or 0),
-                "conversions": int(r["conversions"] or 0),
-                "conversion_rate": round((int(r["conversions"] or 0) / int(r["clean_uv"] or 1)) * 100.0, 1)
-                if int(r["clean_uv"] or 0) > 0
-                else 0.0,
-                "revenue_usd": round(float(r["revenue_usd"] or 0.0), 2),
+                "conversions": convs_val,
+                "conversion_rate": round((convs_val / c_uv) * 100.0, 1) if c_uv > 0 else 0.0,
+                "revenue_usd": round(rev, 2),
+                "rpv_usd": round(rev / c_uv, 2) if c_uv > 0 else 0.0,
             }
-            for r in rows
-        ]
+
+        for k, extra_rev in verified_rev_by_key.items():
+            by_key[k] = {
+                "key": k,
+                "clean_uv": 0,
+                "raw_pv": 0,
+                "clean_pv": 0,
+                "conversions": 0,
+                "conversion_rate": 0.0,
+                "revenue_usd": round(extra_rev, 2),
+                "rpv_usd": 0.0,
+            }
+
+        items = list(by_key.values())
+        items.sort(key=lambda x: (x["clean_uv"], x["revenue_usd"], x["raw_pv"]), reverse=True)
+        return items[:limit]
 
     def get_site_quality(self, site_id: str, period: str = "7d") -> dict[str, Any]:
         start, end, _, _, _ = resolve_period(period)
@@ -2629,7 +2753,9 @@ class PrismRepository:
             return conn.execute(
                 """
                 SELECT id::text AS id, email, name, avatar_url, plan, role,
+                       COALESCE(billing_provider, '') AS billing_provider,
                        stripe_customer_id, stripe_subscription_id,
+                       creem_customer_id, creem_subscription_id,
                        COALESCE(subscription_status, 'inactive') AS subscription_status,
                        plan_period_end, created_at
                 FROM users
@@ -2645,11 +2771,31 @@ class PrismRepository:
             return conn.execute(
                 """
                 SELECT id::text AS id, email, name, avatar_url, plan, role,
+                       COALESCE(billing_provider, '') AS billing_provider,
                        stripe_customer_id, stripe_subscription_id,
+                       creem_customer_id, creem_subscription_id,
                        COALESCE(subscription_status, 'inactive') AS subscription_status,
                        plan_period_end, created_at
                 FROM users
                 WHERE stripe_customer_id = %s
+                """,
+                (customer_id,),
+            ).fetchone()
+
+    def get_user_by_creem_customer(self, customer_id: str) -> dict[str, Any] | None:
+        if not customer_id:
+            return None
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT id::text AS id, email, name, avatar_url, plan, role,
+                       COALESCE(billing_provider, '') AS billing_provider,
+                       stripe_customer_id, stripe_subscription_id,
+                       creem_customer_id, creem_subscription_id,
+                       COALESCE(subscription_status, 'inactive') AS subscription_status,
+                       plan_period_end, created_at
+                FROM users
+                WHERE creem_customer_id = %s
                 """,
                 (customer_id,),
             ).fetchone()
@@ -2659,8 +2805,11 @@ class PrismRepository:
         user_id: str,
         *,
         plan: str | None = None,
+        billing_provider: str | None = None,
         stripe_customer_id: str | None = None,
         stripe_subscription_id: str | None = None,
+        creem_customer_id: str | None = None,
+        creem_subscription_id: str | None = None,
         subscription_status: str | None = None,
         plan_period_end: datetime | None = None,
         clear_subscription: bool = False,
@@ -2670,14 +2819,25 @@ class PrismRepository:
         if plan is not None:
             clauses.append("plan = %s")
             vals.append(plan)
+        if billing_provider is not None:
+            clauses.append("billing_provider = %s")
+            vals.append(billing_provider)
         if stripe_customer_id is not None:
             clauses.append("stripe_customer_id = %s")
             vals.append(stripe_customer_id)
+        if creem_customer_id is not None:
+            clauses.append("creem_customer_id = %s")
+            vals.append(creem_customer_id)
         if clear_subscription:
             clauses.append("stripe_subscription_id = NULL")
-        elif stripe_subscription_id is not None:
-            clauses.append("stripe_subscription_id = %s")
-            vals.append(stripe_subscription_id)
+            clauses.append("creem_subscription_id = NULL")
+        else:
+            if stripe_subscription_id is not None:
+                clauses.append("stripe_subscription_id = %s")
+                vals.append(stripe_subscription_id)
+            if creem_subscription_id is not None:
+                clauses.append("creem_subscription_id = %s")
+                vals.append(creem_subscription_id)
         if subscription_status is not None:
             clauses.append("subscription_status = %s")
             vals.append(subscription_status)
@@ -2693,7 +2853,10 @@ class PrismRepository:
                 UPDATE users SET {', '.join(clauses)}
                 WHERE id = %s::uuid
                 RETURNING id::text AS id, email, name, avatar_url, plan, role,
-                          stripe_customer_id, stripe_subscription_id, subscription_status, plan_period_end
+                          COALESCE(billing_provider, '') AS billing_provider,
+                          stripe_customer_id, stripe_subscription_id,
+                          creem_customer_id, creem_subscription_id,
+                          subscription_status, plan_period_end
                 """,
                 tuple(vals),
             ).fetchone()
@@ -3677,3 +3840,459 @@ class PrismRepository:
                 WHERE s.status = 'active' AND c.refresh_token_enc <> ''
                 """
             ).fetchall()
+
+    # ---------------- Phase 4A: Site Payment Connectors, RPV & Trends ----------------
+
+    def list_site_payment_connectors(self, site_id: str) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT id::text AS id, site_id, provider, enabled,
+                       (webhook_secret_enc <> '') AS has_secret,
+                       last_event_at, total_events, updated_at
+                FROM site_payment_connectors
+                WHERE site_id = %s
+                ORDER BY provider ASC
+                """,
+                (site_id,),
+            ).fetchall()
+        return [
+            {
+                **r,
+                "last_event_at": r["last_event_at"].isoformat() if r.get("last_event_at") else None,
+                "updated_at": r["updated_at"].isoformat() if r.get("updated_at") else None,
+            }
+            for r in rows
+        ]
+
+    def get_site_payment_connector(self, site_id: str, provider: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT id::text AS id, site_id, provider, webhook_secret_enc,
+                       enabled, last_event_at, total_events
+                FROM site_payment_connectors
+                WHERE site_id = %s AND provider = %s
+                """,
+                (site_id, provider),
+            ).fetchone()
+
+    def upsert_site_payment_connector(
+        self,
+        site_id: str,
+        provider: str,
+        *,
+        webhook_secret_enc: str | None,
+        enabled: bool = True,
+    ) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO site_payment_connectors (site_id, provider, webhook_secret_enc, enabled, updated_at)
+                VALUES (%s, %s, COALESCE(%s, ''), %s, NOW())
+                ON CONFLICT (site_id, provider) DO UPDATE SET
+                    webhook_secret_enc = COALESCE(NULLIF(EXCLUDED.webhook_secret_enc, ''), site_payment_connectors.webhook_secret_enc),
+                    enabled = EXCLUDED.enabled,
+                    updated_at = NOW()
+                RETURNING id::text AS id, site_id, provider, enabled,
+                          (webhook_secret_enc <> '') AS has_secret,
+                          last_event_at, total_events, updated_at
+                """,
+                (site_id, provider, webhook_secret_enc, enabled),
+            ).fetchone()
+            conn.commit()
+        return {
+            **row,
+            "last_event_at": row["last_event_at"].isoformat() if row.get("last_event_at") else None,
+            "updated_at": row["updated_at"].isoformat() if row.get("updated_at") else None,
+        }
+
+    def delete_site_payment_connector(self, site_id: str, provider: str) -> bool:
+        with self.pool.connection() as conn:
+            cur = conn.execute(
+                "DELETE FROM site_payment_connectors WHERE site_id = %s AND provider = %s",
+                (site_id, provider),
+            )
+            conn.commit()
+        return cur.rowcount > 0
+
+    def resolve_visitor_attribution(self, site_id: str, visitor_id: str | None) -> dict[str, Any]:
+        default_attr: dict[str, Any] = {
+            "source": "(direct)",
+            "channel_group": "Direct",
+            "ai_ref_source": None,
+            "country": "XX",
+            "entry_page": "/",
+            "utm_source": None,
+            "utm_campaign": None,
+        }
+        if not visitor_id:
+            return default_attr
+        vid = visitor_id.strip()
+        if not vid:
+            return default_attr
+        with self.pool.connection() as conn:
+            sess = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(source, ''), '(direct)') AS source,
+                       COALESCE(NULLIF(channel_group, ''), 'Direct') AS channel_group,
+                       ai_ref_source,
+                       COALESCE(NULLIF(country, ''), 'XX') AS country,
+                       COALESCE(NULLIF(entry_page, ''), '/') AS entry_page,
+                       utm_source, utm_campaign
+                FROM sessions
+                WHERE site_id = %s AND visitor_id = %s
+                ORDER BY (source IS NOT NULL AND source <> '(direct)') DESC, started_at ASC
+                LIMIT 1
+                """,
+                (site_id, vid),
+            ).fetchone()
+            if sess:
+                return dict(sess)
+            ev = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(ref_domain, ''), NULLIF(utm_source, ''), '(direct)') AS source,
+                       COALESCE(NULLIF(channel_group, ''), 'Direct') AS channel_group,
+                       ai_ref_source,
+                       COALESCE(NULLIF(country, ''), 'XX') AS country,
+                       COALESCE(NULLIF(path, ''), '/') AS entry_page,
+                       utm_source, utm_campaign
+                FROM events
+                WHERE site_id = %s AND visitor_id = %s
+                ORDER BY (ref_domain IS NOT NULL OR utm_source IS NOT NULL) DESC, ts ASC
+                LIMIT 1
+                """,
+                (site_id, vid),
+            ).fetchone()
+            if ev:
+                return dict(ev)
+        return default_attr
+
+    def record_revenue_payment(
+        self,
+        site_id: str,
+        *,
+        provider: str,
+        external_event_id: str,
+        external_order_id: str,
+        payment_type: str,
+        amount_usd: float,
+        currency: str,
+        visitor_id: str | None,
+        customer_email_hash: str | None,
+        attribution: dict[str, Any],
+        occurred_at: datetime | None = None,
+    ) -> tuple[bool, dict[str, Any] | None]:
+        ts_val = occurred_at or datetime.now(timezone.utc)
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO revenue_payments (
+                    site_id, provider, external_event_id, external_order_id,
+                    payment_type, amount_usd, currency, visitor_id, customer_email_hash,
+                    source, channel_group, ai_ref_source, country, entry_page,
+                    utm_source, utm_campaign, occurred_at
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                ON CONFLICT (site_id, provider, external_event_id) DO NOTHING
+                RETURNING id::text AS id, site_id, provider, external_event_id, external_order_id,
+                          payment_type, amount_usd::float AS amount_usd, currency, visitor_id,
+                          source, channel_group, ai_ref_source, country, entry_page, occurred_at
+                """,
+                (
+                    site_id,
+                    provider,
+                    external_event_id,
+                    external_order_id,
+                    payment_type,
+                    round(float(amount_usd), 2),
+                    (currency or "USD").upper()[:12],
+                    visitor_id,
+                    customer_email_hash,
+                    str(attribution.get("source") or "(direct)")[:160],
+                    str(attribution.get("channel_group") or "Direct")[:64],
+                    attribution.get("ai_ref_source"),
+                    str(attribution.get("country") or "XX")[:8],
+                    str(attribution.get("entry_page") or "/")[:256],
+                    attribution.get("utm_source"),
+                    attribution.get("utm_campaign"),
+                    ts_val,
+                ),
+            ).fetchone()
+            if row is not None:
+                conn.execute(
+                    """
+                    UPDATE site_payment_connectors
+                    SET last_event_at = NOW(), total_events = total_events + 1, updated_at = NOW()
+                    WHERE site_id = %s AND provider = %s
+                    """,
+                    (site_id, provider),
+                )
+            conn.commit()
+        if row is None:
+            return False, None
+        return True, {**row, "occurred_at": row["occurred_at"].isoformat()}
+
+    def get_site_revenue_summary(self, site_id: str, period: str = "30d") -> dict[str, Any]:
+        start, end, _, _, _ = resolve_period(period)
+        with self.pool.connection() as conn:
+            ev_uv_row = conn.execute(
+                """
+                SELECT COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv
+                FROM events
+                WHERE site_id = %s AND ts >= %s AND ts <= %s
+                """,
+                (site_id, start, end),
+            ).fetchone() or {}
+            agg = conn.execute(
+                """
+                SELECT COALESCE(SUM(amount_usd), 0)::float AS verified_revenue_usd,
+                       COALESCE(SUM(amount_usd) FILTER (WHERE amount_usd > 0), 0)::float AS gross_revenue_usd,
+                       COALESCE(ABS(SUM(amount_usd) FILTER (WHERE amount_usd < 0)), 0)::float AS refunds_usd,
+                       COUNT(*) FILTER (WHERE amount_usd > 0)::int AS payments_count,
+                       COUNT(*) FILTER (WHERE amount_usd < 0)::int AS refunds_count,
+                       COUNT(*) FILTER (WHERE amount_usd > 0 AND visitor_id IS NOT NULL AND visitor_id <> '')::int AS attributed_payments
+                FROM revenue_payments
+                WHERE site_id = %s AND occurred_at >= %s AND occurred_at <= %s
+                """,
+                (site_id, start, end),
+            ).fetchone() or {}
+
+            src_rev_rows = conn.execute(
+                """
+                SELECT source,
+                       COALESCE(SUM(amount_usd), 0)::float AS revenue_usd,
+                       COUNT(*) FILTER (WHERE amount_usd > 0)::int AS payments
+                FROM revenue_payments
+                WHERE site_id = %s AND occurred_at >= %s AND occurred_at <= %s
+                GROUP BY source
+                ORDER BY revenue_usd DESC
+                LIMIT 10
+                """,
+                (site_id, start, end),
+            ).fetchall()
+
+            src_uv_rows = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(ref_domain, ''), NULLIF(utm_source, ''), '(direct)') AS source,
+                       COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv
+                FROM events
+                WHERE site_id = %s AND ts >= %s AND ts <= %s
+                GROUP BY 1
+                """,
+                (site_id, start, end),
+            ).fetchall()
+            uv_by_src = {r["source"]: int(r["clean_uv"] or 0) for r in src_uv_rows}
+
+            ch_rev_rows = conn.execute(
+                """
+                SELECT channel_group AS channel,
+                       COALESCE(SUM(amount_usd), 0)::float AS revenue_usd,
+                       COUNT(*) FILTER (WHERE amount_usd > 0)::int AS payments
+                FROM revenue_payments
+                WHERE site_id = %s AND occurred_at >= %s AND occurred_at <= %s
+                GROUP BY channel_group
+                ORDER BY revenue_usd DESC
+                LIMIT 8
+                """,
+                (site_id, start, end),
+            ).fetchall()
+
+            ch_uv_rows = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(channel_group, ''), 'Direct') AS channel,
+                       COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv
+                FROM events
+                WHERE site_id = %s AND ts >= %s AND ts <= %s
+                GROUP BY 1
+                """,
+                (site_id, start, end),
+            ).fetchall()
+            uv_by_ch = {r["channel"]: int(r["clean_uv"] or 0) for r in ch_uv_rows}
+
+            recent_rows = conn.execute(
+                """
+                SELECT id::text AS id, provider, external_order_id, payment_type,
+                       amount_usd::float AS amount_usd, currency,
+                       (visitor_id IS NOT NULL AND visitor_id <> '') AS attributed,
+                       source, channel_group, ai_ref_source, country, entry_page, occurred_at
+                FROM revenue_payments
+                WHERE site_id = %s AND occurred_at >= %s AND occurred_at <= %s
+                ORDER BY occurred_at DESC
+                LIMIT 15
+                """,
+                (site_id, start, end),
+            ).fetchall()
+
+        clean_uv = int(ev_uv_row.get("clean_uv") or 0)
+        verified_rev = round(float(agg.get("verified_revenue_usd") or 0.0), 2)
+        pay_cnt = int(agg.get("payments_count") or 0)
+        attr_cnt = int(agg.get("attributed_payments") or 0)
+        return {
+            "site_id": site_id,
+            "period": period,
+            "verified_revenue_usd": verified_rev,
+            "gross_revenue_usd": round(float(agg.get("gross_revenue_usd") or 0.0), 2),
+            "refunds_usd": round(float(agg.get("refunds_usd") or 0.0), 2),
+            "payments_count": pay_cnt,
+            "refunds_count": int(agg.get("refunds_count") or 0),
+            "attributed_payments": attr_cnt,
+            "attributed_pct": round((attr_cnt / pay_cnt) * 100.0, 1) if pay_cnt > 0 else 0.0,
+            "clean_uv": clean_uv,
+            "rpv_usd": round(verified_rev / clean_uv, 4) if clean_uv > 0 else 0.0,
+            "by_source": [
+                {
+                    "source": r["source"],
+                    "revenue_usd": round(float(r["revenue_usd"] or 0.0), 2),
+                    "payments": int(r["payments"] or 0),
+                    "clean_uv": uv_by_src.get(r["source"], 0),
+                    "rpv_usd": round(float(r["revenue_usd"] or 0.0) / uv_by_src[r["source"]], 4)
+                    if uv_by_src.get(r["source"], 0) > 0
+                    else 0.0,
+                }
+                for r in src_rev_rows
+            ],
+            "by_channel": [
+                {
+                    "channel": r["channel"],
+                    "revenue_usd": round(float(r["revenue_usd"] or 0.0), 2),
+                    "payments": int(r["payments"] or 0),
+                    "clean_uv": uv_by_ch.get(r["channel"], 0),
+                    "rpv_usd": round(float(r["revenue_usd"] or 0.0) / uv_by_ch[r["channel"]], 4)
+                    if uv_by_ch.get(r["channel"], 0) > 0
+                    else 0.0,
+                }
+                for r in ch_rev_rows
+            ],
+            "recent_payments": [{**r, "occurred_at": r["occurred_at"].isoformat()} for r in recent_rows],
+        }
+
+    def get_keyword_history(self, site_id: str, keyword_id: str, days: int = 30) -> dict[str, Any] | None:
+        try:
+            UUID(keyword_id)
+        except ValueError:
+            return None
+        safe_days = max(7, min(180, int(days)))
+        with self.pool.connection() as conn:
+            kw = conn.execute(
+                """
+                SELECT id::text AS id, keyword, target_path, google_rank, last_match_score, search_volume, cpc_usd
+                FROM site_keywords
+                WHERE site_id = %s AND id = %s::uuid
+                """,
+                (site_id, keyword_id),
+            ).fetchone()
+            if not kw:
+                return None
+
+            snaps = conn.execute(
+                """
+                SELECT day, match_score, clean_uv, organic_uv, ai_ref_uv, ai_crawl_hits,
+                       conversions, conversion_rate::float AS conversion_rate,
+                       google_rank, search_volume, cpc_usd::float AS cpc_usd
+                FROM keyword_snapshots
+                WHERE site_id = %s AND keyword_id = %s::uuid
+                  AND day >= CURRENT_DATE - (%s || ' days')::interval
+                ORDER BY day ASC
+                """,
+                (site_id, keyword_id, str(safe_days)),
+            ).fetchall()
+
+            rels = conn.execute(
+                """
+                SELECT release_tag, deployed_at
+                FROM releases
+                WHERE site_id = %s AND deployed_at >= NOW() - (%s || ' days')::interval
+                ORDER BY deployed_at ASC
+                """,
+                (site_id, str(safe_days)),
+            ).fetchall()
+
+        points = [
+            {
+                "day": r["day"].isoformat() if hasattr(r["day"], "isoformat") else str(r["day"]),
+                "match_score": int(r["match_score"] or 0),
+                "google_rank": r.get("google_rank"),
+                "search_volume": r.get("search_volume"),
+                "cpc_usd": float(r["cpc_usd"]) if r.get("cpc_usd") is not None else None,
+                "clean_uv": int(r["clean_uv"] or 0),
+                "organic_uv": int(r["organic_uv"] or 0),
+                "ai_ref_uv": int(r["ai_ref_uv"] or 0),
+                "ai_crawl_hits": int(r["ai_crawl_hits"] or 0),
+                "conversions": int(r["conversions"] or 0),
+                "conversion_rate": float(r["conversion_rate"] or 0.0),
+            }
+            for r in snaps
+        ]
+        if not points and (kw.get("google_rank") is not None or kw.get("last_match_score") is not None):
+            points.append(
+                {
+                    "day": datetime.now(timezone.utc).date().isoformat(),
+                    "match_score": int(kw.get("last_match_score") or 0),
+                    "google_rank": kw.get("google_rank"),
+                    "search_volume": kw.get("search_volume"),
+                    "cpc_usd": float(kw["cpc_usd"]) if kw.get("cpc_usd") is not None else None,
+                    "clean_uv": 0,
+                    "organic_uv": 0,
+                    "ai_ref_uv": 0,
+                    "ai_crawl_hits": 0,
+                    "conversions": 0,
+                    "conversion_rate": 0.0,
+                }
+            )
+
+        return {
+            "site_id": site_id,
+            "keyword_id": kw["id"],
+            "keyword": kw["keyword"],
+            "target_path": kw["target_path"],
+            "days": safe_days,
+            "points": points,
+            "releases": [{"release_tag": r["release_tag"], "deployed_at": r["deployed_at"].isoformat()} for r in rels],
+        }
+
+    def get_geo_score_trend(self, site_id: str, days: int = 90) -> dict[str, Any]:
+        safe_days = max(7, min(180, int(days)))
+        with self.pool.connection() as conn:
+            audits = conn.execute(
+                """
+                SELECT id::text AS id, url, path, overall_score, access_score, schema_score,
+                       citability_score, signal_score, created_at
+                FROM geo_audits
+                WHERE site_id = %s AND created_at >= NOW() - (%s || ' days')::interval
+                ORDER BY created_at ASC
+                LIMIT 60
+                """,
+                (site_id, str(safe_days)),
+            ).fetchall()
+
+            rels = conn.execute(
+                """
+                SELECT release_tag, deployed_at
+                FROM releases
+                WHERE site_id = %s AND deployed_at >= NOW() - (%s || ' days')::interval
+                ORDER BY deployed_at ASC
+                """,
+                (site_id, str(safe_days)),
+            ).fetchall()
+
+        return {
+            "site_id": site_id,
+            "days": safe_days,
+            "points": [
+                {
+                    "id": a["id"],
+                    "url": a["url"],
+                    "path": a["path"],
+                    "day": a["created_at"].date().isoformat(),
+                    "created_at": a["created_at"].isoformat(),
+                    "overall_score": int(a["overall_score"] or 0),
+                    "access_score": int(a["access_score"] or 0),
+                    "schema_score": int(a["schema_score"] or 0),
+                    "citability_score": int(a["citability_score"] or 0),
+                    "signal_score": int(a["signal_score"] or 0),
+                }
+                for a in audits
+            ],
+            "releases": [{"release_tag": r["release_tag"], "deployed_at": r["deployed_at"].isoformat()} for r in rels],
+        }

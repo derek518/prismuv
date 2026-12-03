@@ -61,6 +61,23 @@ const MORE_DIMS: { key: string; en: string; zh: string }[] = [
   { key: 'downloads', en: 'Downloads', zh: '文件下载' },
 ];
 
+function DeltaBadge({ value, unit = '%' }: { value?: number | null; unit?: string }) {
+  if (value == null || Math.abs(value) < 0.05) {
+    return <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">— vs prev</span>;
+  }
+  const positive = value > 0;
+  return (
+    <span
+      className={`tabular font-mono text-[10.5px] font-semibold ${
+        positive ? 'text-[var(--spec-human)]' : 'text-[var(--spec-bot)]'
+      }`}
+    >
+      {positive ? `+${value.toFixed(1)}` : value.toFixed(1)}
+      {unit} vs prev
+    </span>
+  );
+}
+
 export default function SiteObservatoryPage({
   params,
 }: {
@@ -283,11 +300,17 @@ export default function SiteObservatoryPage({
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
                   <AnimatedNumber value={overview?.clean_uv ?? 0} />
                 </div>
+                <div className="mt-0.5">
+                  <DeltaBadge value={overview?.delta_clean_uv_pct} />
+                </div>
               </div>
               <div className="p-3.5">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Optical Purity', '流量纯净度')}</div>
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold">
                   <AnimatedNumber value={overview?.purity_pct ?? 100} format="percent" />
+                </div>
+                <div className="mt-0.5">
+                  <DeltaBadge value={overview?.delta_purity_pts} unit="pt" />
                 </div>
               </div>
               <div className="p-3.5">
@@ -295,17 +318,32 @@ export default function SiteObservatoryPage({
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold">
                   <AnimatedNumber value={overview?.conversion_rate ?? 0} format="percent" />
                 </div>
+                <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                  {(overview?.revenue_usd ?? 0) > 0 ? (
+                    <span className="font-mono text-[10.5px] font-semibold text-[var(--spec-human)]">
+                      ${(overview?.revenue_usd ?? 0).toFixed(0)} · ${(overview?.rpv_usd ?? 0).toFixed(2)}/v
+                    </span>
+                  ) : (
+                    <DeltaBadge value={overview?.delta_conversion_pts} unit="pt" />
+                  )}
+                </div>
               </div>
               <div className="p-3.5">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Avg Dwell', '平均停留')}</div>
                 <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold">
                   {formatDuration(overview?.avg_duration_ms ?? 0)}
                 </div>
+                <div className="mt-0.5">
+                  <DeltaBadge value={overview?.delta_avg_duration_pct} />
+                </div>
               </div>
               <div className="p-3.5">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('AI Edge Crawls', 'AI 边缘抓取')}</div>
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold text-[var(--spec-crawler)]">
                   <AnimatedNumber value={overview?.edge_ai_crawls ?? 0} />
+                </div>
+                <div className="mt-0.5">
+                  <DeltaBadge value={overview?.delta_ai_crawls_pct} />
                 </div>
               </div>
               <div className="p-3.5">
@@ -315,6 +353,11 @@ export default function SiteObservatoryPage({
                   style={{ color: (overview?.open_js_errors ?? 0) > 0 ? 'var(--spec-bot)' : 'var(--ink-primary)' }}
                 >
                   <AnimatedNumber value={overview?.open_js_errors ?? 0} format="raw" />
+                </div>
+                <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
+                  {(overview?.payments_count ?? 0) > 0
+                    ? `${overview?.payments_count} verified tx`
+                    : tr('release sentry', '绑定发版监测')}
                 </div>
               </div>
             </div>
@@ -447,7 +490,10 @@ export default function SiteObservatoryPage({
                                 <span className="font-semibold text-[var(--spec-human)]">{formatCompact(row.clean_uv)} UV</span>
                                 <span className="ml-2 text-[var(--ink-muted)]">{row.conversion_rate}%</span>
                                 {row.revenue_usd > 0 && (
-                                  <span className="ml-2 text-[var(--ink-primary)]">${row.revenue_usd.toFixed(0)}</span>
+                                  <span className="ml-2 text-[var(--ink-primary)]">
+                                    ${row.revenue_usd.toFixed(0)}
+                                    {(row.rpv_usd ?? 0) > 0 ? ` ($${row.rpv_usd!.toFixed(2)}/v)` : ''}
+                                  </span>
                                 )}
                               </span>
                             </div>

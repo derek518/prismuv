@@ -16,6 +16,7 @@ export default function WorkspaceSettingsPage() {
   const [tokens, setTokens] = useState<ApiTokenRow[]>([]);
   const [webhooks, setWebhooks] = useState<WebhookConfig[]>([]);
   const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
+  const [billingProvider, setBillingProvider] = useState<'auto' | 'creem' | 'stripe'>('auto');
   const [billingNotice, setBillingNotice] = useState('');
   const [billingBusy, setBillingBusy] = useState('');
   const [origin, setOrigin] = useState('https://prismuv.com');
@@ -65,7 +66,7 @@ export default function WorkspaceSettingsPage() {
     try {
       const res = await apiFetch<{ url?: string }>('/v1/billing/checkout', {
         method: 'POST',
-        body: JSON.stringify({ plan: planId }),
+        body: JSON.stringify({ plan: planId, provider: billingProvider }),
       });
       if (res.url) window.location.href = res.url;
     } catch (err: unknown) {
@@ -205,12 +206,12 @@ export default function WorkspaceSettingsPage() {
                 <CreditCard className="h-5 w-5 text-[var(--spec-human)]" />
                 <div>
                   <h2 className="text-[16px] font-semibold">
-                    {tr('Plan, Usage Quotas & Billing', '订阅套餐、配额用量与 Stripe 账单')}
+                    {tr('Plan, Usage Quotas & Billing', '订阅套餐、配额用量与收款账单 (Creem / Stripe)')}
                   </h2>
                   <p className="text-[12.5px] text-[var(--ink-secondary)]">
                     {tr(
-                      'Real-time resource usage against your active workspace plan quotas.',
-                      '当前工作区各模块资源已用量与套餐上限明细。'
+                      'Real-time resource usage and Creem (Alipay/Global MoR) or Stripe subscription checkout.',
+                      '当前工作区各模块资源用量，支持 Creem（国内支付宝提现首选）与 Stripe 在线订阅结账。'
                     )}
                   </p>
                 </div>
@@ -225,7 +226,25 @@ export default function WorkspaceSettingsPage() {
                     Admin Override
                   </span>
                 )}
-                {billing.has_stripe_customer && billing.stripe_enabled && (
+                {billing.creem_enabled && billing.stripe_enabled && (
+                  <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[11.5px]">
+                    {(['auto', 'creem', 'stripe'] as const).map((prov) => (
+                      <button
+                        key={prov}
+                        type="button"
+                        onClick={() => setBillingProvider(prov)}
+                        className={`rounded px-2 py-0.5 font-medium capitalize ${
+                          billingProvider === prov
+                            ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                            : 'text-[var(--ink-secondary)]'
+                        }`}
+                      >
+                        {prov === 'auto' ? tr('Auto', '自动') : prov}
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {(billing.has_billing_portal ?? (billing.has_stripe_customer && billing.stripe_enabled)) && (
                   <button
                     type="button"
                     disabled={billingBusy === 'portal'}
@@ -308,7 +327,7 @@ export default function WorkspaceSettingsPage() {
                         <div className="py-1.5 text-center text-[12px] text-[var(--ink-muted)]">
                           {tr('Core Free Tier', '基础免费档位')}
                         </div>
-                      ) : billing.stripe_enabled ? (
+                      ) : (billing.billing_enabled ?? billing.stripe_enabled) ? (
                         <button
                           type="button"
                           disabled={billingBusy === tier.id}
@@ -316,12 +335,28 @@ export default function WorkspaceSettingsPage() {
                           className="btn-primary w-full justify-center text-[12px]"
                         >
                           {billingBusy === tier.id
-                            ? tr('Redirecting...', '跳转 Stripe...')
-                            : tr(`Upgrade to ${tier.id.toUpperCase()}`, `升级至 ${tier.id.toUpperCase()}`)}
+                            ? tr('Redirecting...', '正在跳转收银台...')
+                            : (() => {
+                                const resolvedProv =
+                                  billingProvider === 'auto'
+                                    ? billing.creem_enabled
+                                      ? 'Creem'
+                                      : 'Stripe'
+                                    : billingProvider === 'creem'
+                                    ? 'Creem'
+                                    : 'Stripe';
+                                return tr(
+                                  `Upgrade to ${tier.id.toUpperCase()} (${resolvedProv})`,
+                                  `升级至 ${tier.id.toUpperCase()} (${resolvedProv})`
+                                );
+                              })()}
                         </button>
                       ) : (
-                        <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-center text-[11.5px] text-[var(--ink-muted)]">
-                          {tr('Configure STRIPE_* env to activate', '配置 STRIPE_* 环境变量即可启用在线支付')}
+                        <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-center text-[11px] text-[var(--ink-muted)]">
+                          {tr(
+                            'Set CREEM_API_KEY + CREEM_PRODUCT_* (or STRIPE_*) env to activate',
+                            '在服务端配置 CREEM_API_KEY + CREEM_PRODUCT_*（或 STRIPE_*）即可开通收款'
+                          )}
                         </div>
                       )}
                     </div>

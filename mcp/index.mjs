@@ -386,6 +386,43 @@ const TOOLS = [
       required: ['site_id'],
     },
   },
+  {
+    name: 'get_revenue_summary',
+    description: 'Get verified Creem/Stripe net payment revenue, refunds deducted, Revenue Per Visitor (RPV), and attributed source/channel breakdown for a site.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        period: { type: 'string', description: '24h | today | 7d | 30d | 90d (default 30d)' },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'get_keyword_history',
+    description: 'Fetch 30d/90d daily snapshots (Google rank, fit score, clean UV, AI referrals) and deployed release pins for a tracked keyword.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        keyword_id: { type: 'string' },
+        days: { type: 'number', description: 'Window days 7..180 (default 30)' },
+      },
+      required: ['site_id', 'keyword_id'],
+    },
+  },
+  {
+    name: 'get_geo_trend',
+    description: 'Fetch multi-day GEO Citability overall & sub-score progression alongside deployed release pins.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        days: { type: 'number', description: 'Window days 7..180 (default 90)' },
+      },
+      required: ['site_id'],
+    },
+  },
 ];
 
 function config() {
@@ -526,6 +563,15 @@ async function runTool(name, args = {}) {
       });
     case 'generate_geo_assets':
       return apiPost(`/v1/sites/${sid()}/copilot/generate-assets`, {});
+    case 'get_revenue_summary':
+      return apiGet(`/v1/sites/${sid()}/revenue/summary`, { period: args.period || '30d' });
+    case 'get_keyword_history':
+      if (!args.keyword_id) throw new Error('keyword_id is required');
+      return apiGet(`/v1/sites/${sid()}/keywords/${encodeURIComponent(args.keyword_id)}/history`, {
+        days: args.days || 30,
+      });
+    case 'get_geo_trend':
+      return apiGet(`/v1/sites/${sid()}/geo/trend`, { days: args.days || 90 });
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

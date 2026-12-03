@@ -670,6 +670,15 @@ def create_sites_router(
         require_site_access(site_id, user, write=False)
         return {"site_id": site_id, "audits": repo.list_geo_audits(site_id, limit=limit)}
 
+    @router.get("/sites/{site_id}/geo/trend")
+    def get_site_geo_trend(
+        site_id: str,
+        days: int = Query(default=90, ge=7, le=180),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=False)
+        return repo.get_geo_score_trend(site_id, days=days)
+
     @router.post("/sites/{site_id}/geo/audit")
     def run_site_geo_audit(
         site_id: str,

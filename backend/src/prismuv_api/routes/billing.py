@@ -9,15 +9,38 @@ from pydantic import BaseModel
 
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
-from prismuv_api.plans import PLAN_LIMITS, get_plan_limits, verify_stripe_signature
+from prismuv_api.plans import (
+    PLAN_LIMITS,
+    get_plan_limits,
+    verify_creem_signature,
+    verify_stripe_signature,
+)
 
 
 class CheckoutRequest(BaseModel):
     plan: Literal["pro", "enterprise"]
+    provider: Literal["auto", "creem", "stripe"] = "auto"
 
 
 class AdminSetPlanRequest(BaseModel):
     plan: Literal["free", "pro", "enterprise"]
+
+
+def _parse_iso_or_ts(val: Any) -> datetime | None:
+    if val is None or val == "":
+        return None
+    if isinstance(val, (int, float)):
+        ts = float(val)
+        if ts > 1e12:
+            ts /= 1000.0
+        try:
+            return datetime.fromtimestamp(ts, tz=timezone.utc)
+        except Exception:
+            return None
+    try:
+        return datetime.fromisoformat(str(val).replace("Z", "+00:00"))
+    except Exception:
+        return None
 
 
 def create_billing_router(repo: PrismRepository, settings: Settings, require_user) -> APIRouter:
@@ -40,19 +63,56 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
             return "pro"
         return None
 
+    def _creem_product_for_plan(plan: str) -> str:
+        if plan == "pro":
+            return settings.creem_product_pro.strip()
+        if plan == "enterprise":
+            return settings.creem_product_enterprise.strip()
+        return ""
+
+    def _plan_from_creem_product(product_id: str | None) -> str | None:
+        if not product_id:
+            return None
+        pid = product_id.strip()
+        if pid and pid == settings.creem_product_enterprise.strip():
+            return "enterprise"
+        if pid and pid == settings.creem_product_pro.strip():
+            return "pro"
+        return None
+
     @router.get("/billing/status")
     def billing_status(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
         db_user = repo.get_user_by_id(user["id"]) or user
         plan = (db_user.get("plan") or "free").strip().lower()
         usage = repo.get_user_usage(user["id"])
         period_end = db_user.get("plan_period_end")
+        active_providers = []
+        if settings.creem_enabled:
+            active_providers.append("creem")
+        if settings.stripe_enabled:
+            active_providers.append("stripe")
+        has_creem_cust = bool(db_user.get("creem_customer_id"))
+        has_stripe_cust = bool(db_user.get("stripe_customer_id"))
+        billing_provider = str(db_user.get("billing_provider") or "").strip().lower()
+        if not billing_provider:
+            billing_provider = "creem" if has_creem_cust else ("stripe" if has_stripe_cust else "")
+        has_portal = (billing_provider == "creem" and has_creem_cust and settings.creem_enabled) or (
+            billing_provider == "stripe" and has_stripe_cust and settings.stripe_enabled
+        ) or (has_creem_cust and settings.creem_enabled) or (has_stripe_cust and settings.stripe_enabled)
+
         return {
             "plan": plan,
             "role": db_user.get("role") or "user",
+            "billing_provider": billing_provider,
             "subscription_status": db_user.get("subscription_status") or "inactive",
             "plan_period_end": period_end.isoformat() if hasattr(period_end, "isoformat") else period_end,
-            "has_stripe_customer": bool(db_user.get("stripe_customer_id")),
+            "has_stripe_customer": has_stripe_cust,
+            "has_creem_customer": has_creem_cust,
+            "has_billing_portal": has_portal,
             "stripe_enabled": settings.stripe_enabled,
+            "creem_enabled": settings.creem_enabled,
+            "billing_enabled": settings.billing_enabled,
+            "active_providers": active_providers,
             "enforce_quotas": settings.enforce_plan_quotas,
             "limits": get_plan_limits(plan),
             "usage": usage,
@@ -66,6 +126,60 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
     ) -> dict[str, Any]:
         if user.get("token_scope") == "read":
             raise HTTPException(status_code=403, detail="Read-only API token cannot start billing checkout")
+
+        chosen = body.provider
+        if chosen == "auto":
+            if settings.creem_enabled:
+                chosen = "creem"
+            elif settings.stripe_enabled:
+                chosen = "stripe"
+            else:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Online billing is not configured yet (set CREEM_API_KEY + CREEM_PRODUCT_* or STRIPE_SECRET_KEY + STRIPE_PRICE_*).",
+                )
+
+        db_user = repo.get_user_by_id(user["id"]) or user
+        base = settings.public_base_url.rstrip("/")
+
+        if chosen == "creem":
+            api_key = settings.creem_api_key.strip()
+            product_id = _creem_product_for_plan(body.plan)
+            if not api_key or not product_id:
+                raise HTTPException(
+                    status_code=503,
+                    detail="Creem checkout is not configured on this server (set CREEM_API_KEY and CREEM_PRODUCT_PRO / CREEM_PRODUCT_ENTERPRISE).",
+                )
+            req_payload: dict[str, Any] = {
+                "product_id": product_id,
+                "request_id": f"{user['id']}:{body.plan}",
+                "success_url": f"{base}/app/settings?billing=success&provider=creem",
+                "metadata": {
+                    "user_id": str(user["id"]),
+                    "target_plan": body.plan,
+                },
+            }
+            if db_user.get("email"):
+                req_payload["customer"] = {"email": str(db_user["email"])}
+            try:
+                resp = httpx.post(
+                    f"{settings.creem_api_base}/v1/checkouts",
+                    headers={"x-api-key": api_key, "Content-Type": "application/json"},
+                    json=req_payload,
+                    timeout=12.0,
+                )
+                payload = resp.json()
+            except Exception as exc:
+                raise HTTPException(status_code=502, detail=f"Creem request failed: {exc}") from exc
+            if resp.status_code >= 400:
+                err_msg = payload.get("message") or payload.get("error") or f"Creem error HTTP {resp.status_code}"
+                raise HTTPException(status_code=502, detail=str(err_msg))
+            return {
+                "provider": "creem",
+                "url": payload.get("checkout_url") or payload.get("url"),
+                "session_id": payload.get("id"),
+            }
+
         secret_key = settings.stripe_secret_key.strip()
         price_id = _stripe_price_for_plan(body.plan)
         if not secret_key or not price_id:
@@ -74,13 +188,11 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
                 detail="Stripe checkout is not configured on this server (set STRIPE_SECRET_KEY and STRIPE_PRICE_PRO / STRIPE_PRICE_ENTERPRISE).",
             )
 
-        db_user = repo.get_user_by_id(user["id"]) or user
-        base = settings.public_base_url.rstrip("/")
         form: dict[str, str] = {
             "mode": "subscription",
             "line_items[0][price]": price_id,
             "line_items[0][quantity]": "1",
-            "success_url": f"{base}/app/settings?billing=success",
+            "success_url": f"{base}/app/settings?billing=success&provider=stripe",
             "cancel_url": f"{base}/app/settings?billing=cancelled",
             "client_reference_id": str(user["id"]),
             "metadata[user_id]": str(user["id"]),
@@ -108,25 +220,44 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
             err_msg = payload.get("error", {}).get("message") or f"Stripe error HTTP {resp.status_code}"
             raise HTTPException(status_code=502, detail=err_msg)
 
-        return {"url": payload.get("url"), "session_id": payload.get("id")}
+        return {"provider": "stripe", "url": payload.get("url"), "session_id": payload.get("id")}
 
     @router.post("/billing/portal")
     def create_billing_portal(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
         if user.get("token_scope") == "read":
             raise HTTPException(status_code=403, detail="Read-only API token cannot access billing portal")
+        db_user = repo.get_user_by_id(user["id"]) or user
+        provider = str(db_user.get("billing_provider") or "").strip().lower()
+        creem_cust = db_user.get("creem_customer_id")
+        stripe_cust = db_user.get("stripe_customer_id")
+
+        if (provider == "creem" or (creem_cust and not stripe_cust)) and creem_cust and settings.creem_enabled:
+            try:
+                resp = httpx.post(
+                    f"{settings.creem_api_base}/v1/customers/billing",
+                    headers={"x-api-key": settings.creem_api_key.strip(), "Content-Type": "application/json"},
+                    json={"customer_id": str(creem_cust)},
+                    timeout=12.0,
+                )
+                payload = resp.json()
+            except Exception as exc:
+                raise HTTPException(status_code=502, detail=f"Creem portal request failed: {exc}") from exc
+            if resp.status_code >= 400:
+                err_msg = payload.get("message") or payload.get("error") or f"Creem error HTTP {resp.status_code}"
+                raise HTTPException(status_code=502, detail=str(err_msg))
+            return {"provider": "creem", "url": payload.get("customer_portal_link") or payload.get("url")}
+
         secret_key = settings.stripe_secret_key.strip()
         if not secret_key:
-            raise HTTPException(status_code=503, detail="Stripe billing is not configured on this server")
-        db_user = repo.get_user_by_id(user["id"]) or user
-        cust_id = db_user.get("stripe_customer_id")
-        if not cust_id:
-            raise HTTPException(status_code=400, detail="No Stripe customer linked to this account yet")
+            raise HTTPException(status_code=503, detail="Billing portal is not configured on this server")
+        if not stripe_cust:
+            raise HTTPException(status_code=400, detail="No billing customer linked to this account yet")
         base = settings.public_base_url.rstrip("/")
         try:
             resp = httpx.post(
                 "https://api.stripe.com/v1/billing_portal/sessions",
                 auth=(secret_key, ""),
-                data={"customer": str(cust_id), "return_url": f"{base}/app/settings"},
+                data={"customer": str(stripe_cust), "return_url": f"{base}/app/settings"},
                 timeout=12.0,
             )
             payload = resp.json()
@@ -136,7 +267,123 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
         if resp.status_code >= 400:
             err_msg = payload.get("error", {}).get("message") or f"Stripe error HTTP {resp.status_code}"
             raise HTTPException(status_code=502, detail=err_msg)
-        return {"url": payload.get("url")}
+        return {"provider": "stripe", "url": payload.get("url")}
+
+    @router.post("/billing/webhook/creem")
+    async def creem_webhook(request: Request) -> dict[str, Any]:
+        wh_secret = settings.creem_webhook_secret.strip()
+        if not wh_secret:
+            raise HTTPException(status_code=503, detail="Creem webhook secret not configured")
+        raw_body = await request.body()
+        sig = request.headers.get("creem-signature")
+        if not verify_creem_signature(raw_body, sig, wh_secret):
+            raise HTTPException(status_code=400, detail="Invalid Creem webhook signature")
+
+        try:
+            import json
+
+            event = json.loads(raw_body.decode("utf-8"))
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail="Invalid JSON webhook body") from exc
+
+        event_id = str(event.get("id") or "").strip()
+        event_type = str(event.get("eventType") or event.get("type") or "").strip()
+        obj = event.get("object") or (event.get("data") or {}).get("object") or {}
+        if not event_id or not event_type:
+            raise HTTPException(status_code=400, detail="Missing Creem event id or eventType")
+
+        metadata = obj.get("metadata") or {}
+        cust_raw = obj.get("customer")
+        customer_id = (
+            str(cust_raw.get("id") or "").strip()
+            if isinstance(cust_raw, dict)
+            else str(cust_raw or obj.get("customer_id") or "").strip()
+        ) or None
+        cust_email = str(cust_raw.get("email") or "").strip().lower() if isinstance(cust_raw, dict) else ""
+
+        sub_raw = obj.get("subscription")
+        sub_id = (
+            str(sub_raw.get("id") or "").strip()
+            if isinstance(sub_raw, dict)
+            else str(sub_raw or obj.get("subscription_id") or "").strip()
+        ) or None
+        if not sub_id and event_type.startswith("subscription."):
+            sub_id = str(obj.get("id") or "").strip() or None
+
+        prod_raw = obj.get("product")
+        product_id = (
+            str(prod_raw.get("id") or "").strip()
+            if isinstance(prod_raw, dict)
+            else str(prod_raw or obj.get("product_id") or "").strip()
+        ) or None
+
+        user_id = str(metadata.get("user_id") or metadata.get("userId") or "").strip() or None
+        if not user_id and isinstance(obj.get("request_id"), str) and ":" in obj["request_id"]:
+            user_id = obj["request_id"].split(":", 1)[0].strip() or None
+        if not user_id and customer_id:
+            matched = repo.get_user_by_creem_customer(customer_id)
+            if matched:
+                user_id = matched["id"]
+        if not user_id and cust_email:
+            matched_email = repo.get_user_by_email(cust_email)
+            if matched_email:
+                user_id = matched_email["id"]
+
+        if not repo.record_billing_event(f"creem:{event_id}", event_type, user_id, event):
+            return {"received": True, "duplicate": True}
+
+        if not user_id:
+            return {"received": True, "duplicate": False, "ignored": "unmatched_user"}
+
+        mapped_plan = (
+            _plan_from_creem_product(product_id)
+            or str(metadata.get("target_plan") or "").strip().lower()
+            or None
+        )
+        if mapped_plan not in {"pro", "enterprise", "free"}:
+            mapped_plan = None
+
+        period_end = _parse_iso_or_ts(
+            (sub_raw.get("current_period_end_date") if isinstance(sub_raw, dict) else None)
+            or obj.get("current_period_end_date")
+            or obj.get("current_period_end")
+        )
+
+        if event_type in {"checkout.completed", "subscription.active", "subscription.paid", "subscription.trialing"}:
+            repo.update_user_billing(
+                user_id,
+                plan=mapped_plan or "pro",
+                billing_provider="creem",
+                creem_customer_id=customer_id,
+                creem_subscription_id=sub_id,
+                subscription_status="trialing" if event_type == "subscription.trialing" else "active",
+                plan_period_end=period_end,
+            )
+        elif event_type in {"subscription.update", "subscription.past_due"}:
+            sub_status = str(obj.get("status") or ("past_due" if event_type == "subscription.past_due" else "active")).strip().lower()
+            if sub_status in {"canceled", "cancelled", "expired"}:
+                mapped_plan = "free"
+            repo.update_user_billing(
+                user_id,
+                plan=mapped_plan,
+                billing_provider="creem",
+                creem_customer_id=customer_id,
+                creem_subscription_id=sub_id,
+                subscription_status=sub_status,
+                plan_period_end=period_end,
+            )
+        elif event_type in {"subscription.canceled", "subscription.cancelled", "subscription.expired"}:
+            repo.update_user_billing(
+                user_id,
+                plan="free",
+                billing_provider="creem",
+                creem_customer_id=customer_id,
+                subscription_status="canceled",
+                clear_subscription=True,
+                plan_period_end=period_end,
+            )
+
+        return {"received": True, "duplicate": False}
 
     @router.post("/billing/webhook")
     async def stripe_webhook(request: Request) -> dict[str, Any]:
