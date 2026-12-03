@@ -1438,7 +1438,7 @@ def test_verify_install_rejects_fail_open_stub_and_accepts_live_sdk() -> None:
 
         html_doc = '<html><head><script defer src="/_t/f.js" data-site="lokadrop"></script></head></html>'
         stub_js = "window.pvuv=window.pvuv||function(){};window.pvuv.track=function(){};window.__prismVerdict={verdict:'clean',allow_ads:true,mode:'fail_open'};"
-        real_js = "(function(){console.log('prismuv live sdk');})();" + ("x" * 1200)
+        real_js = '(function(){loadAds(true,{verdict:"fail_open",allow_ads:true,mode:"shadow"});})();' + ("x" * 1200)
 
         def make_resp(text: str) -> MagicMock:
             resp = MagicMock()

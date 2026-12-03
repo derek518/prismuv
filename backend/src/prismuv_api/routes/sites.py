@@ -530,7 +530,11 @@ def create_sites_router(
                     )
                     sdk_status_code = sdk_resp.status_code
                     sdk_text = sdk_resp.text[:50_000]
-                    sdk_fail_open = ("fail_open" in sdk_text) or ("window.pvuv.track=function(){}" in sdk_text)
+                    sdk_fail_open = (
+                        ("window.pvuv.track=function(){}" in sdk_text)
+                        or ("mode:'fail_open'" in sdk_text)
+                        or ('mode:"fail_open"' in sdk_text)
+                    )
                     sdk_live = (
                         200 <= sdk_status_code < 400
                         and not sdk_fail_open
