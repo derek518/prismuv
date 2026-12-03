@@ -181,9 +181,11 @@ export default function LoginPage() {
           </div>
         </div>
 
-        <div className="flex items-center gap-5 text-[13px] text-[#8DB2BA]">
+        <div className="flex flex-wrap items-center gap-5 text-[13px] text-[#8DB2BA]">
           <Link href="/docs" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Docs Portal', '接入文档')}</Link>
           <Link href="/live/lokadrop" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Public Verified Board', '公开可审计看板')}</Link>
+          <Link href="/privacy" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Privacy', '隐私政策')}</Link>
+          <Link href="/terms" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Terms', '服务条款')}</Link>
         </div>
       </div>
 
@@ -372,6 +374,18 @@ export default function LoginPage() {
                   : tr('Enter Observatory', '进入观测台')}
                 <ArrowRight className="h-4 w-4" />
               </button>
+
+              <p className="pt-1 text-center text-[12px] text-[var(--ink-muted)]">
+                {tr('By continuing, you agree to our ', '继续登录或注册即表示同意 ')}
+                <Link href="/terms" className="text-[#C8DDE0] underline hover:text-white">
+                  {tr('Terms of Service', '服务条款')}
+                </Link>
+                {tr(' and ', ' 与 ')}
+                <Link href="/privacy" className="text-[#C8DDE0] underline hover:text-white">
+                  {tr('Privacy Policy', '隐私政策')}
+                </Link>
+                {tr('.', '。')}
+              </p>
             </form>
           </div>
         </div>

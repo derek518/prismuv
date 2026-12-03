@@ -903,6 +903,8 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <a href="/robots.txt" className="inline-flex min-h-[36px] items-center hover:text-white">robots.txt</a>
             <a href="/docs/prismuv-skill.md" className="inline-flex min-h-[36px] items-center hover:text-white">SKILL.md</a>
             <Link href="/live/lokadrop" className="inline-flex min-h-[36px] items-center hover:text-white">LokaDrop Live</Link>
+            <Link href="/privacy" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Privacy', '隐私政策')}</Link>
+            <Link href="/terms" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Terms', '服务条款')}</Link>
             <Link href="/login" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Sign In', '登录')}</Link>
           </div>
         </div>
