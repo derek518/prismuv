@@ -423,6 +423,44 @@ const TOOLS = [
       required: ['site_id'],
     },
   },
+  {
+    name: 'run_sitemap_geo_audit',
+    description: 'Recursively crawl /sitemap.xml for a site, score up to 50 pages for JSON-LD, thin SSR, and duplicate titles/meta, and power llms-full.txt.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        sitemap_url: { type: 'string', description: 'Optional override sitemap URL' },
+        max_pages: { type: 'number', description: 'Max pages to audit 1..50 (default 20)' },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'run_ai_citation_check',
+    description: 'Probe Google AI Overview (Serper) and/or Perplexity Sonar across monitored buyer prompts for brand mentions, domain citations & competitors.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        limit: { type: 'number', description: 'Max prompts to probe 1..10 (default 5)' },
+        engine: { type: 'string', description: 'auto | google_ai_overview | perplexity_sonar' },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'get_ai_visibility_report',
+    description: 'Get Share-of-Voice metrics (mention %, citation %), Top Cited Competitors, 3rd-Party Authority sources (Reddit/G2/GitHub), and 30d AI referral UV.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        days: { type: 'number', description: 'Window days 7..180 (default 30)' },
+      },
+      required: ['site_id'],
+    },
+  },
 ];
 
 function config() {
@@ -572,6 +610,18 @@ async function runTool(name, args = {}) {
       });
     case 'get_geo_trend':
       return apiGet(`/v1/sites/${sid()}/geo/trend`, { days: args.days || 90 });
+    case 'run_sitemap_geo_audit':
+      return apiPost(`/v1/sites/${sid()}/geo/audit-sitemap`, {
+        sitemap_url: args.sitemap_url,
+        max_pages: args.max_pages || 20,
+      });
+    case 'run_ai_citation_check':
+      return apiPost(`/v1/sites/${sid()}/ai-visibility/check`, {
+        limit: args.limit || 5,
+        engine: args.engine || 'auto',
+      });
+    case 'get_ai_visibility_report':
+      return apiGet(`/v1/sites/${sid()}/ai-visibility/summary`, { days: args.days || 30 });
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

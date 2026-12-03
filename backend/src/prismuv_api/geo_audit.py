@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 import json
 import re
 from html.parser import HTMLParser
+from pathlib import PurePosixPath
 from typing import Any
 from urllib.parse import urlparse
+import xml.etree.ElementTree as ET
 
 from prismuv_api.security import safe_http_request, validate_public_http_url
 
@@ -868,3 +872,407 @@ def extract_candidate_keywords(parsed_html: dict[str, Any], path: str = "/") -> 
         if len(results) >= 12:
             break
     return results
+
+
+# ---------------- Site-Wide Sitemap Batch GEO Crawler ----------------
+
+_NON_HTML_EXTS = {
+    ".txt",
+    ".md",
+    ".xml",
+    ".json",
+    ".pdf",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".webp",
+    ".gif",
+    ".svg",
+    ".ico",
+    ".css",
+    ".js",
+    ".zip",
+    ".gz",
+    ".mp4",
+    ".mp3",
+    ".woff",
+    ".woff2",
+}
+
+
+def _normalize_site_hosts(site_domains: list[str]) -> list[str]:
+    hosts: list[str] = []
+    for raw in site_domains or []:
+        text = str(raw or "").strip().lower()
+        if not text:
+            continue
+        host = urlparse(text).hostname if "://" in text else text.split("/", 1)[0].split(":", 1)[0]
+        host = (host or "").removeprefix("www.")
+        if host and host not in hosts:
+            hosts.append(host)
+    return hosts
+
+
+def _host_matches_site_domains(url: str, site_domains: list[str]) -> bool:
+    host = (urlparse(url).hostname or "").lower().removeprefix("www.")
+    if not host:
+        return False
+    allowed = _normalize_site_hosts(site_domains)
+    return any(host == dom or host.endswith(f".{dom}") for dom in allowed)
+
+
+def parse_sitemap_xml(xml_text: str) -> dict[str, Any]:
+    raw = (xml_text or "").strip()
+    if not raw:
+        return {"kind": "urlset", "locs": []}
+
+    locs: list[str] = []
+    seen: set[str] = set()
+    kind = "urlset"
+
+    try:
+        root = ET.fromstring(raw)
+        root_tag = root.tag.rsplit("}", 1)[-1].lower()
+        if root_tag == "sitemapindex":
+            kind = "sitemapindex"
+        for el in root.iter():
+            if el.tag.rsplit("}", 1)[-1].lower() == "loc" and el.text:
+                loc = el.text.strip()
+                if loc and loc not in seen:
+                    seen.add(loc)
+                    locs.append(loc)
+    except ET.ParseError:
+        if "<sitemapindex" in raw.lower():
+            kind = "sitemapindex"
+        for m in re.finditer(r"<loc[^>]*>(.*?)</loc>", raw, flags=re.IGNORECASE | re.DOTALL):
+            loc = re.sub(r"\s+", "", m.group(1)).strip()
+            if loc and loc not in seen:
+                seen.add(loc)
+                locs.append(loc)
+
+    return {"kind": kind, "locs": locs}
+
+
+def _is_path_allowed_robots(robots_text: str | None, path: str) -> bool:
+    if not robots_text or not robots_text.strip():
+        return True
+    groups: dict[str, list[tuple[str, str]]] = {}
+    current_agents: list[str] = []
+    saw_rule = False
+    for raw_line in robots_text.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line or ":" not in line:
+            continue
+        directive, _, val = line.partition(":")
+        key = directive.strip().lower()
+        value = val.strip()
+        if key == "user-agent":
+            agent = value.lower()
+            if saw_rule:
+                current_agents = [agent]
+                saw_rule = False
+            else:
+                current_agents.append(agent)
+            groups.setdefault(agent, [])
+        elif key in {"allow", "disallow"} and current_agents:
+            saw_rule = True
+            for agent in current_agents:
+                groups.setdefault(agent, []).append((key, value))
+
+    rules = groups.get("oai-searchbot") or groups.get("googlebot") or groups.get("*") or []
+    if not rules:
+        return True
+    norm_path = path if path.startswith("/") else f"/{path}"
+    best_len = -1
+    allowed = True
+    for rule_type, pattern in rules:
+        if rule_type == "disallow" and pattern == "":
+            continue
+        if not pattern:
+            continue
+        pat = pattern.rstrip("*") if pattern != "*" else "/"
+        if norm_path.startswith(pat):
+            plen = len(pat)
+            if plen > best_len or (plen == best_len and rule_type == "allow"):
+                best_len = plen
+                allowed = rule_type == "allow"
+    return allowed
+
+
+def score_static_page_geo(
+    parsed: dict[str, Any],
+    *,
+    status_code: int,
+    robots_allowed: bool,
+) -> dict[str, Any]:
+    score = 0
+    issues: list[str] = []
+
+    if 200 <= status_code < 400:
+        score += 10
+    else:
+        issues.append("http_error")
+
+    if robots_allowed and "noindex" not in (parsed.get("meta_robots") or "").lower():
+        score += 10
+    else:
+        issues.append("noindex")
+
+    title = (parsed.get("title") or "").strip()
+    t_len = len(title)
+    if 20 <= t_len <= 70:
+        score += 10
+    elif t_len > 0:
+        score += 5
+        issues.append("title_suboptimal")
+    else:
+        issues.append("missing_title")
+
+    meta = (parsed.get("meta_description") or "").strip()
+    m_len = len(meta)
+    if 50 <= m_len <= 170:
+        score += 10
+    elif m_len > 0:
+        score += 5
+        issues.append("meta_suboptimal")
+    else:
+        issues.append("missing_meta")
+
+    if (parsed.get("canonical") or "").strip():
+        score += 10
+    else:
+        issues.append("missing_canonical")
+
+    if parsed.get("schema_types"):
+        score += 10
+    else:
+        issues.append("missing_json_ld")
+
+    words = int(parsed.get("word_count") or 0)
+    if words >= 150:
+        score += 10
+    elif words >= 60:
+        score += 5
+        issues.append("thin_ssr")
+    else:
+        issues.append("thin_ssr")
+
+    h1_cnt = len(parsed.get("h1s") or [])
+    if h1_cnt == 1:
+        score += 10
+    elif h1_cnt > 1:
+        score += 5
+        issues.append("multiple_h1")
+    else:
+        issues.append("missing_h1")
+
+    h2_cnt = len(parsed.get("h2s") or [])
+    if h2_cnt >= 2:
+        score += 10
+    elif h2_cnt == 1:
+        score += 5
+    else:
+        issues.append("weak_headings")
+
+    if (int(parsed.get("tables") or 0) + int(parsed.get("lists") or 0)) >= 1:
+        score += 10
+    else:
+        score += 5
+
+    return {"score": max(0, min(100, score)), "issues": issues}
+
+
+def run_sitemap_batch_geo_audit(
+    site_domains: list[str],
+    *,
+    sitemap_url: str | None = None,
+    max_pages: int = 20,
+) -> dict[str, Any]:
+    hosts = _normalize_site_hosts(site_domains)
+    if not hosts:
+        raise ValueError("Site has no configured public domain")
+    primary_host = hosts[0]
+
+    raw_sm = (sitemap_url or "").strip()
+    if not raw_sm:
+        raw_sm = f"https://{primary_host}/sitemap.xml"
+    elif not raw_sm.startswith(("http://", "https://")):
+        raw_sm = f"https://{raw_sm}"
+    validated_sm_url = validate_public_http_url(raw_sm)
+
+    sm_resp = safe_http_request(
+        "GET",
+        validated_sm_url,
+        headers={"User-Agent": _AUDIT_UA, "Accept": "application/xml,text/xml,*/*;q=0.8"},
+        timeout=8.0,
+        max_redirects=3,
+    )
+    if sm_resp.status_code >= 400 or not sm_resp.text.strip():
+        raise RuntimeError(f"Sitemap returned HTTP {sm_resp.status_code}")
+
+    parsed_sm = parse_sitemap_xml(sm_resp.text)
+    raw_urls: list[str] = []
+    if parsed_sm["kind"] == "sitemapindex":
+        child_sitemaps = [u for u in parsed_sm["locs"] if _host_matches_site_domains(u, hosts)][:3]
+        for child_url in child_sitemaps:
+            try:
+                safe_child = validate_public_http_url(child_url)
+                c_resp = safe_http_request(
+                    "GET",
+                    safe_child,
+                    headers={"User-Agent": _AUDIT_UA},
+                    timeout=6.0,
+                    max_redirects=2,
+                )
+                if c_resp.status_code < 400 and c_resp.text.strip():
+                    raw_urls.extend(parse_sitemap_xml(c_resp.text)["locs"])
+            except Exception:
+                continue
+    else:
+        raw_urls.extend(parsed_sm["locs"])
+
+    seen_urls: set[str] = set()
+    same_site_urls: list[str] = []
+    for u in raw_urls:
+        clean_u = u.strip()
+        if not clean_u.startswith(("http://", "https://")):
+            continue
+        if not _host_matches_site_domains(clean_u, hosts):
+            continue
+        if clean_u in seen_urls:
+            continue
+        seen_urls.add(clean_u)
+        same_site_urls.append(clean_u)
+
+    total_discovered = len(same_site_urls)
+    if total_discovered == 0:
+        raise RuntimeError("No same-site URLs found in sitemap.xml")
+
+    html_candidates: list[str] = []
+    skipped_non_html = 0
+    for u in same_site_urls:
+        ext = PurePosixPath(urlparse(u).path or "/").suffix.lower()
+        if ext in _NON_HTML_EXTS:
+            skipped_non_html += 1
+            continue
+        html_candidates.append(u)
+
+    cap = max(1, min(int(max_pages), 50))
+    targets = html_candidates[:cap]
+
+    sm_parsed = urlparse(str(sm_resp.url or validated_sm_url))
+    robots_url = f"{sm_parsed.scheme}://{sm_parsed.netloc}/robots.txt"
+    robots_status, robots_body, _ = _safe_probe(robots_url, timeout=4.0)
+    robots_text = robots_body if robots_status == 200 else None
+
+    def _audit_one(target: str) -> tuple[str, dict[str, Any] | None]:
+        t_path = urlparse(target).path or "/"
+        try:
+            safe_u = validate_public_http_url(target)
+            resp = safe_http_request(
+                "GET",
+                safe_u,
+                headers={"User-Agent": _AUDIT_UA, "Accept": "text/html,application/xhtml+xml,*/*;q=0.8"},
+                timeout=5.0,
+                max_redirects=2,
+            )
+            ctype = (resp.headers.get("content-type") or "").lower()
+            if ctype and "html" not in ctype:
+                return "non_html", None
+            parsed = parse_html_for_geo(resp.text)
+            robots_ok = _is_path_allowed_robots(robots_text, t_path)
+            x_robots = (resp.headers.get("x-robots-tag") or "").lower()
+            if "noindex" in x_robots:
+                robots_ok = False
+            scored = score_static_page_geo(parsed, status_code=int(resp.status_code), robots_allowed=robots_ok)
+            return "ok", {
+                "url": str(resp.url or safe_u),
+                "path": t_path,
+                "status_code": int(resp.status_code),
+                "score": scored["score"],
+                "title": (parsed["title"] or "")[:200],
+                "meta_description": (parsed["meta_description"] or "")[:300],
+                "h1": (parsed["h1s"][0] if parsed["h1s"] else "")[:160],
+                "h2s": [h[:120] for h in (parsed["h2s"] or [])[:4]],
+                "word_count": int(parsed["word_count"] or 0),
+                "schema_types": parsed["schema_types"][:6],
+                "canonical": (parsed["canonical"] or "")[:300],
+                "issues": scored["issues"],
+            }
+        except Exception:
+            return "ok", {
+                "url": target,
+                "path": t_path,
+                "status_code": 0,
+                "score": 0,
+                "title": "",
+                "meta_description": "",
+                "h1": "",
+                "h2s": [],
+                "word_count": 0,
+                "schema_types": [],
+                "canonical": "",
+                "issues": ["fetch_error"],
+            }
+
+    audited_pages: list[dict[str, Any]] = []
+    if targets:
+        with ThreadPoolExecutor(max_workers=min(5, len(targets))) as pool:
+            for kind, page_obj in pool.map(_audit_one, targets):
+                if kind == "non_html":
+                    skipped_non_html += 1
+                elif page_obj is not None:
+                    audited_pages.append(page_obj)
+
+    # Cross-page duplicate <title> and <meta name="description"> detection on 2xx/3xx pages
+    ok_pages = [p for p in audited_pages if 200 <= int(p.get("status_code") or 0) < 400]
+    title_counts = Counter(p["title"].strip().lower() for p in ok_pages if p.get("title", "").strip())
+    meta_counts = Counter(p["meta_description"].strip().lower() for p in ok_pages if p.get("meta_description", "").strip())
+
+    dup_titles_count = 0
+    dup_metas_count = 0
+    for p in ok_pages:
+        t_norm = p.get("title", "").strip().lower()
+        if t_norm and title_counts.get(t_norm, 0) >= 2:
+            if "duplicate_title" not in p["issues"]:
+                p["issues"].append("duplicate_title")
+                p["score"] = max(0, int(p["score"]) - 5)
+            dup_titles_count += 1
+        m_norm = p.get("meta_description", "").strip().lower()
+        if m_norm and meta_counts.get(m_norm, 0) >= 2:
+            if "duplicate_meta" not in p["issues"]:
+                p["issues"].append("duplicate_meta")
+                p["score"] = max(0, int(p["score"]) - 5)
+            dup_metas_count += 1
+
+    audited_pages.sort(key=lambda p: (int(p.get("score") or 0), p.get("path") or "/"))
+
+    pages_audited = len(audited_pages)
+    avg_score = round(sum(int(p.get("score") or 0) for p in audited_pages) / pages_audited) if pages_audited else 0
+    failed_pages = sum(
+        1
+        for p in audited_pages
+        if int(p.get("status_code") or 0) == 0 or int(p.get("status_code") or 0) >= 400 or int(p.get("score") or 0) < 50
+    )
+    missing_schema_count = sum(1 for p in audited_pages if "missing_json_ld" in (p.get("issues") or []))
+    thin_ssr_count = sum(1 for p in audited_pages if "thin_ssr" in (p.get("issues") or []))
+
+    issue_counter: Counter[str] = Counter()
+    for p in audited_pages:
+        for iss in p.get("issues") or []:
+            issue_counter[iss] += 1
+
+    return {
+        "sitemap_url": str(sm_resp.url or validated_sm_url),
+        "total_discovered": total_discovered,
+        "pages_audited": pages_audited,
+        "skipped_non_html": skipped_non_html,
+        "avg_score": avg_score,
+        "failed_pages": failed_pages,
+        "missing_schema_count": missing_schema_count,
+        "thin_ssr_count": thin_ssr_count,
+        "duplicate_titles_count": dup_titles_count,
+        "duplicate_metas_count": dup_metas_count,
+        "issues_summary": dict(issue_counter),
+        "pages": audited_pages,
+    }

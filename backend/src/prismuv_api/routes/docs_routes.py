@@ -111,7 +111,8 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `GET /v1/sites/{{site_id}}/sessions/{{session_id}}`
 - `GET /v1/sites/{{site_id}}/adguard/simulate?period=7d`
 - `GET /v1/sites/{{site_id}}/crawlers?period=7d`
-- `GET /v1/sites/{{site_id}}/geo/audits` | `POST /v1/sites/{{site_id}}/geo/audit` | `GET /v1/sites/{{site_id}}/geo/trend?days=90` — GEO citability score, trend & recommendations
+- `GET /v1/sites/{{site_id}}/geo/audits` | `POST /v1/sites/{{site_id}}/geo/audit` | `GET /v1/sites/{{site_id}}/geo/trend?days=90` | `POST /v1/sites/{{site_id}}/geo/audit-sitemap` — GEO citability score, trend & site-wide sitemap batch audit
+- `GET /v1/sites/{{site_id}}/ai-visibility/summary?days=30` | `POST /v1/sites/{{site_id}}/ai-visibility/prompts` | `POST /v1/sites/{{site_id}}/ai-visibility/auto-seed` | `POST /v1/sites/{{site_id}}/ai-visibility/check` — Google AI Overview & Perplexity citation Share-of-Voice tracker
 - `GET /v1/sites/{{site_id}}/keywords?period=30d` | `POST /v1/sites/{{site_id}}/keywords` | `GET /v1/sites/{{site_id}}/keywords/{{keyword_id}}/history?days=30` | `POST /v1/sites/{{site_id}}/keywords/check` | `POST /v1/sites/{{site_id}}/keywords/discover`
 - `POST /v1/sites/{{site_id}}/keywords/pull-ranked` | `POST /v1/sites/{{site_id}}/keywords/enrich` — DataForSEO volume/CPC & Serper live Google rank
 - `GET /v1/sites/{{site_id}}/gsc/start` | `GET /v1/sites/{{site_id}}/gsc/queries` | `POST /v1/sites/{{site_id}}/gsc/sync` — Google Search Console incoming queries
@@ -121,7 +122,7 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `POST /v1/sites/{{site_id}}/self-test` — 6-point pipeline verification
 - `POST /v1/sites/{{site_id}}/verify-install` — Live HTML tag & SDK bundle validator (detects Worker `fail_open` stubs)
 - `GET /v1/sites/{{site_id}}/copilot/tasks` | `POST /v1/sites/{{site_id}}/copilot/generate` | `PATCH /v1/sites/{{site_id}}/copilot/tasks/{{task_id}}` — Growth Copilot optimization backlog & Before/After impact tracking
-- `POST /v1/sites/{{site_id}}/copilot/generate-assets` — Generate deployable `llms.txt`, `FAQPage` JSON-LD, and `SoftwareApplication` JSON-LD
+- `POST /v1/sites/{{site_id}}/copilot/generate-assets` — Generate deployable `llms.txt`, `llms-full.txt`, `FAQPage` JSON-LD, and `SoftwareApplication` JSON-LD
 - `GET /v1/billing/status` | `POST /v1/billing/checkout` | `POST /v1/billing/portal` (Creem & Stripe)
 - `GET / POST / PATCH / DELETE /v1/webhooks`
 """
@@ -159,8 +160,8 @@ Works natively with Claude Code, Cursor, Windsurf, and OpenAI Codex CLI:
 }}
 ```
 
-## 3. Available MCP Tools (33 Tools)
-- `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`, `run_geo_audit`, `get_geo_audits`, `list_keywords`, `add_keywords`, `check_keywords`, `pull_ranked_keywords`, `enrich_keywords_serp`, `get_gsc_queries`, `generate_growth_plan`, `list_growth_tasks`, `update_growth_task`, `generate_geo_assets`, `get_revenue_summary`, `get_keyword_history`, `get_geo_trend`.
+## 3. Available MCP Tools (36 Tools)
+- `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`, `run_geo_audit`, `get_geo_audits`, `run_sitemap_geo_audit`, `run_ai_citation_check`, `get_ai_visibility_report`, `list_keywords`, `add_keywords`, `check_keywords`, `pull_ranked_keywords`, `enrich_keywords_serp`, `get_gsc_queries`, `generate_growth_plan`, `list_growth_tasks`, `update_growth_task`, `generate_geo_assets`, `get_revenue_summary`, `get_keyword_history`, `get_geo_trend`.
 
 ## 4. One-Shot AI Coding Prompt
 Paste this prompt into Cursor / Claude Code / Codex:

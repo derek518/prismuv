@@ -485,6 +485,7 @@ export interface SearchIntelStatus {
   site_id: string;
   dataforseo_enabled: boolean;
   serper_enabled: boolean;
+  perplexity_enabled?: boolean;
   google_oauth_enabled: boolean;
   serp_checks_today: number;
   serp_checks_limit: number;
@@ -702,6 +703,7 @@ export interface CopilotAssetsResponse {
   site_id: string;
   domain: string;
   llms_txt: string;
+  llms_full_txt?: string;
   json_ld_faq: string;
   json_ld_app: string;
   ai_apply_prompt: string;
@@ -709,6 +711,89 @@ export interface CopilotAssetsResponse {
     keywords: number;
     paa_questions: number;
     pages: number;
+    sitemap_pages?: number;
     has_geo_audit: boolean;
   };
+}
+
+export interface SitemapPageAudit {
+  url: string;
+  path: string;
+  status_code: number;
+  score: number;
+  title: string;
+  meta_description: string;
+  h1: string;
+  h2s: string[];
+  word_count: number;
+  schema_types: string[];
+  canonical: string;
+  issues: string[];
+}
+
+export interface SitemapGeoRunRecord {
+  id: string;
+  site_id: string;
+  sitemap_url: string;
+  total_discovered: number;
+  pages_audited: number;
+  skipped_non_html: number;
+  avg_score: number;
+  failed_pages: number;
+  missing_schema_count: number;
+  thin_ssr_count: number;
+  duplicate_titles_count: number;
+  duplicate_metas_count: number;
+  pages: SitemapPageAudit[];
+  issues_summary: Record<string, number>;
+  created_at: string | null;
+}
+
+export interface AiPromptMonitorRow {
+  id: string;
+  site_id: string;
+  prompt: string;
+  topic_keyword: string;
+  country: string;
+  brand_terms: string[];
+  last_engine: string | null;
+  last_has_ai_answer: boolean | null;
+  last_mentioned: boolean | null;
+  last_cited: boolean | null;
+  last_citation_rank: number | null;
+  last_organic_rank: number | null;
+  last_answer_excerpt: string;
+  last_cited_urls: { url: string; title?: string; domain?: string }[];
+  last_competitor_domains: string[];
+  last_third_party_sources: string[];
+  last_checked_at: string | null;
+  created_at: string | null;
+}
+
+export interface AiCitationDomainStat {
+  domain: string;
+  count: number;
+  prompts: string[];
+}
+
+export interface AiVisibilitySummaryResponse {
+  site_id: string;
+  days: number;
+  total_prompts: number;
+  checked_prompts: number;
+  ai_answer_prompts: number;
+  mentioned_prompts: number;
+  cited_prompts: number;
+  organic_top10_prompts: number;
+  mention_rate_pct: number;
+  citation_rate_pct: number;
+  ai_ref_uv_30d: number;
+  ai_ref_conversions_30d: number;
+  engines: {
+    google_ai_overview: boolean;
+    perplexity_sonar: boolean;
+  };
+  top_competitors: AiCitationDomainStat[];
+  top_third_party_sources: AiCitationDomainStat[];
+  prompts: AiPromptMonitorRow[];
 }

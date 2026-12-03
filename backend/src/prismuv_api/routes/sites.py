@@ -20,6 +20,7 @@ from prismuv_api.geo_audit import (
     extract_candidate_keywords,
     parse_html_for_geo,
     run_live_geo_audit,
+    run_sitemap_batch_geo_audit,
 )
 from prismuv_api.plans import check_quota_or_402
 from prismuv_api.scheduler import sync_telemetry_to_autosite_hub
@@ -94,6 +95,11 @@ class UpdateWebhookRequest(BaseModel):
 
 class GeoAuditRequest(BaseModel):
     url: str | None = None
+
+
+class SitemapGeoAuditRequest(BaseModel):
+    sitemap_url: str | None = None
+    max_pages: int = Field(default=20, ge=1, le=50)
 
 
 class KeywordItemInput(BaseModel):
@@ -709,6 +715,46 @@ def create_sites_router(
             raise HTTPException(status_code=502, detail=f"Could not fetch target page: {exc}") from exc
         saved = repo.save_geo_audit(site_id, audit)
         return {"audit": saved}
+
+    @router.get("/sites/{site_id}/geo/sitemap-audits")
+    def list_site_sitemap_geo_audits(
+        site_id: str,
+        limit: int = Query(default=10, ge=1, le=20),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=False)
+        return {"site_id": site_id, "runs": repo.list_sitemap_geo_runs(site_id, limit=limit)}
+
+    @router.post("/sites/{site_id}/geo/audit-sitemap")
+    def run_site_sitemap_geo_audit(
+        site_id: str,
+        body: SitemapGeoAuditRequest | None = Body(default=None),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        check_quota_or_402(
+            user,
+            settings,
+            resource="geo_audits",
+            current_count=repo.count_user_geo_audits_today(user["id"]),
+        )
+        sm_url = (body.sitemap_url if body and body.sitemap_url else None)
+        max_pg = body.max_pages if body else 20
+        try:
+            result = run_sitemap_batch_geo_audit(
+                site.get("domains") or [],
+                sitemap_url=sm_url,
+                max_pages=max_pg,
+            )
+        except HTTPException:
+            raise
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not audit sitemap: {exc}") from exc
+        saved = repo.save_sitemap_geo_run(site_id, result)
+        return {"run": saved}
 
     @router.get("/sites/{site_id}/keywords")
     def list_site_keywords(

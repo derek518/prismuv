@@ -548,3 +548,70 @@ CREATE TABLE IF NOT EXISTS revenue_payments (
 );
 
 CREATE INDEX IF NOT EXISTS idx_revenue_payments_site_ts ON revenue_payments(site_id, occurred_at DESC);
+
+-- 17. Phase 4B Site-Wide Sitemap GEO Audits & AI Answer Citation Tracker
+CREATE TABLE IF NOT EXISTS sitemap_geo_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    sitemap_url TEXT NOT NULL,
+    total_discovered INT NOT NULL DEFAULT 0,
+    pages_audited INT NOT NULL DEFAULT 0,
+    skipped_non_html INT NOT NULL DEFAULT 0,
+    avg_score INT NOT NULL DEFAULT 0,
+    failed_pages INT NOT NULL DEFAULT 0,
+    missing_schema_count INT NOT NULL DEFAULT 0,
+    thin_ssr_count INT NOT NULL DEFAULT 0,
+    duplicate_titles_count INT NOT NULL DEFAULT 0,
+    duplicate_metas_count INT NOT NULL DEFAULT 0,
+    pages_json JSONB NOT NULL DEFAULT '[]'::jsonb,
+    issues_summary JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_sitemap_geo_runs_site ON sitemap_geo_runs(site_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ai_prompt_monitors (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    prompt TEXT NOT NULL,
+    topic_keyword TEXT NOT NULL DEFAULT '',
+    country TEXT NOT NULL DEFAULT 'US',
+    brand_terms JSONB NOT NULL DEFAULT '[]'::jsonb,
+    last_engine TEXT,
+    last_has_ai_answer BOOLEAN,
+    last_mentioned BOOLEAN,
+    last_cited BOOLEAN,
+    last_citation_rank INT,
+    last_organic_rank INT,
+    last_answer_excerpt TEXT NOT NULL DEFAULT '',
+    last_cited_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+    last_competitor_domains JSONB NOT NULL DEFAULT '[]'::jsonb,
+    last_third_party_sources JSONB NOT NULL DEFAULT '[]'::jsonb,
+    last_checked_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (site_id, prompt)
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_prompt_monitors_site ON ai_prompt_monitors(site_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS ai_citation_runs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    monitor_id UUID NOT NULL REFERENCES ai_prompt_monitors(id) ON DELETE CASCADE,
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    engine TEXT NOT NULL,
+    prompt TEXT NOT NULL,
+    has_ai_answer BOOLEAN NOT NULL DEFAULT FALSE,
+    brand_mentioned BOOLEAN NOT NULL DEFAULT FALSE,
+    domain_cited BOOLEAN NOT NULL DEFAULT FALSE,
+    citation_rank INT,
+    organic_rank INT,
+    cited_urls JSONB NOT NULL DEFAULT '[]'::jsonb,
+    competitor_domains JSONB NOT NULL DEFAULT '[]'::jsonb,
+    third_party_sources JSONB NOT NULL DEFAULT '[]'::jsonb,
+    answer_excerpt TEXT NOT NULL DEFAULT '',
+    checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_ai_citation_runs_site_ts ON ai_citation_runs(site_id, checked_at DESC);
+CREATE INDEX IF NOT EXISTS idx_ai_citation_runs_monitor ON ai_citation_runs(monitor_id, checked_at DESC);
+

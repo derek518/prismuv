@@ -19,7 +19,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import { useI18n } from '@/components/I18nProvider';
+import { AiVisibilityPanel } from '@/components/site/AiVisibilityPanel';
 import { SearchGeoTrendChart } from '@/components/site/SearchGeoTrendChart';
+import { SitemapAuditPanel } from '@/components/site/SitemapAuditPanel';
 import { apiFetch, csvExportUrl, formatCompact, formatRelativeTime } from '@/lib/api';
 import type {
   CrawlersResponse,
@@ -1020,7 +1022,13 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
         )}
       </section>
 
-      {/* 3. Edge AI Crawlers & Human Referrals */}
+      {/* 3. Site-Wide /sitemap.xml Batch GEO Audit */}
+      <SitemapAuditPanel site={site} />
+
+      {/* 4. AI Answer Citation & Share-of-Voice Tracker */}
+      <AiVisibilityPanel site={site} />
+
+      {/* 5. Edge AI Crawlers & Human Referrals */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="panel overflow-hidden">
           <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">

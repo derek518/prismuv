@@ -130,11 +130,12 @@
 
 ---
 
-## 四、建议立刻启动的 Phase 4 第一批执行包（二选一，或串联推进）
+## 五、已上线交付记录（Phase 4A & 4B）
 
-1. **MVP 组合 A（最直接提升“GEO 工具壁垒”）：Upgrade 1 + Upgrade 3**
-   - 打通 **Google AI Overview + Perplexity/LLM 品牌引用探测**，并把已入库的 `keyword_snapshots` 画成 **30/90 天排名与 GEO 分数曲线**；
-   - 让 PrismUV 正式具备对标 `Peec AI ($95/mo)` + `Otterly` 的真 AI 引用监控能力，且和站内真实 `ai_ref_source` 转化完全打通。
-2. **MVP 组合 B（最直接实现“自身商业化闭环 + 全站扫描”）：Upgrade 2 + Upgrade 4**
-   - 接入 **Creem / Stripe 真实支付与 RPV 营收归因**（让 PrismUV 自己先能收钱，也让客户能看懂每个来源/关键词到底赚了多少美元）；
-   - 上线 **`/sitemap.xml` 全站批量 GEO 扫描**，直接替 `lokadrop.com` 160+ 个页面和所有客户网站一键排雷。
+1. **Phase 4A（已上线）**：
+   - 双引擎收费（**Creem 支付宝/全球 MoR + Stripe**）与站点独立签名支付 Webhook `/t/pay/{site_id}/creem|stripe`，打通 `window.pvuv.vid()` 与退款扣除后的真实 **RPV（每人类访客平均收入 USD）** 与渠道/来源归因。
+   - **Overview 全量环比徽章** + **Search & GEO 30/90 天历史走势图与版本发版竖线标记**；MCP 扩充至 **33 项工具**。
+2. **Phase 4B（本轮上线）**：
+   - **全站 `/sitemap.xml` 批量 GEO 巡检与最差页面排行**（递归解析 `<sitemapindex>` / `<urlset>`，并发诊断 SSR 字数密度、JSON-LD、跨页重复 Title/Meta 与非 HTML 过滤），并一键生成全站级 **`public/llms-full.txt`**。
+   - **Google AI Overview + 可选 Perplexity Sonar 品牌引用率与声量占有率（Share-of-Voice）追踪**（零额外收费复用 Serper `aiOverview` / `answerBox` / Top-10，同时识别竞品域名及 Reddit/G2/GitHub 等高权重第三方权威平台，联动 30 天真实 AI 引流 UV 与 Growth Copilot 工单）；MCP 扩充至 **36 项工具**。
+

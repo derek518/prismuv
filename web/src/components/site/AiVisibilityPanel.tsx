@@ -1,0 +1,471 @@
+'use client';
+
+import React, { useEffect, useState } from 'react';
+import {
+  Bot,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Plus,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  XCircle,
+} from 'lucide-react';
+import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
+import { useI18n } from '@/components/I18nProvider';
+import type { AiVisibilitySummaryResponse, SiteConfig } from '@/lib/types';
+
+interface AiVisibilityPanelProps {
+  site: SiteConfig;
+}
+
+export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
+  const { tr } = useI18n();
+  const [summary, setSummary] = useState<AiVisibilitySummaryResponse | null>(null);
+  const [promptInput, setPromptInput] = useState('');
+  const [engine, setEngine] = useState<'auto' | 'google_ai_overview' | 'perplexity_sonar'>('auto');
+  const [busy, setBusy] = useState<'' | 'seed' | 'add' | 'check'>('');
+  const [notice, setNotice] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [expandedId, setExpandedId] = useState<string>('');
+
+  const loadSummary = async () => {
+    try {
+      const res = await apiFetch<AiVisibilitySummaryResponse>(`/v1/sites/${site.site_id}/ai-visibility/summary?days=30`);
+      setSummary(res);
+    } catch {
+      // keep silent on initial load if unready
+    }
+  };
+
+  useEffect(() => {
+    loadSummary();
+  }, [site.site_id]);
+
+  const handleAutoSeed = async () => {
+    setBusy('seed');
+    setNotice('');
+    setErrorMsg('');
+    try {
+      const res = await apiFetch<{ seeded: number; summary: AiVisibilitySummaryResponse }>(
+        `/v1/sites/${site.site_id}/ai-visibility/auto-seed`,
+        { method: 'POST' }
+      );
+      setSummary(res.summary);
+      setNotice(
+        tr(
+          `Seeded ${res.seeded} buyer prompts grounded in your tracked keywords and domain.`,
+          `已根据当前站点关键词与品牌自动生成 ${res.seeded} 个 AI 高意图评测问题。`
+        )
+      );
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : tr('Auto-seed failed', '自动生成失败'));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const handleAddPrompt = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!promptInput.trim()) return;
+    setBusy('add');
+    setNotice('');
+    setErrorMsg('');
+    try {
+      const res = await apiFetch<AiVisibilitySummaryResponse>(`/v1/sites/${site.site_id}/ai-visibility/prompts`, {
+        method: 'POST',
+        body: JSON.stringify({ prompt: promptInput.trim() }),
+      });
+      setSummary(res);
+      setPromptInput('');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : tr('Failed to add prompt', '添加监测问题失败'));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const handleRunCheck = async (monitorIds?: string[]) => {
+    setBusy('check');
+    setNotice('');
+    setErrorMsg('');
+    try {
+      const res = await apiFetch<{ checked: number; summary: AiVisibilitySummaryResponse }>(
+        `/v1/sites/${site.site_id}/ai-visibility/check`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            monitor_ids: monitorIds || [],
+            limit: monitorIds?.length ? monitorIds.length : 5,
+            engine,
+          }),
+        }
+      );
+      setSummary(res.summary);
+      setNotice(
+        tr(
+          `Ran ${res.checked} live AI Answer & citation check(s).`,
+          `已完成 ${res.checked} 次实时 AI 回答引用检测与竞品源抓取。`
+        )
+      );
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : tr('AI citation check failed', '引用检测失败'));
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const handleDelete = async (id: string) => {
+    await apiFetch(`/v1/sites/${site.site_id}/ai-visibility/prompts/${id}`, { method: 'DELETE' });
+    await loadSummary();
+  };
+
+  const prompts = summary?.prompts || [];
+  const engines = summary?.engines || { google_ai_overview: false, perplexity_sonar: false };
+
+  return (
+    <section className="panel space-y-5 overflow-hidden p-5 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
+        <div>
+          <h2 className="flex items-center gap-2 text-[16px] font-semibold">
+            <Bot className="h-4 w-4 text-[var(--spec-human)]" />
+            {tr('AI Answer Citation & Share-of-Voice Tracker', 'AI 回答引用率与声量占有率追踪 (Google AI Overview / Perplexity)')}
+          </h2>
+          <p className="mt-1 text-[13px] text-[var(--ink-secondary)]">
+            {tr(
+              'Probes live Google AI Overviews & Answer Boxes (plus optional Perplexity Sonar) to see if your brand is cited, which competitors appear, and which Reddit/G2/GitHub pages AI models trust.',
+              '自动检测真实买家提问下的 Google AI Overview / 精选摘要（及可选 Perplexity Sonar）是否提及或引用你的域名，定位竞品信源与 Reddit/GitHub 等权威媒体渠道。'
+            )}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
+          <span
+            className={`rounded px-2 py-0.5 ${
+              engines.google_ai_overview
+                ? 'bg-[var(--spec-human-soft)] text-[var(--spec-human)]'
+                : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'
+            }`}
+          >
+            AI Overview: {engines.google_ai_overview ? 'READY' : 'OFF'}
+          </span>
+          <span
+            className={`rounded px-2 py-0.5 ${
+              engines.perplexity_sonar
+                ? 'bg-[var(--spec-crawler-soft)] text-[var(--spec-crawler)]'
+                : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'
+            }`}
+          >
+            Perplexity: {engines.perplexity_sonar ? 'READY' : 'OPTIONAL'}
+          </span>
+        </div>
+      </div>
+
+      {/* KPI Strip */}
+      <div className="grid grid-cols-2 divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+        <div className="p-3.5">
+          <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Brand Mention Rate', 'AI 品牌提及率')}</div>
+          <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
+            {summary ? `${summary.mention_rate_pct}%` : '—'}
+          </div>
+          <div className="text-[11px] text-[var(--ink-muted)]">
+            {summary ? `${summary.mentioned_prompts}/${summary.checked_prompts} checked` : ''}
+          </div>
+        </div>
+        <div className="p-3.5">
+          <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Domain Citation Rate', '域名直链引用率')}</div>
+          <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-crawler)]">
+            {summary ? `${summary.citation_rate_pct}%` : '—'}
+          </div>
+          <div className="text-[11px] text-[var(--ink-muted)]">
+            {summary ? `${summary.cited_prompts} cited · ${summary.ai_answer_prompts} w/ AI box` : ''}
+          </div>
+        </div>
+        <div className="p-3.5">
+          <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Google Top-10 Prompts', 'Google 前10占位词')}</div>
+          <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--ink-primary)]">
+            {summary ? `${summary.organic_top10_prompts}/${summary.total_prompts}` : '—'}
+          </div>
+          <div className="text-[11px] text-[var(--ink-muted)]">{tr('Organic pool feeding AI', 'AI 检索候选池')}</div>
+        </div>
+        <div className="p-3.5">
+          <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('30d AI Referral UV', '30天 AI 真实引流 UV')}</div>
+          <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
+            {summary ? formatCompact(summary.ai_ref_uv_30d) : '—'}
+          </div>
+          <div className="text-[11px] text-[var(--ink-muted)]">
+            {summary ? `${summary.ai_ref_conversions_30d} ${tr('conversions', '转化')}` : ''}
+          </div>
+        </div>
+      </div>
+
+      {/* Toolbar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        <form onSubmit={handleAddPrompt} className="flex min-w-[240px] flex-1 flex-wrap items-center gap-2">
+          <input
+            value={promptInput}
+            onChange={(e) => setPromptInput(e.target.value)}
+            placeholder={tr('e.g. best private pdf compressor without uploading', '输入 AI 提问，例如：best client-side pdf merger')}
+            aria-label={tr('Buyer prompt to monitor', '待监测的 AI 提问')}
+            className="min-h-[38px] min-w-[220px] flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 text-[12.5px]"
+          />
+          <button type="submit" disabled={!!busy || !promptInput.trim()} className="btn-secondary min-h-[38px] text-[12px]">
+            <Plus className="h-3.5 w-3.5" />
+            {tr('Add Prompt', '添加提问')}
+          </button>
+        </form>
+
+        <div className="flex flex-wrap items-center gap-2">
+          {engines.perplexity_sonar && (
+            <select
+              aria-label={tr('Select AI Citation engine', '选择 AI 检测引擎')}
+              value={engine}
+              onChange={(e) => setEngine(e.target.value as typeof engine)}
+              className="min-h-[38px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 text-[12px]"
+            >
+              <option value="auto">{tr('Auto (All Active)', '自动（全部可用引擎）')}</option>
+              <option value="google_ai_overview">Google AI Overview (Serper)</option>
+              <option value="perplexity_sonar">Perplexity Sonar</option>
+            </select>
+          )}
+          <button type="button" disabled={!!busy} onClick={handleAutoSeed} className="btn-secondary min-h-[38px] text-[12px]">
+            <Sparkles className="h-3.5 w-3.5" />
+            {busy === 'seed' ? tr('Generating...', '生成中...') : tr('Auto-Generate Prompts', '自动生成高意图提问')}
+          </button>
+          <button
+            type="button"
+            disabled={!!busy}
+            onClick={() => handleRunCheck()}
+            className="btn-primary min-h-[38px] text-[12px]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${busy === 'check' ? 'animate-spin' : ''}`} />
+            {busy === 'check' ? tr('Probing AI Answers...', '正在探测 AI 回答...') : tr('Run AI Citation Check', '立即探测 AI 引用')}
+          </button>
+        </div>
+      </div>
+
+      {notice && (
+        <div className="rounded-md border border-emerald-500/30 bg-[var(--spec-human-soft)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--spec-human)]">
+          {notice}
+        </div>
+      )}
+      {errorMsg && (
+        <div className="rounded-md border border-rose-500/30 bg-[var(--spec-bot-soft)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--spec-bot)]">
+          {errorMsg}
+        </div>
+      )}
+
+      {/* Prompt Table */}
+      <div className="overflow-x-auto rounded-md border border-[var(--border-hairline)]">
+        <table className="w-full text-left text-[12.5px]">
+          <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+            <tr>
+              <th className="px-4 py-2.5">{tr('Monitored AI Prompt', '监测的买家提问')}</th>
+              <th className="px-3 py-2.5 text-center">{tr('AI Box', 'AI 摘要')}</th>
+              <th className="px-3 py-2.5 text-center">{tr('Brand / Citation', '品牌提及 / 引用')}</th>
+              <th className="px-3 py-2.5 text-right">{tr('Organic', '自然排名')}</th>
+              <th className="px-3 py-2.5">{tr('Cited Competitors & Authority Sources', '已获引用的竞品与权威平台')}</th>
+              <th className="px-3 py-2.5 text-right" />
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-[var(--border-hairline)]">
+            {prompts.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="px-4 py-6 text-center text-[var(--ink-muted)]">
+                  {tr(
+                    'No prompts tracked yet. Click "Auto-Generate Prompts" or add a buyer question above.',
+                    '暂无 AI 引用监测词，点击右上角「自动生成高意图提问」或手动输入测试。'
+                  )}
+                </td>
+              </tr>
+            ) : (
+              prompts.map((m) => {
+                const isExpanded = expandedId === m.id;
+                const citedDoms = [
+                  ...(m.last_competitor_domains || []).map((d) => ({ dom: d, kind: 'comp' as const })),
+                  ...(m.last_third_party_sources || []).map((d) => ({ dom: d, kind: 'tp' as const })),
+                ].slice(0, 4);
+                return (
+                  <React.Fragment key={m.id}>
+                    <tr className="hover:bg-[var(--bg-inset)]/40">
+                      <td className="px-4 py-2.5">
+                        <div className="font-semibold text-[var(--ink-primary)]">{m.prompt}</div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--ink-muted)]">
+                          {m.last_engine && <span>{m.last_engine}</span>}
+                          {m.last_checked_at ? (
+                            <span>· {formatRelativeTime(m.last_checked_at)}</span>
+                          ) : (
+                            <span>· {tr('Not checked yet', '待检测')}</span>
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        {m.last_checked_at == null ? (
+                          <span className="text-[var(--ink-muted)]">—</span>
+                        ) : m.last_has_ai_answer ? (
+                          <span className="rounded bg-[var(--spec-crawler-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-crawler)]">
+                            YES
+                          </span>
+                        ) : (
+                          <span className="rounded bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
+                            SERP
+                          </span>
+                        )}
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        {m.last_checked_at == null ? (
+                          <span className="text-[var(--ink-muted)]">—</span>
+                        ) : m.last_cited ? (
+                          <span className="inline-flex items-center gap-1 rounded bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-human)]">
+                            <CheckCircle2 className="h-3 w-3" />
+                            Cited {m.last_citation_rank ? `#${m.last_citation_rank}` : ''}
+                          </span>
+                        ) : m.last_mentioned ? (
+                          <span className="inline-flex items-center gap-1 rounded bg-[var(--spec-suspect-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-suspect)]">
+                            Mentioned
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded bg-[var(--spec-bot-soft)] px-2 py-0.5 font-mono text-[11px] text-[var(--spec-bot)]">
+                            <XCircle className="h-3 w-3" />
+                            Not Cited
+                          </span>
+                        )}
+                      </td>
+                      <td className="tabular px-3 py-2.5 text-right font-mono">
+                        {m.last_organic_rank ? `#${m.last_organic_rank}` : '—'}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <div className="flex flex-wrap gap-1">
+                          {citedDoms.length === 0 ? (
+                            <span className="text-[var(--ink-muted)]">—</span>
+                          ) : (
+                            citedDoms.map((item) => (
+                              <span
+                                key={`${m.id}-${item.dom}`}
+                                className={`rounded px-1.5 py-0.5 font-mono text-[10.5px] ${
+                                  item.kind === 'tp'
+                                    ? 'bg-[var(--spec-crawler-soft)] text-[var(--spec-crawler)]'
+                                    : 'border border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
+                                }`}
+                              >
+                                {item.dom}
+                              </span>
+                            ))
+                          )}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          {m.last_answer_excerpt && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedId(isExpanded ? '' : m.id)}
+                              className="rounded border border-[var(--border-hairline)] px-2 py-1 text-[11px] text-[var(--ink-secondary)]"
+                            >
+                              {isExpanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={!!busy}
+                            onClick={() => handleRunCheck([m.id])}
+                            title={tr('Recheck prompt', '重新探测')}
+                            className="rounded border border-[var(--border-hairline)] px-2 py-1 text-[11px] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                          >
+                            <RefreshCw className="h-3 w-3" />
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!!busy}
+                            onClick={() => handleDelete(m.id)}
+                            title={tr('Delete prompt', '删除')}
+                            className="rounded border border-[var(--border-hairline)] px-2 py-1 text-[11px] text-[var(--ink-muted)] hover:text-[var(--spec-bot)]"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                    {isExpanded && m.last_answer_excerpt && (
+                      <tr className="bg-[var(--bg-inset)]/60">
+                        <td colSpan={6} className="space-y-2 px-4 py-3 text-[12px]">
+                          <div className="font-semibold text-[var(--ink-secondary)]">
+                            {tr('Captured AI Answer / Top SERP Excerpt:', '抓取到的 AI 回答 / 摘要片段：')}
+                          </div>
+                          <p className="leading-relaxed text-[var(--ink-primary)]">{m.last_answer_excerpt}</p>
+                          {(m.last_cited_urls || []).length > 0 && (
+                            <div className="flex flex-wrap gap-2 pt-1 font-mono text-[11px]">
+                              {(m.last_cited_urls || []).slice(0, 6).map((c) => (
+                                <a
+                                  key={c.url}
+                                  href={c.url}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2 py-0.5 text-[var(--spec-crawler)] underline"
+                                >
+                                  {c.domain || c.url}
+                                </a>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    )}
+                  </React.Fragment>
+                );
+              })
+            )}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Top Cited Competitors & Third-Party Authority Sources */}
+      {summary && (summary.top_competitors.length > 0 || summary.top_third_party_sources.length > 0) && (
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)]/40 p-3.5">
+            <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              {tr('Top Cited Competitors in Answers', 'AI 答案高频引用竞品域名')}
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {summary.top_competitors.length === 0 ? (
+                <span className="text-[12px] text-[var(--ink-muted)]">—</span>
+              ) : (
+                summary.top_competitors.map((c) => (
+                  <span
+                    key={c.domain}
+                    className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[11.5px]"
+                  >
+                    {c.domain} <strong className="text-[var(--spec-bot)]">×{c.count}</strong>
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)]/40 p-3.5">
+            <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              {tr('3rd-Party Authority Domains (Reddit / G2 / GitHub)', '高权重第三方声誉源 (建议重点布局)')}
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {summary.top_third_party_sources.length === 0 ? (
+                <span className="text-[12px] text-[var(--ink-muted)]">
+                  {tr('None detected in current batch yet.', '当前批次暂未命中第三方社区信源。')}
+                </span>
+              ) : (
+                summary.top_third_party_sources.map((s) => (
+                  <span
+                    key={s.domain}
+                    className="rounded bg-[var(--spec-crawler-soft)] px-2.5 py-1 font-mono text-[11.5px] text-[var(--spec-crawler)]"
+                  >
+                    {s.domain} <strong>×{s.count}</strong>
+                  </span>
+                ))
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

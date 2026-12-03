@@ -29,7 +29,7 @@ interface SiteCopilotTabProps {
 }
 
 type StatusFilter = 'all' | 'open' | 'applied' | 'dismissed';
-type AssetTab = 'llms_txt' | 'json_ld_faq' | 'json_ld_app' | 'ai_apply_prompt';
+type AssetTab = 'llms_txt' | 'llms_full_txt' | 'json_ld_faq' | 'json_ld_app' | 'ai_apply_prompt';
 
 const PRIORITY_BADGE: Record<string, string> = {
   P0: 'bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]',
@@ -40,6 +40,8 @@ const PRIORITY_BADGE: Record<string, string> = {
 const CATEGORY_LABEL: Record<string, { en: string; zh: string }> = {
   sdk_health: { en: 'SDK Health', zh: 'SDK 链路健康' },
   geo_citability: { en: 'AI & GEO Citability', zh: 'AI 与 GEO 引用' },
+  sitemap_geo: { en: 'Site-Wide Sitemap GEO', zh: '全站 Sitemap GEO 体检' },
+  ai_citation_gap: { en: 'AI Citation Gap', zh: 'AI 回答引用缺口' },
   seo_quick_win: { en: 'GSC Quick Win', zh: 'GSC 排名冲刺' },
   content_gap: { en: 'Content & FAQ Gap', zh: '内容与 FAQ 缺口' },
   technical_error: { en: 'JS Error Fix', zh: 'JS 崩溃修复' },
@@ -268,7 +270,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
             </div>
             <button
               type="button"
-              onClick={() => copyText(`asset-${assetTab}`, assets[assetTab])}
+              onClick={() => copyText(`asset-${assetTab}`, assets[assetTab] || '')}
               className="btn-primary text-[12px]"
             >
               {copiedId === `asset-${assetTab}` ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
@@ -280,6 +282,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
             {(
               [
                 ['llms_txt', 'public/llms.txt'],
+                ['llms_full_txt', 'public/llms-full.txt'],
                 ['json_ld_faq', 'FAQPage JSON-LD'],
                 ['json_ld_app', 'SoftwareApplication JSON-LD'],
                 ['ai_apply_prompt', tr('One-Shot AI Prompt', 'AI 自动应用提示词')],
@@ -301,7 +304,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
           </div>
 
           <pre className="max-h-[340px] overflow-auto bg-[#040A14] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
-            {assets[assetTab]}
+            {assets[assetTab] || ''}
           </pre>
         </div>
       )}

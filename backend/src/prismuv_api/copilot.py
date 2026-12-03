@@ -219,23 +219,91 @@ def _build_app_jsonld(
     return '<script type="application/ld+json">\n' + json.dumps(payload, indent=2, ensure_ascii=False) + "\n</script>"
 
 
+def _build_llms_full_txt(
+    site: dict[str, Any],
+    *,
+    geo_audit: dict[str, Any] | None,
+    keywords: list[dict[str, Any]],
+    pages: list[dict[str, Any]],
+    sitemap_run: dict[str, Any] | None = None,
+) -> str:
+    host = _primary_host(site)
+    name = site.get("name") or host
+    desc = (
+        (geo_audit or {}).get("meta_description")
+        or (geo_audit or {}).get("title")
+        or f"{name} web utilities and interactive resources."
+    )
+    lines = [
+        f"# {name} — Full Site Catalog (llms-full.txt)",
+        "",
+        f"> {desc}",
+        "",
+        f"Canonical Domain: https://{host}/",
+        "",
+        "## Page-by-Page Reference",
+    ]
+
+    sm_pages = [
+        p for p in ((sitemap_run or {}).get("pages") or [])
+        if int(p.get("status_code") or 0) in range(200, 400) or not p.get("status_code")
+    ]
+    if sm_pages:
+        sorted_pages = sorted(sm_pages, key=lambda p: str(p.get("path") or "/"))
+        for pg in sorted_pages[:50]:
+            p_path = str(pg.get("path") or "/")
+            p_url = str(pg.get("url") or f"https://{host}{p_path}")
+            p_title = str(pg.get("title") or pg.get("h1") or p_path).strip()
+            lines.extend(["", f"### {p_title}", f"- URL: {p_url}"])
+            if pg.get("meta_description"):
+                lines.append(f"- Summary: {pg['meta_description']}")
+            if pg.get("h1") and pg["h1"] != p_title:
+                lines.append(f"- Heading: {pg['h1']}")
+            if pg.get("h2s"):
+                lines.append(f"- Sections: {', '.join(str(h) for h in pg['h2s'][:4])}")
+            lines.append(
+                f"- SSR Depth: {int(pg.get('word_count') or 0)} words | Schema: {', '.join(pg.get('schema_types') or []) or 'None'}"
+            )
+    else:
+        for pg in pages[:12]:
+            p_path = str(pg.get("path") or "/")
+            lines.extend(["", f"### {p_path}", f"- URL: https://{host}{p_path}"])
+            if pg.get("clean_uv"):
+                lines.append(f"- Monthly Human Visitors: {pg['clean_uv']}")
+
+    if keywords:
+        lines.extend(["", "## Key Topics & Capabilities"])
+        for kw in keywords[:12]:
+            lines.append(f"- **{kw['keyword']}**: https://{host}{kw.get('target_path') or '/'}")
+
+    return "\n".join(lines) + "\n"
+
+
 def generate_geo_assets(
     site: dict[str, Any],
     *,
     geo_audit: dict[str, Any] | None = None,
     keywords: list[dict[str, Any]] | None = None,
     pages: list[dict[str, Any]] | None = None,
+    sitemap_run: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Generate ready-to-deploy llms.txt and JSON-LD assets grounded in live keywords & pages."""
+    """Generate ready-to-deploy llms.txt, llms-full.txt and JSON-LD assets grounded in live keywords & pages."""
     kws = keywords or []
     pgs = pages or []
     llms_txt = _build_llms_txt(site, geo_audit=geo_audit, keywords=kws, pages=pgs)
+    llms_full_txt = _build_llms_full_txt(
+        site,
+        geo_audit=geo_audit,
+        keywords=kws,
+        pages=pgs,
+        sitemap_run=sitemap_run,
+    )
     json_ld_faq, qa_pairs = _build_faq_jsonld(site, kws)
     json_ld_app = _build_app_jsonld(site, geo_audit=geo_audit, keywords=kws)
     host = _primary_host(site)
     ai_apply_prompt = (
         f"Update {host} SEO & AI Search readiness using these generated assets:\n"
-        "1. Write `public/llms.txt` (or static root `/llms.txt`) using the llms.txt block below.\n"
+        "1. Write `public/llms.txt` and `public/llms-full.txt` using the blocks below.\n"
         "2. Add the SoftwareApplication and FAQPage `<script type=\"application/ld+json\">` tags to the root/landing SSR HTML and mirror the FAQ questions as visible H2/Q&A sections so AI engines and users see identical answers.\n"
         "3. Rebuild, deploy, and re-run POST /v1/sites/{site_id}/geo/audit to verify score improvement."
     ).replace("{site_id}", site["site_id"])
@@ -244,6 +312,7 @@ def generate_geo_assets(
         "site_id": site["site_id"],
         "domain": host,
         "llms_txt": llms_txt,
+        "llms_full_txt": llms_full_txt,
         "json_ld_faq": json_ld_faq,
         "json_ld_app": json_ld_app,
         "ai_apply_prompt": ai_apply_prompt,
@@ -251,6 +320,7 @@ def generate_geo_assets(
             "keywords": len(kws),
             "paa_questions": len(qa_pairs),
             "pages": len(pgs),
+            "sitemap_pages": len((sitemap_run or {}).get("pages") or []),
             "has_geo_audit": geo_audit is not None,
         },
     }
@@ -266,6 +336,8 @@ def synthesize_growth_recommendations(
     gsc_queries: list[dict[str, Any]],
     errors: list[dict[str, Any]],
     install_check: dict[str, Any] | None = None,
+    sitemap_run: dict[str, Any] | None = None,
+    ai_visibility: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Convert telemetry, GEO audits, SERP/CPC, GSC quick wins & JS crashes into actionable work orders."""
     site_id = site["site_id"]
@@ -619,5 +691,98 @@ def synthesize_growth_recommendations(
                 "code_snippet": "",
             })
             break
+
+    # 8. Site-Wide Sitemap Batch GEO Defects (Missing Schema / Thin SSR / Duplicate Meta or Titles)
+    if sitemap_run and int(sitemap_run.get("pages_audited") or 0) > 0:
+        miss_schema = int(sitemap_run.get("missing_schema_count") or 0)
+        thin_ssr = int(sitemap_run.get("thin_ssr_count") or 0)
+        dup_t = int(sitemap_run.get("duplicate_titles_count") or 0)
+        dup_m = int(sitemap_run.get("duplicate_metas_count") or 0)
+        sm_avg = int(sitemap_run.get("avg_score") or 0)
+        if miss_schema > 0 or thin_ssr > 0 or dup_t > 0 or dup_m > 0:
+            offenders = [
+                pg for pg in (sitemap_run.get("pages") or [])
+                if pg.get("issues") and int(pg.get("score") or 100) < 90
+            ][:5]
+            offender_paths = [f"{pg.get('path') or '/'} ({pg.get('score')}/100)" for pg in offenders]
+            tasks.append({
+                "fingerprint": _fp("sitemap_geo", "site_wide_sitemap_audit"),
+                "category": "sitemap_geo",
+                "priority": "P0" if sm_avg < 55 else "P1",
+                "status": "open",
+                "target_path": offenders[0].get("path") or "/" if offenders else "/sitemap.xml",
+                "title": f"Fix site-wide GEO gaps across {sitemap_run['pages_audited']} sitemap pages (avg {sm_avg}/100)",
+                "summary": (
+                    f"Sitemap batch scan found {miss_schema} page(s) missing JSON-LD, {thin_ssr} thin SSR (<150w), "
+                    f"{dup_t} duplicate title(s), and {dup_m} duplicate meta description(s)."
+                    + (f" Worst pages: {', '.join(offender_paths)}." if offender_paths else "")
+                ),
+                "expected_impact": "Lifts entire site's Google & LLM indexing surface instead of just the homepage",
+                "evidence": {
+                    "avg_score": sm_avg,
+                    "pages_audited": sitemap_run.get("pages_audited"),
+                    "missing_schema_count": miss_schema,
+                    "thin_ssr_count": thin_ssr,
+                    "duplicate_titles_count": dup_t,
+                    "duplicate_metas_count": dup_m,
+                    "worst_pages": offender_paths,
+                },
+                "action_steps": [
+                    "Add unique `<title>` (20–70 chars) and `<meta name=\"description\">` (50–170 chars) per dynamic route.",
+                    "Inject page-level JSON-LD (`SoftwareApplication` / `FAQPage` / `HowTo`) and 150+ SSR guide words on worst offending routes.",
+                    "Re-run Site-Wide Sitemap GEO Scan and publish updated `public/llms-full.txt`.",
+                ],
+                "ai_prompt": (
+                    f"Fix site-wide SSR SEO/GEO defects on {host} across these lowest-scoring sitemap routes: "
+                    f"{', '.join(offender_paths) or '/sitemap.xml'} "
+                    f"({miss_schema} missing JSON-LD, {thin_ssr} thin SSR <150w, {dup_t} duplicate titles, {dup_m} duplicate metas). "
+                    "Ensure unique titles/descriptions, SSR structured data, and semantic H2/FAQ sections."
+                ),
+                "code_snippet": "",
+            })
+
+    # 9. AI Answer Citation Gaps & Third-Party Authority Opportunities
+    if ai_visibility and int(ai_visibility.get("checked_prompts") or 0) >= 1:
+        uncited_prompts = [
+            p for p in (ai_visibility.get("prompts") or [])
+            if p.get("last_checked_at") and not p.get("last_cited")
+        ]
+        if uncited_prompts:
+            sample_prompts = [p["prompt"] for p in uncited_prompts[:4]]
+            top_comps = [c["domain"] for c in (ai_visibility.get("top_competitors") or [])[:4]]
+            top_tp = [t["domain"] for t in (ai_visibility.get("top_third_party_sources") or [])[:4]]
+            cit_rate = float(ai_visibility.get("citation_rate_pct") or 0.0)
+            tasks.append({
+                "fingerprint": _fp("ai_citation_gap", "uncited_buyer_prompts"),
+                "category": "ai_citation_gap",
+                "priority": "P1",
+                "status": "open",
+                "target_path": "/",
+                "title": f"Win AI citations for {len(uncited_prompts)} un-cited buyer prompt(s) ({cit_rate:.0f}% citation rate)",
+                "summary": (
+                    f"Google AI Overview / Answer probes show {host} is not yet cited on: {'; '.join(sample_prompts)}. "
+                    + (f"Cited competitors: {', '.join(top_comps)}. " if top_comps else "")
+                    + (f"3rd-party authority sources cited: {', '.join(top_tp)}." if top_tp else "")
+                ),
+                "expected_impact": "Captures zero-click Google AI Overview & ChatGPT/Perplexity citations",
+                "evidence": {
+                    "citation_rate_pct": cit_rate,
+                    "mention_rate_pct": ai_visibility.get("mention_rate_pct"),
+                    "uncited_prompts": sample_prompts,
+                    "top_competitors": top_comps,
+                    "top_third_party_sources": top_tp,
+                },
+                "action_steps": [
+                    "Publish dedicated comparison / vs pages and structured FAQ answers targeting the exact un-cited prompts.",
+                    "Mirror comparison facts in `public/llms-full.txt` and `FAQPage` JSON-LD.",
+                    "Participate in cited third-party communities (Reddit, GitHub, Product Hunt, G2) where AI engines pull consensus.",
+                ],
+                "ai_prompt": (
+                    f"Create SSR comparison + FAQ landing sections on {host} targeting these un-cited buyer prompts: "
+                    f"{'; '.join(sample_prompts)}. Highlight clear factual benchmarks vs {', '.join(top_comps) or 'incumbents'} "
+                    "using HTML comparison tables and FAQPage JSON-LD."
+                ),
+                "code_snippet": "",
+            })
 
     return tasks

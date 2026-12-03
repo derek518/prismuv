@@ -188,13 +188,13 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     },
     {
       label: tr('GEO AI Radar, SERP & Growth Copilot', 'GEO AI 雷达 · 搜索词库 · 增长副驾'),
-      prism: tr('Edge AI crawls + DataForSEO/Serper/GSC + 1-click llms.txt & JSON-LD', '边缘 AI 抓取 + 搜索量/排名/GSC + 一键生成 llms.txt / JSON-LD'),
+      prism: tr('Edge AI crawls + Sitemap GEO + AI Overview citations + llms-full.txt', '边缘 AI 抓取 + 全站 Sitemap GEO + AI Overview 引用监测 + llms-full.txt'),
       ga4: tr('Session referrer only, zero edge crawls or AI audits', '仅记录极少数引荐来源，无边缘爬虫监控或 GEO 体检'),
       lite: tr('Referral list only', '仅浅层来源展示'),
     },
     {
       label: tr('AI Agent Ecosystem (MCP + SKILL.md + /llms.txt)', '面向 AI 编程助手的开放体系'),
-      prism: tr('33 MCP tools + Growth Copilot + SKILL.md + Markdown API', '内置 33 项 MCP 工具 + Growth Copilot + SKILL.md + OpenAPI'),
+      prism: tr('36 MCP tools + Growth Copilot + SKILL.md + Markdown API', '内置 36 项 MCP 工具 + Growth Copilot + SKILL.md + OpenAPI'),
       ga4: tr('Heavy OAuth + complex Data API', '鉴权极重，AI 极难自配'),
       lite: tr('REST API only, no native MCP/Skill', '无原生 MCP 或 Agent Skill'),
     },
@@ -326,8 +326,8 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
             <p className="mx-auto mt-5 max-w-[60ch] text-[15.5px] leading-relaxed text-[#B2CBD2]">
               {tr(
-                'Split real humans, AI crawlers (GPTBot, ClaudeBot, PerplexityBot), and malicious bots at optical speed. Deploy with one single <script> line, shield AdSense Fail-Open, attribute Creem/Stripe RPV revenue, run SERP/GSC & Growth Copilot audits, and ship 33 MCP tools to your AI agents.',
-                '实时将真实人类访客、GPTBot/ClaudeBot 大模型爬虫与恶意机房脚本折射隔离。只需一行 JS 开箱启用，Fail-Open 护航 AdSense、支持 Creem/Stripe 真实收入与 RPV 归因、打通 GSC/搜索趋势与 Growth Copilot，并直连 33 项 MCP 工具。'
+                'Split real humans, AI crawlers (GPTBot, ClaudeBot, PerplexityBot), and malicious bots at optical speed. Deploy with one single <script> line, shield AdSense Fail-Open, attribute Creem/Stripe RPV revenue, run Sitemap GEO & AI citation audits, and ship 36 MCP tools to your AI agents.',
+                '实时将真实人类访客、GPTBot/ClaudeBot 大模型爬虫与恶意机房脚本折射隔离。只需一行 JS 开箱启用，Fail-Open 护航 AdSense、支持 Creem/Stripe 真实收入与 RPV 归因、全站 Sitemap GEO 与 AI 引用监测，并直连 36 项 MCP 工具。'
               )}
             </p>
 
@@ -551,12 +551,12 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   <Bot className="h-4 w-4" />
                 </div>
                 <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                  {tr('Link AI crawls, DataForSEO/Serper ranks & GSC Quick Wins', '打通 AI 抓取、Google 排名/CPC 与 GSC 快速提排名词')}
+                  {tr('Link AI citations, DataForSEO/Serper ranks & Sitemap GEO', '打通 AI 回答引用、Google 排名/CPC 与全站 Sitemap GEO')}
                 </h3>
                 <p className="mt-2 max-w-[60ch] text-[14px] leading-relaxed text-[#ADC4CC]">
                   {tr(
-                    'Log OAI-SearchBot, GPTBot, and ClaudeBot on edge proxies, enrich keywords with DataForSEO volume/CPC and Serper live ranks, and generate deployable llms.txt + JSON-LD.',
-                    '捕捉各大 AI 爬虫边缘访问，直查 DataForSEO 月搜索量与 CPC 单价、Serper 实时排名及 GSC 真实曝光，并一键生成 llms.txt 与 JSON-LD。'
+                    'Log OAI-SearchBot and ClaudeBot edge crawls, audit up to 50 sitemap pages in one batch, track Google AI Overview & Perplexity citations, and generate llms.txt + llms-full.txt + JSON-LD.',
+                    '捕捉各大 AI 爬虫边缘访问，一键巡检全站 Sitemap 页面并生成 llms-full.txt，追踪 Google AI Overview 品牌引用与 DataForSEO/Serper 排名趋势。'
                   )}
                 </p>
               </div>
@@ -579,16 +579,16 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
               <div className="bento-aurora border-t-2 border-t-[#FB7185] p-6 md:col-span-7">
                 <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[var(--chamber-coral)]">
-                  <span>{tr('1-Line /s/SITE/prismuv.js · 33 MCP Tools · Creem/Stripe RPV', '一行极简 JS · 33 项 MCP 工具 · 真实 RPV 归因')}</span>
+                  <span>{tr('1-Line /s/SITE/prismuv.js · 36 MCP Tools · Creem/Stripe RPV', '一行极简 JS · 36 项 MCP 工具 · 真实 RPV 归因')}</span>
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                  {tr('Growth Copilot, Creem/Stripe RPV & 33 MCP tools for AI agents', 'AI 增长副驾 + Creem/Stripe RPV 归因，33 项 MCP 工具直连助手')}
+                  {tr('Growth Copilot, Creem/Stripe RPV & 36 MCP tools for AI agents', 'AI 增长副驾 + Creem/Stripe RPV 归因，36 项 MCP 工具直连助手')}
                 </h3>
               <p className="mt-2 max-w-[64ch] text-[14px] leading-relaxed text-[#ADC4CC]">
                   {tr(
-                    'One /s/{site_id}/prismuv.js tag carries SDK + daily fail_open monitoring + .vid() RPV revenue attribution. Growth Copilot synthesizes P0–P2 fixes alongside 33 MCP tools, CSV export, and webhooks.',
-                    '仅凭 /s/{site_id}/prismuv.js 即可零配置上线、每日巡检 fail_open 断联并对接 Creem/Stripe 支付回调算准 RPV；Growth Copilot 配合 33 项 MCP 工具、CSV 导出与 Discord/飞书推送。'
+                    'One /s/{site_id}/prismuv.js tag carries SDK + daily fail_open monitoring + .vid() RPV revenue attribution. Growth Copilot synthesizes P0–P2 fixes alongside 36 MCP tools, CSV export, and webhooks.',
+                    '仅凭 /s/{site_id}/prismuv.js 即可零配置上线、每日巡检 fail_open 断联并对接 Creem/Stripe 支付回调算准 RPV；Growth Copilot 配合 36 项 MCP 工具、CSV 导出与 Discord/飞书推送。'
                   )}
                 </p>
               </div>
@@ -745,7 +745,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   <p className="mt-1 max-w-[54ch] text-[13px] text-[var(--ink-secondary)]">
                     {tr(
                       'Give coding assistants one URL to read installation rules, query funnels via MCP, and verify ingestion.',
-                      '支持标准 /llms.txt、Agent SKILL.md、OpenAPI JSON 与 33 项 MCP 工具。'
+                      '支持标准 /llms.txt、Agent SKILL.md、OpenAPI JSON 与 36 项 MCP 工具。'
                     )}
                   </p>
                 </div>
@@ -874,7 +874,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   <ul className="mt-5 space-y-2 text-[13.5px] text-[var(--ink-secondary)]">
                     <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('1-Line /s/{site}/prismuv.js + AdGuard Simulator', '单行极简接入与 AdGuard 沙盒模拟器')}</li>
                     <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('Cloudflare /_t Proxy + GEO Radar', '第一方代理与 AI 爬虫雷达')}</li>
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('33-Tool MCP + Growth Copilot + Creem RPV', '33 工具 MCP + Growth Copilot + 真实 RPV')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('36-Tool MCP + Growth Copilot + Creem RPV', '36 工具 MCP + Growth Copilot + 真实 RPV')}</li>
                   </ul>
                 </div>
                 <Link

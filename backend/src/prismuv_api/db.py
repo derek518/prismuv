@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import Counter
 import hashlib
 import json
 from datetime import date, datetime, timedelta, timezone
@@ -4251,6 +4252,341 @@ class PrismRepository:
             "releases": [{"release_tag": r["release_tag"], "deployed_at": r["deployed_at"].isoformat()} for r in rels],
         }
 
+    # ---------------- Phase 4B: Site-Wide Sitemap GEO & AI Answer Citations ----------------
+
+    @staticmethod
+    def _decode_json_val(val: Any, fallback: Any) -> Any:
+        if val is None:
+            return fallback
+        if isinstance(val, str):
+            try:
+                return json.loads(val)
+            except Exception:
+                return fallback
+        return val
+
+    def _normalize_sitemap_run_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "site_id": row["site_id"],
+            "sitemap_url": row["sitemap_url"],
+            "total_discovered": int(row.get("total_discovered") or 0),
+            "pages_audited": int(row.get("pages_audited") or 0),
+            "skipped_non_html": int(row.get("skipped_non_html") or 0),
+            "avg_score": int(row.get("avg_score") or 0),
+            "failed_pages": int(row.get("failed_pages") or 0),
+            "missing_schema_count": int(row.get("missing_schema_count") or 0),
+            "thin_ssr_count": int(row.get("thin_ssr_count") or 0),
+            "duplicate_titles_count": int(row.get("duplicate_titles_count") or 0),
+            "duplicate_metas_count": int(row.get("duplicate_metas_count") or 0),
+            "pages": self._decode_json_val(row.get("pages_json"), []),
+            "issues_summary": self._decode_json_val(row.get("issues_summary"), {}),
+            "created_at": row["created_at"].isoformat() if row.get("created_at") else None,
+        }
+
+    def save_sitemap_geo_run(self, site_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO sitemap_geo_runs (
+                    site_id, sitemap_url, total_discovered, pages_audited, skipped_non_html,
+                    avg_score, failed_pages, missing_schema_count, thin_ssr_count,
+                    duplicate_titles_count, duplicate_metas_count, pages_json, issues_summary
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb)
+                RETURNING id::text AS id, site_id, sitemap_url, total_discovered, pages_audited,
+                          skipped_non_html, avg_score, failed_pages, missing_schema_count,
+                          thin_ssr_count, duplicate_titles_count, duplicate_metas_count,
+                          pages_json, issues_summary, created_at
+                """,
+                (
+                    site_id,
+                    str(payload.get("sitemap_url") or "")[:500],
+                    int(payload.get("total_discovered") or 0),
+                    int(payload.get("pages_audited") or 0),
+                    int(payload.get("skipped_non_html") or 0),
+                    int(payload.get("avg_score") or 0),
+                    int(payload.get("failed_pages") or 0),
+                    int(payload.get("missing_schema_count") or 0),
+                    int(payload.get("thin_ssr_count") or 0),
+                    int(payload.get("duplicate_titles_count") or 0),
+                    int(payload.get("duplicate_metas_count") or 0),
+                    json.dumps(payload.get("pages") or []),
+                    json.dumps(payload.get("issues_summary") or {}),
+                ),
+            ).fetchone()
+            conn.commit()
+        assert row is not None
+        return self._normalize_sitemap_run_row(row)
+
+    def list_sitemap_geo_runs(self, site_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT id::text AS id, site_id, sitemap_url, total_discovered, pages_audited,
+                       skipped_non_html, avg_score, failed_pages, missing_schema_count,
+                       thin_ssr_count, duplicate_titles_count, duplicate_metas_count,
+                       pages_json, issues_summary, created_at
+                FROM sitemap_geo_runs
+                WHERE site_id = %s
+                ORDER BY created_at DESC
+                LIMIT %s
+                """,
+                (site_id, limit),
+            ).fetchall()
+        return [self._normalize_sitemap_run_row(r) for r in rows]
+
+    def _normalize_ai_monitor_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "site_id": row["site_id"],
+            "prompt": row["prompt"],
+            "topic_keyword": row.get("topic_keyword") or "",
+            "country": row.get("country") or "US",
+            "brand_terms": self._decode_json_val(row.get("brand_terms"), []),
+            "last_engine": row.get("last_engine"),
+            "last_has_ai_answer": row.get("last_has_ai_answer"),
+            "last_mentioned": row.get("last_mentioned"),
+            "last_cited": row.get("last_cited"),
+            "last_citation_rank": row.get("last_citation_rank"),
+            "last_organic_rank": row.get("last_organic_rank"),
+            "last_answer_excerpt": row.get("last_answer_excerpt") or "",
+            "last_cited_urls": self._decode_json_val(row.get("last_cited_urls"), []),
+            "last_competitor_domains": self._decode_json_val(row.get("last_competitor_domains"), []),
+            "last_third_party_sources": self._decode_json_val(row.get("last_third_party_sources"), []),
+            "last_checked_at": row["last_checked_at"].isoformat() if row.get("last_checked_at") else None,
+            "created_at": row["created_at"].isoformat() if row.get("created_at") else None,
+        }
+
+    def list_ai_prompt_monitors(self, site_id: str) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT id::text AS id, site_id, prompt, topic_keyword, country, brand_terms,
+                       last_engine, last_has_ai_answer, last_mentioned, last_cited,
+                       last_citation_rank, last_organic_rank, last_answer_excerpt,
+                       last_cited_urls, last_competitor_domains, last_third_party_sources,
+                       last_checked_at, created_at
+                FROM ai_prompt_monitors
+                WHERE site_id = %s
+                ORDER BY created_at DESC
+                """,
+                (site_id,),
+            ).fetchall()
+        return [self._normalize_ai_monitor_row(r) for r in rows]
+
+    def upsert_ai_prompt_monitors(self, site_id: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not items:
+            return self.list_ai_prompt_monitors(site_id)
+        with self.pool.connection() as conn:
+            for item in items:
+                prompt_text = " ".join(str(item.get("prompt") or "").split())[:240]
+                if not prompt_text:
+                    continue
+                conn.execute(
+                    """
+                    INSERT INTO ai_prompt_monitors (site_id, prompt, topic_keyword, country, brand_terms)
+                    VALUES (%s, %s, %s, %s, %s::jsonb)
+                    ON CONFLICT (site_id, prompt) DO UPDATE SET
+                        topic_keyword = COALESCE(NULLIF(EXCLUDED.topic_keyword, ''), ai_prompt_monitors.topic_keyword),
+                        country = COALESCE(NULLIF(EXCLUDED.country, ''), ai_prompt_monitors.country),
+                        brand_terms = CASE
+                            WHEN jsonb_array_length(EXCLUDED.brand_terms) > 0 THEN EXCLUDED.brand_terms
+                            ELSE ai_prompt_monitors.brand_terms
+                        END
+                    """,
+                    (
+                        site_id,
+                        prompt_text,
+                        str(item.get("topic_keyword") or "")[:120],
+                        str(item.get("country") or "US").upper()[:8],
+                        json.dumps(item.get("brand_terms") or []),
+                    ),
+                )
+            conn.commit()
+        return self.list_ai_prompt_monitors(site_id)
+
+    def delete_ai_prompt_monitor(self, site_id: str, monitor_id: str) -> bool:
+        try:
+            UUID(monitor_id)
+        except ValueError:
+            return False
+        with self.pool.connection() as conn:
+            cur = conn.execute(
+                "DELETE FROM ai_prompt_monitors WHERE site_id = %s AND id = %s::uuid",
+                (site_id, monitor_id),
+            )
+            conn.commit()
+        return cur.rowcount > 0
+
+    def save_ai_citation_run(self, site_id: str, monitor_id: str, run: dict[str, Any]) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO ai_citation_runs (
+                    monitor_id, site_id, engine, prompt, has_ai_answer, brand_mentioned,
+                    domain_cited, citation_rank, organic_rank, cited_urls,
+                    competitor_domains, third_party_sources, answer_excerpt
+                )
+                VALUES (
+                    %s::uuid, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s::jsonb, %s::jsonb, %s::jsonb, %s
+                )
+                RETURNING id::text AS id, monitor_id::text AS monitor_id, site_id, engine, prompt,
+                          has_ai_answer, brand_mentioned, domain_cited, citation_rank, organic_rank,
+                          cited_urls, competitor_domains, third_party_sources, answer_excerpt, checked_at
+                """,
+                (
+                    monitor_id,
+                    site_id,
+                    str(run.get("engine") or "google_ai_overview")[:40],
+                    str(run.get("prompt") or "")[:240],
+                    bool(run.get("has_ai_answer")),
+                    bool(run.get("brand_mentioned")),
+                    bool(run.get("domain_cited")),
+                    run.get("citation_rank"),
+                    run.get("organic_rank"),
+                    json.dumps(run.get("cited_urls") or []),
+                    json.dumps(run.get("competitor_domains") or []),
+                    json.dumps(run.get("third_party_sources") or []),
+                    str(run.get("answer_excerpt") or "")[:800],
+                ),
+            ).fetchone()
+            conn.execute(
+                """
+                UPDATE ai_prompt_monitors
+                SET last_engine = %s,
+                    last_has_ai_answer = %s,
+                    last_mentioned = %s,
+                    last_cited = %s,
+                    last_citation_rank = %s,
+                    last_organic_rank = %s,
+                    last_answer_excerpt = %s,
+                    last_cited_urls = %s::jsonb,
+                    last_competitor_domains = %s::jsonb,
+                    last_third_party_sources = %s::jsonb,
+                    last_checked_at = NOW()
+                WHERE site_id = %s AND id = %s::uuid
+                """,
+                (
+                    str(run.get("engine") or "google_ai_overview")[:40],
+                    bool(run.get("has_ai_answer")),
+                    bool(run.get("brand_mentioned")),
+                    bool(run.get("domain_cited")),
+                    run.get("citation_rank"),
+                    run.get("organic_rank"),
+                    str(run.get("answer_excerpt") or "")[:800],
+                    json.dumps(run.get("cited_urls") or []),
+                    json.dumps(run.get("competitor_domains") or []),
+                    json.dumps(run.get("third_party_sources") or []),
+                    site_id,
+                    monitor_id,
+                ),
+            )
+            conn.commit()
+        assert row is not None
+        return {
+            **row,
+            "cited_urls": self._decode_json_val(row.get("cited_urls"), []),
+            "competitor_domains": self._decode_json_val(row.get("competitor_domains"), []),
+            "third_party_sources": self._decode_json_val(row.get("third_party_sources"), []),
+            "checked_at": row["checked_at"].isoformat(),
+        }
+
+    def get_ai_visibility_summary(self, site_id: str, days: int = 30) -> dict[str, Any]:
+        safe_days = max(7, min(180, int(days)))
+        monitors = self.list_ai_prompt_monitors(site_id)
+        with self.pool.connection() as conn:
+            site_row = conn.execute(
+                "SELECT primary_goal_event FROM sites WHERE site_id = %s",
+                (site_id,),
+            ).fetchone() or {}
+            goal_event = str(site_row.get("primary_goal_event") or "tool_run_success")
+            recent_rows = conn.execute(
+                """
+                SELECT id::text AS id, monitor_id::text AS monitor_id, site_id, engine, prompt,
+                       has_ai_answer, brand_mentioned, domain_cited, citation_rank, organic_rank,
+                       cited_urls, competitor_domains, third_party_sources, answer_excerpt, checked_at
+                FROM ai_citation_runs
+                WHERE site_id = %s AND checked_at >= NOW() - (%s || ' days')::interval
+                ORDER BY checked_at DESC
+                LIMIT 20
+                """,
+                (site_id, str(safe_days)),
+            ).fetchall()
+            ai_ev = conn.execute(
+                """
+                SELECT
+                    COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean' AND ai_ref_source IS NOT NULL)::int AS ai_ref_uv,
+                    COUNT(DISTINCT visitor_id) FILTER (WHERE event = %s AND verdict = 'clean' AND ai_ref_source IS NOT NULL)::int AS ai_ref_conversions
+                FROM events
+                WHERE site_id = %s AND ts >= NOW() - (%s || ' days')::interval
+                """,
+                (goal_event, site_id, str(safe_days)),
+            ).fetchone() or {}
+
+        checked_monitors = [m for m in monitors if m.get("last_checked_at")]
+        total_prompts = len(monitors)
+        checked_prompts = len(checked_monitors)
+        ai_answer_prompts = sum(1 for m in checked_monitors if m.get("last_has_ai_answer"))
+        mentioned_prompts = sum(1 for m in checked_monitors if m.get("last_mentioned"))
+        cited_prompts = sum(1 for m in checked_monitors if m.get("last_cited"))
+        organic_top10_prompts = sum(
+            1 for m in checked_monitors
+            if m.get("last_organic_rank") is not None and int(m["last_organic_rank"]) <= 10
+        )
+
+        comp_counter: Counter[str] = Counter()
+        comp_prompts: dict[str, list[str]] = {}
+        tp_counter: Counter[str] = Counter()
+        tp_prompts: dict[str, list[str]] = {}
+        for m in checked_monitors:
+            p_str = m["prompt"]
+            for dom in m.get("last_competitor_domains") or []:
+                comp_counter[dom] += 1
+                comp_prompts.setdefault(dom, [])
+                if p_str not in comp_prompts[dom]:
+                    comp_prompts[dom].append(p_str)
+            for dom in m.get("last_third_party_sources") or []:
+                tp_counter[dom] += 1
+                tp_prompts.setdefault(dom, [])
+                if p_str not in tp_prompts[dom]:
+                    tp_prompts[dom].append(p_str)
+
+        return {
+            "site_id": site_id,
+            "days": safe_days,
+            "total_prompts": total_prompts,
+            "checked_prompts": checked_prompts,
+            "ai_answer_prompts": ai_answer_prompts,
+            "mentioned_prompts": mentioned_prompts,
+            "cited_prompts": cited_prompts,
+            "organic_top10_prompts": organic_top10_prompts,
+            "mention_rate_pct": round((mentioned_prompts / checked_prompts) * 100.0, 1) if checked_prompts else 0.0,
+            "citation_rate_pct": round((cited_prompts / checked_prompts) * 100.0, 1) if checked_prompts else 0.0,
+            "ai_ref_uv_30d": int(ai_ev.get("ai_ref_uv") or 0),
+            "ai_ref_conversions_30d": int(ai_ev.get("ai_ref_conversions") or 0),
+            "top_competitors": [
+                {"domain": dom, "count": cnt, "prompts": comp_prompts[dom][:3]}
+                for dom, cnt in comp_counter.most_common(10)
+            ],
+            "top_third_party_sources": [
+                {"domain": dom, "count": cnt, "prompts": tp_prompts[dom][:3]}
+                for dom, cnt in tp_counter.most_common(10)
+            ],
+            "prompts": monitors,
+            "recent_runs": [
+                {
+                    **r,
+                    "cited_urls": self._decode_json_val(r.get("cited_urls"), []),
+                    "competitor_domains": self._decode_json_val(r.get("competitor_domains"), []),
+                    "third_party_sources": self._decode_json_val(r.get("third_party_sources"), []),
+                    "checked_at": r["checked_at"].isoformat(),
+                }
+                for r in recent_rows
+            ],
+        }
+
     def get_geo_score_trend(self, site_id: str, days: int = 90) -> dict[str, Any]:
         safe_days = max(7, min(180, int(days)))
         with self.pool.connection() as conn:
@@ -4295,4 +4631,339 @@ class PrismRepository:
                 for a in audits
             ],
             "releases": [{"release_tag": r["release_tag"], "deployed_at": r["deployed_at"].isoformat()} for r in rels],
+        }
+
+    # ---------------- Phase 4B: Site-Wide Sitemap GEO & AI Answer Citations ----------------
+
+    @staticmethod
+    def _decode_json_val(val: Any, fallback: Any) -> Any:
+        if val is None:
+            return fallback
+        if isinstance(val, str):
+            try:
+                return json.loads(val)
+            except Exception:
+                return fallback
+        return val
+
+    def _normalize_sitemap_run_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "site_id": row["site_id"],
+            "sitemap_url": row["sitemap_url"],
+            "total_discovered": int(row.get("total_discovered") or 0),
+            "pages_audited": int(row.get("pages_audited") or 0),
+            "skipped_non_html": int(row.get("skipped_non_html") or 0),
+            "avg_score": int(row.get("avg_score") or 0),
+            "failed_pages": int(row.get("failed_pages") or 0),
+            "missing_schema_count": int(row.get("missing_schema_count") or 0),
+            "thin_ssr_count": int(row.get("thin_ssr_count") or 0),
+            "duplicate_titles_count": int(row.get("duplicate_titles_count") or 0),
+            "duplicate_metas_count": int(row.get("duplicate_metas_count") or 0),
+            "pages": self._decode_json_val(row.get("pages_json"), []),
+            "issues_summary": self._decode_json_val(row.get("issues_summary"), {}),
+            "created_at": row["created_at"].isoformat() if row.get("created_at") else None,
+        }
+
+    def save_sitemap_geo_run(self, site_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO sitemap_geo_runs (
+                    site_id, sitemap_url, total_discovered, pages_audited, skipped_non_html,
+                    avg_score, failed_pages, missing_schema_count, thin_ssr_count,
+                    duplicate_titles_count, duplicate_metas_count, pages_json, issues_summary
+                )
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb)
+                RETURNING id::text AS id, site_id, sitemap_url, total_discovered, pages_audited,
+                          skipped_non_html, avg_score, failed_pages, missing_schema_count,
+                          thin_ssr_count, duplicate_titles_count, duplicate_metas_count,
+                          pages_json, issues_summary, created_at
+                """,
+                (
+                    site_id,
+                    str(payload.get("sitemap_url") or "")[:500],
+                    int(payload.get("total_discovered") or 0),
+                    int(payload.get("pages_audited") or 0),
+                    int(payload.get("skipped_non_html") or 0),
+                    int(payload.get("avg_score") or 0),
+                    int(payload.get("failed_pages") or 0),
+                    int(payload.get("missing_schema_count") or 0),
+                    int(payload.get("thin_ssr_count") or 0),
+                    int(payload.get("duplicate_titles_count") or 0),
+                    int(payload.get("duplicate_metas_count") or 0),
+                    json.dumps(payload.get("pages") or []),
+                    json.dumps(payload.get("issues_summary") or {}),
+                ),
+            ).fetchone()
+            conn.commit()
+        assert row is not None
+        return self._normalize_sitemap_run_row(row)
+
+    def list_sitemap_geo_runs(self, site_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT id::text AS id, site_id, sitemap_url, total_discovered, pages_audited,
+                       skipped_non_html, avg_score, failed_pages, missing_schema_count,
+                       thin_ssr_count, duplicate_titles_count, duplicate_metas_count,
+                       pages_json, issues_summary, created_at
+                FROM sitemap_geo_runs
+                WHERE site_id = %s
+                ORDER BY created_at DESC
+                LIMIT %s
+                """,
+                (site_id, limit),
+            ).fetchall()
+        return [self._normalize_sitemap_run_row(r) for r in rows]
+
+    def _normalize_ai_monitor_row(self, row: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": row["id"],
+            "site_id": row["site_id"],
+            "prompt": row["prompt"],
+            "topic_keyword": row.get("topic_keyword") or "",
+            "country": row.get("country") or "US",
+            "brand_terms": self._decode_json_val(row.get("brand_terms"), []),
+            "last_engine": row.get("last_engine"),
+            "last_has_ai_answer": row.get("last_has_ai_answer"),
+            "last_mentioned": row.get("last_mentioned"),
+            "last_cited": row.get("last_cited"),
+            "last_citation_rank": row.get("last_citation_rank"),
+            "last_organic_rank": row.get("last_organic_rank"),
+            "last_answer_excerpt": row.get("last_answer_excerpt") or "",
+            "last_cited_urls": self._decode_json_val(row.get("last_cited_urls"), []),
+            "last_competitor_domains": self._decode_json_val(row.get("last_competitor_domains"), []),
+            "last_third_party_sources": self._decode_json_val(row.get("last_third_party_sources"), []),
+            "last_checked_at": row["last_checked_at"].isoformat() if row.get("last_checked_at") else None,
+            "created_at": row["created_at"].isoformat() if row.get("created_at") else None,
+        }
+
+    def list_ai_prompt_monitors(self, site_id: str) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT id::text AS id, site_id, prompt, topic_keyword, country, brand_terms,
+                       last_engine, last_has_ai_answer, last_mentioned, last_cited,
+                       last_citation_rank, last_organic_rank, last_answer_excerpt,
+                       last_cited_urls, last_competitor_domains, last_third_party_sources,
+                       last_checked_at, created_at
+                FROM ai_prompt_monitors
+                WHERE site_id = %s
+                ORDER BY created_at DESC
+                """,
+                (site_id,),
+            ).fetchall()
+        return [self._normalize_ai_monitor_row(r) for r in rows]
+
+    def upsert_ai_prompt_monitors(self, site_id: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not items:
+            return self.list_ai_prompt_monitors(site_id)
+        with self.pool.connection() as conn:
+            for item in items:
+                prompt_text = " ".join(str(item.get("prompt") or "").split())[:240]
+                if not prompt_text:
+                    continue
+                conn.execute(
+                    """
+                    INSERT INTO ai_prompt_monitors (site_id, prompt, topic_keyword, country, brand_terms)
+                    VALUES (%s, %s, %s, %s, %s::jsonb)
+                    ON CONFLICT (site_id, prompt) DO UPDATE SET
+                        topic_keyword = COALESCE(NULLIF(EXCLUDED.topic_keyword, ''), ai_prompt_monitors.topic_keyword),
+                        country = COALESCE(NULLIF(EXCLUDED.country, ''), ai_prompt_monitors.country),
+                        brand_terms = CASE
+                            WHEN jsonb_array_length(EXCLUDED.brand_terms) > 0 THEN EXCLUDED.brand_terms
+                            ELSE ai_prompt_monitors.brand_terms
+                        END
+                    """,
+                    (
+                        site_id,
+                        prompt_text,
+                        str(item.get("topic_keyword") or "")[:120],
+                        str(item.get("country") or "US").upper()[:8],
+                        json.dumps(item.get("brand_terms") or []),
+                    ),
+                )
+            conn.commit()
+        return self.list_ai_prompt_monitors(site_id)
+
+    def delete_ai_prompt_monitor(self, site_id: str, monitor_id: str) -> bool:
+        try:
+            UUID(monitor_id)
+        except ValueError:
+            return False
+        with self.pool.connection() as conn:
+            cur = conn.execute(
+                "DELETE FROM ai_prompt_monitors WHERE site_id = %s AND id = %s::uuid",
+                (site_id, monitor_id),
+            )
+            conn.commit()
+        return cur.rowcount > 0
+
+    def save_ai_citation_run(self, site_id: str, monitor_id: str, run: dict[str, Any]) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO ai_citation_runs (
+                    monitor_id, site_id, engine, prompt, has_ai_answer, brand_mentioned,
+                    domain_cited, citation_rank, organic_rank, cited_urls,
+                    competitor_domains, third_party_sources, answer_excerpt
+                )
+                VALUES (
+                    %s::uuid, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s::jsonb, %s::jsonb, %s::jsonb, %s
+                )
+                RETURNING id::text AS id, monitor_id::text AS monitor_id, site_id, engine, prompt,
+                          has_ai_answer, brand_mentioned, domain_cited, citation_rank, organic_rank,
+                          cited_urls, competitor_domains, third_party_sources, answer_excerpt, checked_at
+                """,
+                (
+                    monitor_id,
+                    site_id,
+                    str(run.get("engine") or "google_ai_overview")[:40],
+                    str(run.get("prompt") or "")[:240],
+                    bool(run.get("has_ai_answer")),
+                    bool(run.get("brand_mentioned")),
+                    bool(run.get("domain_cited")),
+                    run.get("citation_rank"),
+                    run.get("organic_rank"),
+                    json.dumps(run.get("cited_urls") or []),
+                    json.dumps(run.get("competitor_domains") or []),
+                    json.dumps(run.get("third_party_sources") or []),
+                    str(run.get("answer_excerpt") or "")[:800],
+                ),
+            ).fetchone()
+            conn.execute(
+                """
+                UPDATE ai_prompt_monitors
+                SET last_engine = %s,
+                    last_has_ai_answer = %s,
+                    last_mentioned = %s,
+                    last_cited = %s,
+                    last_citation_rank = %s,
+                    last_organic_rank = %s,
+                    last_answer_excerpt = %s,
+                    last_cited_urls = %s::jsonb,
+                    last_competitor_domains = %s::jsonb,
+                    last_third_party_sources = %s::jsonb,
+                    last_checked_at = NOW()
+                WHERE site_id = %s AND id = %s::uuid
+                """,
+                (
+                    str(run.get("engine") or "google_ai_overview")[:40],
+                    bool(run.get("has_ai_answer")),
+                    bool(run.get("brand_mentioned")),
+                    bool(run.get("domain_cited")),
+                    run.get("citation_rank"),
+                    run.get("organic_rank"),
+                    str(run.get("answer_excerpt") or "")[:800],
+                    json.dumps(run.get("cited_urls") or []),
+                    json.dumps(run.get("competitor_domains") or []),
+                    json.dumps(run.get("third_party_sources") or []),
+                    site_id,
+                    monitor_id,
+                ),
+            )
+            conn.commit()
+        assert row is not None
+        return {
+            **row,
+            "cited_urls": self._decode_json_val(row.get("cited_urls"), []),
+            "competitor_domains": self._decode_json_val(row.get("competitor_domains"), []),
+            "third_party_sources": self._decode_json_val(row.get("third_party_sources"), []),
+            "checked_at": row["checked_at"].isoformat(),
+        }
+
+    def get_ai_visibility_summary(self, site_id: str, days: int = 30) -> dict[str, Any]:
+        safe_days = max(7, min(180, int(days)))
+        monitors = self.list_ai_prompt_monitors(site_id)
+        with self.pool.connection() as conn:
+            site_row = conn.execute(
+                "SELECT primary_goal_event FROM sites WHERE site_id = %s",
+                (site_id,),
+            ).fetchone() or {}
+            goal_event = str(site_row.get("primary_goal_event") or "tool_run_success")
+            recent_rows = conn.execute(
+                """
+                SELECT id::text AS id, monitor_id::text AS monitor_id, site_id, engine, prompt,
+                       has_ai_answer, brand_mentioned, domain_cited, citation_rank, organic_rank,
+                       cited_urls, competitor_domains, third_party_sources, answer_excerpt, checked_at
+                FROM ai_citation_runs
+                WHERE site_id = %s AND checked_at >= NOW() - (%s || ' days')::interval
+                ORDER BY checked_at DESC
+                LIMIT 20
+                """,
+                (site_id, str(safe_days)),
+            ).fetchall()
+            ai_ev = conn.execute(
+                """
+                SELECT
+                    COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean' AND ai_ref_source IS NOT NULL)::int AS ai_ref_uv,
+                    COUNT(DISTINCT visitor_id) FILTER (WHERE event = %s AND verdict = 'clean' AND ai_ref_source IS NOT NULL)::int AS ai_ref_conversions
+                FROM events
+                WHERE site_id = %s AND ts >= NOW() - (%s || ' days')::interval
+                """,
+                (goal_event, site_id, str(safe_days)),
+            ).fetchone() or {}
+
+        checked_monitors = [m for m in monitors if m.get("last_checked_at")]
+        total_prompts = len(monitors)
+        checked_prompts = len(checked_monitors)
+        ai_answer_prompts = sum(1 for m in checked_monitors if m.get("last_has_ai_answer"))
+        mentioned_prompts = sum(1 for m in checked_monitors if m.get("last_mentioned"))
+        cited_prompts = sum(1 for m in checked_monitors if m.get("last_cited"))
+        organic_top10_prompts = sum(
+            1 for m in checked_monitors
+            if m.get("last_organic_rank") is not None and int(m["last_organic_rank"]) <= 10
+        )
+
+        comp_counter: Counter[str] = Counter()
+        comp_prompts: dict[str, list[str]] = {}
+        tp_counter: Counter[str] = Counter()
+        tp_prompts: dict[str, list[str]] = {}
+        for m in checked_monitors:
+            p_str = m["prompt"]
+            for dom in m.get("last_competitor_domains") or []:
+                comp_counter[dom] += 1
+                comp_prompts.setdefault(dom, [])
+                if p_str not in comp_prompts[dom]:
+                    comp_prompts[dom].append(p_str)
+            for dom in m.get("last_third_party_sources") or []:
+                tp_counter[dom] += 1
+                tp_prompts.setdefault(dom, [])
+                if p_str not in tp_prompts[dom]:
+                    tp_prompts[dom].append(p_str)
+
+        return {
+            "site_id": site_id,
+            "days": safe_days,
+            "total_prompts": total_prompts,
+            "checked_prompts": checked_prompts,
+            "ai_answer_prompts": ai_answer_prompts,
+            "mentioned_prompts": mentioned_prompts,
+            "cited_prompts": cited_prompts,
+            "organic_top10_prompts": organic_top10_prompts,
+            "mention_rate_pct": round((mentioned_prompts / checked_prompts) * 100.0, 1) if checked_prompts else 0.0,
+            "citation_rate_pct": round((cited_prompts / checked_prompts) * 100.0, 1) if checked_prompts else 0.0,
+            "ai_ref_uv_30d": int(ai_ev.get("ai_ref_uv") or 0),
+            "ai_ref_conversions_30d": int(ai_ev.get("ai_ref_conversions") or 0),
+            "top_competitors": [
+                {"domain": dom, "count": cnt, "prompts": comp_prompts[dom][:3]}
+                for dom, cnt in comp_counter.most_common(10)
+            ],
+            "top_third_party_sources": [
+                {"domain": dom, "count": cnt, "prompts": tp_prompts[dom][:3]}
+                for dom, cnt in tp_counter.most_common(10)
+            ],
+            "prompts": monitors,
+            "recent_runs": [
+                {
+                    **r,
+                    "cited_urls": self._decode_json_val(r.get("cited_urls"), []),
+                    "competitor_domains": self._decode_json_val(r.get("competitor_domains"), []),
+                    "third_party_sources": self._decode_json_val(r.get("third_party_sources"), []),
+                    "checked_at": r["checked_at"].isoformat(),
+                }
+                for r in recent_rows
+            ],
         }

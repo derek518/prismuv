@@ -109,6 +109,8 @@ def create_copilot_router(
         keywords = repo.list_site_keywords(site_id, period="30d")
         gsc_queries = repo.list_gsc_queries(site_id, limit=50)
         errors_payload = repo.get_site_errors(site_id, period="30d")
+        sitemap_runs = repo.list_sitemap_geo_runs(site_id, limit=1)
+        ai_visibility = repo.get_ai_visibility_summary(site_id, days=30)
 
         install_check: dict[str, Any] | None = None
         if body and body.include_install_check and (site.get("domains") or []):
@@ -126,6 +128,8 @@ def create_copilot_router(
             gsc_queries=gsc_queries,
             errors=errors_payload.get("errors") or [],
             install_check=install_check,
+            sitemap_run=sitemap_runs[0] if sitemap_runs else None,
+            ai_visibility=ai_visibility,
         )
         generated_count = repo.upsert_growth_recommendations(site_id, items, prune_stale_open=True)
         all_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
@@ -180,11 +184,13 @@ def create_copilot_router(
         audits = repo.list_geo_audits(site_id, limit=1)
         keywords = repo.list_site_keywords(site_id, period="30d")
         pages = repo.get_site_pages(site_id, period="30d", limit=15)
+        sitemap_runs = repo.list_sitemap_geo_runs(site_id, limit=1)
         return generate_geo_assets(
             site,
             geo_audit=audits[0] if audits else None,
             keywords=keywords,
             pages=pages,
+            sitemap_run=sitemap_runs[0] if sitemap_runs else None,
         )
 
     return router

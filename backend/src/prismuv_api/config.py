@@ -46,6 +46,7 @@ class Settings(BaseSettings):
     dataforseo_login: str = ""
     dataforseo_password: str = ""
     serper_api_key: str = ""
+    perplexity_api_key: str = ""
     max_daily_serper_calls: int = 200
     max_daily_dataforseo_usd: float = 2.0
 
@@ -92,6 +93,10 @@ class Settings(BaseSettings):
     @property
     def serper_enabled(self) -> bool:
         return bool(self.serper_api_key.strip())
+
+    @property
+    def perplexity_enabled(self) -> bool:
+        return bool(self.perplexity_api_key.strip())
 
     @property
     def effective_google_redirect_uri(self) -> str:

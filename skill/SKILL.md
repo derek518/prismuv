@@ -81,7 +81,7 @@ const allowAds = window.__prismVerdict ? (window.__prismVerdict.shadow || window
 
 ---
 
-## 4. Open REST API & MCP Usage for AI Agents (33 MCP Tools)
+## 4. Open REST API & MCP Usage for AI Agents (36 MCP Tools)
 
 All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`) created under **Settings -> API Tokens**:
 
@@ -95,7 +95,8 @@ All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`)
 - `GET /v1/sites/{site_id}/funnels` & `GET /v1/sites/{site_id}/funnels/{funnel_id}/report?period=7d`
 - `GET /v1/sites/{site_id}/quality?period=7d` — Bot score distribution, fired signals, suspicious sessions
 - `GET /v1/sites/{site_id}/crawlers?period=7d` — AI Edge crawlers + ChatGPT/Perplexity/Claude human referral conversions
-- `GET /v1/sites/{site_id}/geo/audits` & `POST /v1/sites/{site_id}/geo/audit` — Live 100-pt GEO citability & AI readiness auditor
+- `GET /v1/sites/{site_id}/geo/audits`, `POST /v1/sites/{site_id}/geo/audit`, `POST /v1/sites/{site_id}/geo/audit-sitemap` — Live 100-pt GEO citability & site-wide sitemap batch crawler
+- `GET /v1/sites/{site_id}/ai-visibility/summary`, `POST /v1/sites/{site_id}/ai-visibility/prompts`, `POST /v1/sites/{site_id}/ai-visibility/auto-seed`, `POST /v1/sites/{site_id}/ai-visibility/check` — Google AI Overview & Perplexity citation Share-of-Voice tracker
 - `GET /v1/sites/{site_id}/keywords?period=30d`, `POST /v1/sites/{site_id}/keywords`, `POST /v1/sites/{site_id}/keywords/check`, `POST /v1/sites/{site_id}/keywords/discover`, `POST /v1/sites/{site_id}/keywords/pull-ranked`, `POST /v1/sites/{site_id}/keywords/enrich` — DataForSEO volume/CPC, Serper Google rank & on-page keyword monitor
 - `GET /v1/sites/{site_id}/gsc/queries`, `POST /v1/sites/{site_id}/gsc/sync` — Google Search Console incoming queries correlated with clean human conversions
 - `GET /v1/sites/{site_id}/errors?period=7d` — Release-grouped JS errors & P75 LCP/INP/CLS
@@ -104,7 +105,7 @@ All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`)
 - `GET /v1/sites/{site_id}/keywords/{keyword_id}/history?days=30` & `GET /v1/sites/{site_id}/geo/trend?days=90` — 30/90d rank & GEO score trends with release markers
 - `POST /v1/sites/{site_id}/verify-install` — Live HTML tag & SDK bundle validator (detects Cloudflare Worker `fail_open` stubs; returns `sdk_live`, `sdk_fail_open`, `sdk_url`, `sdk_status_code`)
 - `GET /v1/sites/{site_id}/copilot/tasks`, `POST /v1/sites/{site_id}/copilot/generate`, `PATCH /v1/sites/{site_id}/copilot/tasks/{task_id}` — Growth Copilot P0–P2 action plan & Before/After impact tracking
-- `POST /v1/sites/{site_id}/copilot/generate-assets` — Generate deployable `llms.txt`, `FAQPage` JSON-LD & `SoftwareApplication` JSON-LD
+- `POST /v1/sites/{site_id}/copilot/generate-assets` — Generate deployable `llms.txt`, `llms-full.txt`, `FAQPage` JSON-LD & `SoftwareApplication` JSON-LD
 - `POST /v1/sites/{site_id}/self-test` — 6-point infrastructure & ingestion diagnostic check
 
 ### Connect PrismUV MCP (`prismuv-mcp`)

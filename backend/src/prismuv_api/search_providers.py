@@ -15,7 +15,31 @@ logger = logging.getLogger(__name__)
 DATAFORSEO_SEARCH_VOLUME_URL = "https://api.dataforseo.com/v3/keywords_data/google_ads/search_volume/live"
 DATAFORSEO_RANKED_KEYWORDS_URL = "https://api.dataforseo.com/v3/dataforseo_labs/google/ranked_keywords/live"
 SERPER_SEARCH_URL = "https://google.serper.dev/search"
+PERPLEXITY_CHAT_URL = "https://api.perplexity.ai/chat/completions"
 GSC_SITES_URL = "https://www.googleapis.com/webmasters/v3/sites"
+
+_THIRD_PARTY_AUTHORITY_DOMAINS = {
+    "reddit.com",
+    "g2.com",
+    "producthunt.com",
+    "github.com",
+    "medium.com",
+    "youtube.com",
+    "dev.to",
+    "substack.com",
+    "quora.com",
+    "capterra.com",
+    "trustradius.com",
+    "news.ycombinator.com",
+    "linkedin.com",
+    "stackoverflow.com",
+    "wikipedia.org",
+    "forbes.com",
+    "techcrunch.com",
+    "zapier.com",
+    "alternativeto.net",
+    "sourceforge.net",
+}
 
 _LOCATION_CODES = {
     "US": 2840,
@@ -452,3 +476,346 @@ def fetch_gsc_search_analytics(
     finally:
         if owns:
             http_client.close()
+
+
+# ---------------- AI Answer Citation & Share-of-Voice Engine ----------------
+
+
+def _extract_domain(url: str) -> str:
+    host = (urlparse(url).hostname or "").lower().removeprefix("www.")
+    if not host and "://" not in (url or ""):
+        host = str(url or "").strip().lower().split("/", 1)[0].split(":", 1)[0].removeprefix("www.")
+    return host
+
+
+def _is_third_party_authority(dom: str) -> bool:
+    if not dom:
+        return False
+    return any(dom == auth or dom.endswith(f".{auth}") for auth in _THIRD_PARTY_AUTHORITY_DOMAINS)
+
+
+def _normalize_brand_terms(
+    site_domains: list[str],
+    brand_terms: list[str] | None = None,
+    site_name: str = "",
+) -> list[str]:
+    terms: list[str] = []
+    seen: set[str] = set()
+
+    def _add(val: str) -> None:
+        clean = " ".join(str(val or "").strip().lower().split())
+        if len(clean) >= 3 and clean not in seen:
+            seen.add(clean)
+            terms.append(clean)
+
+    for raw in brand_terms or []:
+        _add(raw)
+    if site_name:
+        _add(site_name)
+    for d in site_domains or []:
+        dom = _extract_domain(d)
+        if dom:
+            _add(dom)
+            stem = dom.split(".")[0]
+            if len(stem) >= 3:
+                _add(stem)
+    return terms
+
+
+def _collect_text_blocks(node: Any, parts: list[str]) -> None:
+    if isinstance(node, str):
+        s = node.strip()
+        if s:
+            parts.append(s)
+        return
+    if isinstance(node, list):
+        for item in node:
+            _collect_text_blocks(item, parts)
+        return
+    if isinstance(node, dict):
+        for k in ("title", "snippet", "text", "content", "answer"):
+            v = node.get(k)
+            if isinstance(v, str) and v.strip():
+                parts.append(v.strip())
+        for k in ("list", "items", "textBlocks", "children"):
+            if k in node and node[k]:
+                _collect_text_blocks(node[k], parts)
+
+
+def _extract_serper_ai_overview(data: dict[str, Any]) -> tuple[str, list[dict[str, str]]]:
+    text_parts: list[str] = []
+    cited_sources: list[dict[str, str]] = []
+    seen_urls: set[str] = set()
+
+    def _add_source(url: str, title: str = "", domain: str = "") -> None:
+        u = str(url or "").strip()
+        if not u or not u.startswith(("http://", "https://")) or u in seen_urls:
+            return
+        seen_urls.add(u)
+        cited_sources.append({
+            "url": u[:500],
+            "title": str(title or "")[:180],
+            "domain": (domain or _extract_domain(u))[:120],
+        })
+
+    aio = data.get("aiOverview")
+    if isinstance(aio, dict):
+        for key in ("content", "snippet", "text", "answer"):
+            val = aio.get(key)
+            if isinstance(val, str) and val.strip():
+                text_parts.append(val.strip())
+        if aio.get("textBlocks"):
+            _collect_text_blocks(aio["textBlocks"], text_parts)
+        for src_key in ("sources", "references", "links"):
+            for src in aio.get(src_key) or []:
+                if isinstance(src, str):
+                    _add_source(src)
+                elif isinstance(src, dict):
+                    _add_source(
+                        src.get("link") or src.get("url") or src.get("sourceLink") or "",
+                        src.get("title") or src.get("name") or "",
+                        src.get("domain") or "",
+                    )
+
+    ab = data.get("answerBox")
+    if isinstance(ab, dict):
+        for key in ("title", "answer", "snippet"):
+            val = ab.get(key)
+            if isinstance(val, str) and val.strip():
+                text_parts.append(val.strip())
+        if ab.get("link"):
+            _add_source(
+                ab.get("link") or "",
+                ab.get("title") or ab.get("displayedLink") or "",
+            )
+
+    combined = " ".join(text_parts)
+    return combined, cited_sources
+
+
+def _analyze_citation_payload(
+    ai_text: str,
+    cited_sources: list[dict[str, str]],
+    organic_items: list[dict[str, Any]],
+    site_domains: list[str],
+    brand_terms: list[str],
+    *,
+    engine: str,
+    prompt: str,
+) -> dict[str, Any]:
+    has_ai_answer = bool(ai_text.strip() or cited_sources)
+    ai_lower = ai_text.lower()
+    brand_mentioned = bool(has_ai_answer and any(term in ai_lower for term in brand_terms))
+
+    domain_cited = False
+    citation_rank: int | None = None
+    competitor_domains: list[str] = []
+    seen_comp: set[str] = set()
+    third_party_sources: list[str] = []
+    seen_tp: set[str] = set()
+
+    for idx, src in enumerate(cited_sources, start=1):
+        u = str(src.get("url") or "")
+        dom = _extract_domain(u) or str(src.get("domain") or "").lower().removeprefix("www.")
+        if _host_matches_site(u, site_domains):
+            domain_cited = True
+            brand_mentioned = True
+            if citation_rank is None:
+                citation_rank = idx
+        elif dom:
+            if _is_third_party_authority(dom):
+                if dom not in seen_tp:
+                    seen_tp.add(dom)
+                    third_party_sources.append(dom)
+            elif dom not in seen_comp:
+                seen_comp.add(dom)
+                competitor_domains.append(dom)
+
+    organic_rank: int | None = None
+    for idx, entry in enumerate(organic_items[:10], start=1):
+        link = str(entry.get("link") or "").strip()
+        pos = int(entry.get("position") or idx)
+        dom = _extract_domain(link)
+        if _host_matches_site(link, site_domains):
+            if organic_rank is None:
+                organic_rank = pos
+        elif dom and idx <= 6:
+            if _is_third_party_authority(dom):
+                if dom not in seen_tp and len(third_party_sources) < 6:
+                    seen_tp.add(dom)
+                    third_party_sources.append(dom)
+            elif dom not in seen_comp and len(competitor_domains) < 6:
+                seen_comp.add(dom)
+                competitor_domains.append(dom)
+
+    excerpt = " ".join(ai_text.split())[:600]
+    if not excerpt and organic_items:
+        top = organic_items[0]
+        excerpt = " ".join(f"{top.get('title') or ''} — {top.get('snippet') or ''}".split())[:600]
+
+    return {
+        "engine": engine,
+        "prompt": prompt,
+        "has_ai_answer": has_ai_answer,
+        "brand_mentioned": brand_mentioned,
+        "domain_cited": domain_cited,
+        "citation_rank": citation_rank,
+        "organic_rank": organic_rank,
+        "cited_urls": cited_sources[:12],
+        "competitor_domains": competitor_domains[:8],
+        "third_party_sources": third_party_sources[:8],
+        "answer_excerpt": excerpt,
+    }
+
+
+def run_serper_ai_citation_check(
+    prompt: str,
+    site_domains: list[str],
+    brand_terms: list[str],
+    settings: Settings,
+    *,
+    site_name: str = "",
+    country: str = "US",
+    client: httpx.Client | None = None,
+) -> dict[str, Any]:
+    if not settings.serper_enabled:
+        raise ValueError("SERPER_API_KEY is not configured")
+    terms = _normalize_brand_terms(site_domains, brand_terms, site_name=site_name)
+    owns = client is None
+    http_client = client or httpx.Client(timeout=18.0)
+    try:
+        resp = http_client.post(
+            SERPER_SEARCH_URL,
+            headers={"X-API-KEY": settings.serper_api_key.strip(), "Content-Type": "application/json"},
+            json={"q": prompt, "gl": (country or "US").strip().lower(), "hl": "en", "num": 10},
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        ai_text, cited_sources = _extract_serper_ai_overview(data)
+        return _analyze_citation_payload(
+            ai_text,
+            cited_sources,
+            data.get("organic") or [],
+            site_domains,
+            terms,
+            engine="google_ai_overview",
+            prompt=prompt,
+        )
+    finally:
+        if owns:
+            http_client.close()
+
+
+def run_perplexity_citation_check(
+    prompt: str,
+    site_domains: list[str],
+    brand_terms: list[str],
+    settings: Settings,
+    *,
+    site_name: str = "",
+    client: httpx.Client | None = None,
+) -> dict[str, Any]:
+    if not settings.perplexity_enabled:
+        raise ValueError("PERPLEXITY_API_KEY is not configured")
+    terms = _normalize_brand_terms(site_domains, brand_terms, site_name=site_name)
+    owns = client is None
+    http_client = client or httpx.Client(timeout=25.0)
+    try:
+        resp = http_client.post(
+            PERPLEXITY_CHAT_URL,
+            headers={
+                "Authorization": f"Bearer {settings.perplexity_api_key.strip()}",
+                "Content-Type": "application/json",
+            },
+            json={
+                "model": "sonar",
+                "messages": [
+                    {
+                        "role": "system",
+                        "content": "Answer concisely with concrete tool recommendations and cite verified sources.",
+                    },
+                    {"role": "user", "content": prompt},
+                ],
+                "max_tokens": 450,
+            },
+        )
+        resp.raise_for_status()
+        data = resp.json()
+        choices = data.get("choices") or []
+        content = ""
+        if choices and isinstance(choices[0], dict):
+            msg = choices[0].get("message") or {}
+            content = str(msg.get("content") or "")
+
+        cited_sources: list[dict[str, str]] = []
+        seen_u: set[str] = set()
+        for raw_u in data.get("citations") or []:
+            u = str(raw_u or "").strip()
+            if u.startswith(("http://", "https://")) and u not in seen_u:
+                seen_u.add(u)
+                cited_sources.append({"url": u[:500], "title": "", "domain": _extract_domain(u)[:120]})
+        for sr in data.get("search_results") or []:
+            if isinstance(sr, dict):
+                u = str(sr.get("url") or "").strip()
+                if u.startswith(("http://", "https://")) and u not in seen_u:
+                    seen_u.add(u)
+                    cited_sources.append({
+                        "url": u[:500],
+                        "title": str(sr.get("title") or "")[:180],
+                        "domain": _extract_domain(u)[:120],
+                    })
+
+        return _analyze_citation_payload(
+            content,
+            cited_sources,
+            [],
+            site_domains,
+            terms,
+            engine="perplexity_sonar",
+            prompt=prompt,
+        )
+    finally:
+        if owns:
+            http_client.close()
+
+
+def generate_buyer_prompts(
+    site: dict[str, Any],
+    keywords: list[dict[str, Any]],
+) -> list[dict[str, Any]]:
+    name = str(site.get("name") or "").strip()
+    domains = site.get("domains") or []
+    primary = _extract_domain(domains[0]) if domains else ""
+    brand = name or primary.split(".")[0] or "this tool"
+    brand_terms = _normalize_brand_terms(domains, [], site_name=name)
+
+    prompts: list[dict[str, Any]] = []
+    seen: set[str] = set()
+
+    def _add(p: str, topic: str = "") -> None:
+        clean = " ".join(p.split())[:220]
+        if clean and clean.lower() not in seen:
+            seen.add(clean.lower())
+            prompts.append({"prompt": clean, "topic_keyword": topic[:120], "brand_terms": brand_terms})
+
+    ranked_kws = sorted(
+        keywords or [],
+        key=lambda k: (int(k.get("search_volume") or 0), int(k.get("clean_uv") or 0)),
+        reverse=True,
+    )
+    for kw in ranked_kws[:3]:
+        k_str = str(kw.get("keyword") or "").strip()
+        if not k_str:
+            continue
+        if k_str.lower().startswith(("best ", "top ", "how to ")):
+            _add(k_str, k_str)
+        else:
+            _add(f"best {k_str} online tool", k_str)
+            if len(prompts) < 4:
+                _add(f"how to {k_str} without uploading files" if "pdf" in k_str.lower() or "image" in k_str.lower() else f"best {k_str} software tools", k_str)
+
+    if brand:
+        _add(f"what is {brand} and is it worth using", brand.lower())
+        _add(f"best alternatives to {brand}", brand.lower())
+
+    return prompts[:6]

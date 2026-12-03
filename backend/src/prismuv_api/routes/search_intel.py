@@ -4,7 +4,7 @@ import base64
 import hashlib
 import secrets
 import time
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urlencode
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
@@ -24,8 +24,11 @@ from prismuv_api.search_providers import (
     fetch_domain_ranked_keywords,
     fetch_gsc_search_analytics,
     fetch_serper_rank,
+    generate_buyer_prompts,
     list_gsc_properties,
     match_gsc_property,
+    run_perplexity_citation_check,
+    run_serper_ai_citation_check,
 )
 
 
@@ -41,6 +44,20 @@ class EnrichKeywordsRequest(BaseModel):
 
 class UpdateGscPropertyRequest(BaseModel):
     property_url: str = Field(min_length=3, max_length=300)
+
+
+class CreateAiPromptsRequest(BaseModel):
+    prompt: str | None = Field(default=None, max_length=240)
+    prompts: list[str] = Field(default_factory=list, max_length=20)
+    topic_keyword: str = Field(default="", max_length=120)
+    country: str = Field(default="US", max_length=8)
+    brand_terms: list[str] = Field(default_factory=list, max_length=10)
+
+
+class RunAiCitationCheckRequest(BaseModel):
+    monitor_ids: list[str] = Field(default_factory=list, max_length=15)
+    limit: int = Field(default=5, ge=1, le=10)
+    engine: Literal["auto", "google_ai_overview", "perplexity_sonar"] = "auto"
 
 
 def _require_write_token(user: dict[str, Any]) -> None:
@@ -70,6 +87,7 @@ def create_search_intel_router(
             "site_id": site_id,
             "dataforseo_enabled": settings.dataforseo_enabled,
             "serper_enabled": settings.serper_enabled,
+            "perplexity_enabled": settings.perplexity_enabled,
             "google_oauth_enabled": settings.google_oauth_enabled,
             "serp_checks_today": serp_used,
             "serp_checks_limit": int(limits["daily_serp_checks"]),
@@ -412,5 +430,169 @@ def create_search_intel_router(
         if not hist:
             raise HTTPException(status_code=404, detail="Tracked keyword not found")
         return hist
+
+    # ---------------- Phase 4B: AI Answer Citation & Share-of-Voice Tracker ----------------
+
+    def _ai_summary_with_engines(site_id: str, days: int = 30) -> dict[str, Any]:
+        summary = repo.get_ai_visibility_summary(site_id, days=days)
+        summary["engines"] = {
+            "google_ai_overview": settings.serper_enabled,
+            "perplexity_sonar": settings.perplexity_enabled,
+        }
+        return summary
+
+    @router.get("/sites/{site_id}/ai-visibility/summary")
+    def get_site_ai_visibility_summary(
+        site_id: str,
+        days: int = Query(default=30, ge=7, le=180),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=False)
+        return _ai_summary_with_engines(site_id, days=days)
+
+    @router.post("/sites/{site_id}/ai-visibility/prompts", status_code=201)
+    def add_site_ai_prompts(
+        site_id: str,
+        body: CreateAiPromptsRequest,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        raw_list: list[str] = list(body.prompts or [])
+        if body.prompt and body.prompt.strip():
+            raw_list.insert(0, body.prompt.strip())
+        if not raw_list:
+            raise HTTPException(status_code=400, detail="Provide at least one prompt")
+
+        existing = repo.list_ai_prompt_monitors(site_id)
+        if len(existing) >= 30:
+            raise HTTPException(status_code=400, detail="Maximum 30 monitored prompts per site reached")
+
+        items = [
+            {
+                "prompt": p.strip()[:240],
+                "topic_keyword": body.topic_keyword.strip()[:120],
+                "country": body.country.strip().upper()[:8] or "US",
+                "brand_terms": body.brand_terms,
+            }
+            for p in raw_list
+            if p and p.strip()
+        ]
+        repo.upsert_ai_prompt_monitors(site_id, items[: max(1, 30 - len(existing))])
+        return _ai_summary_with_engines(site_id, days=30)
+
+    @router.post("/sites/{site_id}/ai-visibility/auto-seed")
+    def auto_seed_site_ai_prompts(
+        site_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        kws = repo.list_site_keywords(site_id, period="30d")
+        generated = generate_buyer_prompts(site, kws)
+        if generated:
+            repo.upsert_ai_prompt_monitors(site_id, generated)
+        return {"seeded": len(generated), "summary": _ai_summary_with_engines(site_id, days=30)}
+
+    @router.delete("/sites/{site_id}/ai-visibility/prompts/{monitor_id}")
+    def remove_site_ai_prompt(
+        site_id: str,
+        monitor_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        if not repo.delete_ai_prompt_monitor(site_id, monitor_id):
+            raise HTTPException(status_code=404, detail="Prompt monitor not found")
+        return {"deleted": True}
+
+    @router.post("/sites/{site_id}/ai-visibility/check")
+    def run_site_ai_visibility_checks(
+        site_id: str,
+        body: RunAiCitationCheckRequest | None = Body(default=None),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+
+        req_engine = body.engine if body else "auto"
+        use_serper = req_engine in ("auto", "google_ai_overview") and settings.serper_enabled
+        use_pplx = (req_engine == "perplexity_sonar" or req_engine == "auto") and settings.perplexity_enabled
+        if req_engine == "google_ai_overview" and not settings.serper_enabled:
+            raise HTTPException(status_code=503, detail="SERPER_API_KEY is not configured on this server.")
+        if req_engine == "perplexity_sonar" and not settings.perplexity_enabled:
+            raise HTTPException(status_code=503, detail="PERPLEXITY_API_KEY is not configured on this server.")
+        if not use_serper and not use_pplx:
+            raise HTTPException(status_code=503, detail="No AI Citation provider (Serper or Perplexity) is configured.")
+
+        monitors = repo.list_ai_prompt_monitors(site_id)
+        if not monitors:
+            kws = repo.list_site_keywords(site_id, period="30d")
+            seeded = generate_buyer_prompts(site, kws)
+            monitors = repo.upsert_ai_prompt_monitors(site_id, seeded) if seeded else []
+        if not monitors:
+            return {"checked": 0, "summary": _ai_summary_with_engines(site_id, days=30)}
+
+        req_ids = set(body.monitor_ids if body else [])
+        limit = body.limit if body else 5
+        if req_ids:
+            targets = [m for m in monitors if m["id"] in req_ids][:limit]
+        else:
+            targets = sorted(
+                monitors,
+                key=lambda m: (m.get("last_checked_at") is not None, m.get("last_checked_at") or ""),
+            )[:limit]
+
+        calls_per_monitor = (1 if use_serper else 0) + (1 if use_pplx else 0)
+        check_quota_or_402(
+            user,
+            settings,
+            resource="serp_checks",
+            current_count=repo.get_user_serp_checks_today(user["id"]),
+            adding=max(1, len(targets) * calls_per_monitor),
+        )
+
+        if use_serper:
+            serper_calls_today, _ = repo.get_global_provider_usage_today("serper")
+            if serper_calls_today >= settings.max_daily_serper_calls:
+                raise HTTPException(status_code=429, detail="Daily Serper API quota cap reached.")
+
+        checked = 0
+        site_domains = site.get("domains") or []
+        site_name = str(site.get("name") or "")
+        for m in targets:
+            if use_serper:
+                serper_calls_today, _ = repo.get_global_provider_usage_today("serper")
+                if serper_calls_today < settings.max_daily_serper_calls:
+                    try:
+                        res = run_serper_ai_citation_check(
+                            m["prompt"],
+                            site_domains,
+                            m.get("brand_terms") or [],
+                            settings,
+                            site_name=site_name,
+                            country=m.get("country") or "US",
+                        )
+                        repo.record_provider_usage(user["id"], "serper", calls=1, cost_usd=0.0)
+                        repo.save_ai_citation_run(site_id, m["id"], res)
+                        checked += 1
+                    except Exception:
+                        pass
+            if use_pplx:
+                try:
+                    res_p = run_perplexity_citation_check(
+                        m["prompt"],
+                        site_domains,
+                        m.get("brand_terms") or [],
+                        settings,
+                        site_name=site_name,
+                    )
+                    repo.record_provider_usage(user["id"], "perplexity", calls=1, cost_usd=0.0)
+                    repo.save_ai_citation_run(site_id, m["id"], res_p)
+                    checked += 1
+                except Exception:
+                    pass
+
+        return {"checked": checked, "summary": _ai_summary_with_engines(site_id, days=30)}
 
     return router

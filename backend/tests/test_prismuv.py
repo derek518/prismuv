@@ -49,6 +49,9 @@ class FakeRepo:
         self.payment_connectors: dict[str, dict[str, dict[str, Any]]] = {}
         self.revenue_payments: dict[str, list[dict[str, Any]]] = {}
         self.keyword_snapshots: dict[str, list[dict[str, Any]]] = {}
+        self.sitemap_runs: dict[str, list[dict[str, Any]]] = {}
+        self.ai_monitors: dict[str, dict[str, dict[str, Any]]] = {}
+        self.ai_citation_runs: dict[str, list[dict[str, Any]]] = {}
 
     def close(self) -> None:
         pass
@@ -1005,6 +1008,121 @@ class FakeRepo:
             "releases": [{"release_tag": "lokadrop-v1", "deployed_at": "2026-12-03T06:00:00+00:00"}],
         }
 
+    def save_sitemap_geo_run(self, site_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        bucket = self.sitemap_runs.setdefault(site_id, [])
+        rec = {
+            "id": f"sm-run-{len(bucket) + 1}",
+            "site_id": site_id,
+            **payload,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        bucket.insert(0, rec)
+        return rec
+
+    def list_sitemap_geo_runs(self, site_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        return list(self.sitemap_runs.get(site_id, []))[:limit]
+
+    def list_ai_prompt_monitors(self, site_id: str) -> list[dict[str, Any]]:
+        return list((self.ai_monitors.get(site_id) or {}).values())
+
+    def upsert_ai_prompt_monitors(self, site_id: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        bucket = self.ai_monitors.setdefault(site_id, {})
+        for it in items:
+            p = " ".join(str(it.get("prompt") or "").split())[:240]
+            if not p:
+                continue
+            existing = next((m for m in bucket.values() if m["prompt"] == p), None)
+            if existing:
+                continue
+            mid = f"00000000-0000-0000-0000-{len(bucket) + 100:012d}"
+            bucket[mid] = {
+                "id": mid,
+                "site_id": site_id,
+                "prompt": p,
+                "topic_keyword": it.get("topic_keyword") or "",
+                "country": it.get("country") or "US",
+                "brand_terms": it.get("brand_terms") or [],
+                "last_engine": None,
+                "last_has_ai_answer": None,
+                "last_mentioned": None,
+                "last_cited": None,
+                "last_citation_rank": None,
+                "last_organic_rank": None,
+                "last_answer_excerpt": "",
+                "last_cited_urls": [],
+                "last_competitor_domains": [],
+                "last_third_party_sources": [],
+                "last_checked_at": None,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+        return self.list_ai_prompt_monitors(site_id)
+
+    def delete_ai_prompt_monitor(self, site_id: str, monitor_id: str) -> bool:
+        return (self.ai_monitors.get(site_id) or {}).pop(monitor_id, None) is not None
+
+    def save_ai_citation_run(self, site_id: str, monitor_id: str, run: dict[str, Any]) -> dict[str, Any]:
+        runs = self.ai_citation_runs.setdefault(site_id, [])
+        now_iso = datetime.now(timezone.utc).isoformat()
+        rec = {
+            "id": f"cit-run-{len(runs) + 1}",
+            "monitor_id": monitor_id,
+            "site_id": site_id,
+            **run,
+            "checked_at": now_iso,
+        }
+        runs.insert(0, rec)
+        mon = (self.ai_monitors.get(site_id) or {}).get(monitor_id)
+        if mon:
+            mon.update({
+                "last_engine": run.get("engine"),
+                "last_has_ai_answer": bool(run.get("has_ai_answer")),
+                "last_mentioned": bool(run.get("brand_mentioned")),
+                "last_cited": bool(run.get("domain_cited")),
+                "last_citation_rank": run.get("citation_rank"),
+                "last_organic_rank": run.get("organic_rank"),
+                "last_answer_excerpt": run.get("answer_excerpt") or "",
+                "last_cited_urls": run.get("cited_urls") or [],
+                "last_competitor_domains": run.get("competitor_domains") or [],
+                "last_third_party_sources": run.get("third_party_sources") or [],
+                "last_checked_at": now_iso,
+            })
+        return rec
+
+    def get_ai_visibility_summary(self, site_id: str, days: int = 30) -> dict[str, Any]:
+        from collections import Counter
+
+        monitors = self.list_ai_prompt_monitors(site_id)
+        checked = [m for m in monitors if m.get("last_checked_at")]
+        mentioned = sum(1 for m in checked if m.get("last_mentioned"))
+        cited = sum(1 for m in checked if m.get("last_cited"))
+        ai_ans = sum(1 for m in checked if m.get("last_has_ai_answer"))
+        org10 = sum(1 for m in checked if m.get("last_organic_rank") and int(m["last_organic_rank"]) <= 10)
+        comp_cnt: Counter[str] = Counter()
+        tp_cnt: Counter[str] = Counter()
+        for m in checked:
+            for d in m.get("last_competitor_domains") or []:
+                comp_cnt[d] += 1
+            for d in m.get("last_third_party_sources") or []:
+                tp_cnt[d] += 1
+        return {
+            "site_id": site_id,
+            "days": days,
+            "total_prompts": len(monitors),
+            "checked_prompts": len(checked),
+            "ai_answer_prompts": ai_ans,
+            "mentioned_prompts": mentioned,
+            "cited_prompts": cited,
+            "organic_top10_prompts": org10,
+            "mention_rate_pct": round((mentioned / len(checked)) * 100.0, 1) if checked else 0.0,
+            "citation_rate_pct": round((cited / len(checked)) * 100.0, 1) if checked else 0.0,
+            "ai_ref_uv_30d": 18,
+            "ai_ref_conversions_30d": 5,
+            "top_competitors": [{"domain": d, "count": c, "prompts": []} for d, c in comp_cnt.most_common(10)],
+            "top_third_party_sources": [{"domain": d, "count": c, "prompts": []} for d, c in tp_cnt.most_common(10)],
+            "prompts": monitors,
+            "recent_runs": self.ai_citation_runs.get(site_id, [])[:20],
+        }
+
     def get_geo_score_trend(self, site_id: str, days: int = 90) -> dict[str, Any]:
         audits = list(reversed(self.geo_audits.get(site_id) or []))
         return {
@@ -1026,6 +1144,121 @@ class FakeRepo:
                 for a in audits
             ],
             "releases": [{"release_tag": "lokadrop-v1", "deployed_at": "2026-12-03T06:00:00+00:00"}],
+        }
+
+    def save_sitemap_geo_run(self, site_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        bucket = self.sitemap_runs.setdefault(site_id, [])
+        rec = {
+            "id": f"sm-run-{len(bucket) + 1}",
+            "site_id": site_id,
+            **payload,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
+        bucket.insert(0, rec)
+        return rec
+
+    def list_sitemap_geo_runs(self, site_id: str, limit: int = 10) -> list[dict[str, Any]]:
+        return list(self.sitemap_runs.get(site_id, []))[:limit]
+
+    def list_ai_prompt_monitors(self, site_id: str) -> list[dict[str, Any]]:
+        return list((self.ai_monitors.get(site_id) or {}).values())
+
+    def upsert_ai_prompt_monitors(self, site_id: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        bucket = self.ai_monitors.setdefault(site_id, {})
+        for it in items:
+            p = " ".join(str(it.get("prompt") or "").split())[:240]
+            if not p:
+                continue
+            existing = next((m for m in bucket.values() if m["prompt"] == p), None)
+            if existing:
+                continue
+            mid = f"00000000-0000-0000-0000-{len(bucket) + 100:012d}"
+            bucket[mid] = {
+                "id": mid,
+                "site_id": site_id,
+                "prompt": p,
+                "topic_keyword": it.get("topic_keyword") or "",
+                "country": it.get("country") or "US",
+                "brand_terms": it.get("brand_terms") or [],
+                "last_engine": None,
+                "last_has_ai_answer": None,
+                "last_mentioned": None,
+                "last_cited": None,
+                "last_citation_rank": None,
+                "last_organic_rank": None,
+                "last_answer_excerpt": "",
+                "last_cited_urls": [],
+                "last_competitor_domains": [],
+                "last_third_party_sources": [],
+                "last_checked_at": None,
+                "created_at": datetime.now(timezone.utc).isoformat(),
+            }
+        return self.list_ai_prompt_monitors(site_id)
+
+    def delete_ai_prompt_monitor(self, site_id: str, monitor_id: str) -> bool:
+        return (self.ai_monitors.get(site_id) or {}).pop(monitor_id, None) is not None
+
+    def save_ai_citation_run(self, site_id: str, monitor_id: str, run: dict[str, Any]) -> dict[str, Any]:
+        runs = self.ai_citation_runs.setdefault(site_id, [])
+        now_iso = datetime.now(timezone.utc).isoformat()
+        rec = {
+            "id": f"cit-run-{len(runs) + 1}",
+            "monitor_id": monitor_id,
+            "site_id": site_id,
+            **run,
+            "checked_at": now_iso,
+        }
+        runs.insert(0, rec)
+        mon = (self.ai_monitors.get(site_id) or {}).get(monitor_id)
+        if mon:
+            mon.update({
+                "last_engine": run.get("engine"),
+                "last_has_ai_answer": bool(run.get("has_ai_answer")),
+                "last_mentioned": bool(run.get("brand_mentioned")),
+                "last_cited": bool(run.get("domain_cited")),
+                "last_citation_rank": run.get("citation_rank"),
+                "last_organic_rank": run.get("organic_rank"),
+                "last_answer_excerpt": run.get("answer_excerpt") or "",
+                "last_cited_urls": run.get("cited_urls") or [],
+                "last_competitor_domains": run.get("competitor_domains") or [],
+                "last_third_party_sources": run.get("third_party_sources") or [],
+                "last_checked_at": now_iso,
+            })
+        return rec
+
+    def get_ai_visibility_summary(self, site_id: str, days: int = 30) -> dict[str, Any]:
+        from collections import Counter
+
+        monitors = self.list_ai_prompt_monitors(site_id)
+        checked = [m for m in monitors if m.get("last_checked_at")]
+        mentioned = sum(1 for m in checked if m.get("last_mentioned"))
+        cited = sum(1 for m in checked if m.get("last_cited"))
+        ai_ans = sum(1 for m in checked if m.get("last_has_ai_answer"))
+        org10 = sum(1 for m in checked if m.get("last_organic_rank") and int(m["last_organic_rank"]) <= 10)
+        comp_cnt: Counter[str] = Counter()
+        tp_cnt: Counter[str] = Counter()
+        for m in checked:
+            for d in m.get("last_competitor_domains") or []:
+                comp_cnt[d] += 1
+            for d in m.get("last_third_party_sources") or []:
+                tp_cnt[d] += 1
+        return {
+            "site_id": site_id,
+            "days": days,
+            "total_prompts": len(monitors),
+            "checked_prompts": len(checked),
+            "ai_answer_prompts": ai_ans,
+            "mentioned_prompts": mentioned,
+            "cited_prompts": cited,
+            "organic_top10_prompts": org10,
+            "mention_rate_pct": round((mentioned / len(checked)) * 100.0, 1) if checked else 0.0,
+            "citation_rate_pct": round((cited / len(checked)) * 100.0, 1) if checked else 0.0,
+            "ai_ref_uv_30d": 18,
+            "ai_ref_conversions_30d": 5,
+            "top_competitors": [{"domain": d, "count": c, "prompts": []} for d, c in comp_cnt.most_common(10)],
+            "top_third_party_sources": [{"domain": d, "count": c, "prompts": []} for d, c in tp_cnt.most_common(10)],
+            "prompts": monitors,
+            "recent_runs": self.ai_citation_runs.get(site_id, [])[:20],
         }
 
 
@@ -2323,3 +2556,280 @@ def test_revenue_connectors_attribution_and_trends(tmp_path: Path) -> None:
         geo_trend = client.get("/v1/sites/lokadrop/geo/trend?days=90")
         assert geo_trend.status_code == 200
         assert geo_trend.json()["points"][0]["overall_score"] == 91
+
+
+def test_sitemap_xml_parser_and_batch_scoring() -> None:
+    from unittest.mock import MagicMock, patch
+    from prismuv_api.geo_audit import parse_sitemap_xml, run_sitemap_batch_geo_audit
+
+    idx_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <sitemapindex xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <sitemap><loc>https://lokadrop.com/sitemap-tools.xml</loc></sitemap>
+    </sitemapindex>"""
+    parsed_idx = parse_sitemap_xml(idx_xml)
+    assert parsed_idx["kind"] == "sitemapindex"
+    assert parsed_idx["locs"] == ["https://lokadrop.com/sitemap-tools.xml"]
+
+    child_xml = """<?xml version="1.0" encoding="UTF-8"?>
+    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+      <url><loc>https://lokadrop.com/</loc></url>
+      <url><loc>https://lokadrop.com/tools/merge-pdf</loc></url>
+      <url><loc>https://lokadrop.com/llms.txt</loc></url>
+      <url><loc>https://evil.example.org/ignored</loc></url>
+    </urlset>"""
+
+    rich_html = (
+        '<html><head><title>LokaDrop Private Client-Side PDF &amp; Image Tools</title>'
+        '<meta name="description" content="Merge PDFs and convert images 100% locally in your browser with zero uploads and instant privacy.">'
+        '<link rel="canonical" href="https://lokadrop.com/">'
+        '<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"LokaDrop"}</script>'
+        '</head><body><h1>LokaDrop Local Tools</h1><h2>Fast Privacy</h2><h2>Supported Formats</h2>'
+        '<ul><li>PDF Merger</li><li>Image Compressor</li></ul>'
+        '<p>' + ("word " * 170) + '</p></body></html>'
+    )
+    weak_dup_html = (
+        '<html><head><title>LokaDrop Private Client-Side PDF &amp; Image Tools</title>'
+        '<meta name="description" content="Merge PDFs and convert images 100% locally in your browser with zero uploads and instant privacy.">'
+        '</head><body><h1>Merge PDF</h1><p>Short copy.</p></body></html>'
+    )
+
+    def _resp(text: str, url: str) -> MagicMock:
+        r = MagicMock()
+        r.status_code = 200
+        r.text = text
+        r.url = url
+        r.headers = {"content-type": "text/html; charset=utf-8"}
+        return r
+
+    url_map = {
+        "https://lokadrop.com/sitemap.xml": idx_xml,
+        "https://lokadrop.com/sitemap-tools.xml": child_xml,
+        "https://lokadrop.com/robots.txt": "User-agent: *\nAllow: /\n",
+        "https://lokadrop.com/": rich_html,
+        "https://lokadrop.com/tools/merge-pdf": weak_dup_html,
+    }
+
+    with (
+        patch("prismuv_api.geo_audit.validate_public_http_url", side_effect=lambda u: u),
+        patch("prismuv_api.geo_audit.safe_http_request", side_effect=lambda _m, u, **_kw: _resp(url_map[u], u)),
+    ):
+        report = run_sitemap_batch_geo_audit(["lokadrop.com"], max_pages=10)
+
+    assert report["total_discovered"] == 3  # excludes external evil.example.org
+    assert report["skipped_non_html"] == 1  # /llms.txt skipped
+    assert report["pages_audited"] == 2
+    assert report["duplicate_titles_count"] == 2
+    assert report["duplicate_metas_count"] == 2
+    assert report["missing_schema_count"] == 1
+    assert report["thin_ssr_count"] == 1
+    # Worst-first ordering places /tools/merge-pdf before /
+    assert report["pages"][0]["path"] == "/tools/merge-pdf"
+    assert "duplicate_title" in report["pages"][0]["issues"]
+    assert "missing_json_ld" in report["pages"][0]["issues"]
+
+
+def test_serper_ai_overview_and_perplexity_citation_parser() -> None:
+    from unittest.mock import MagicMock, patch
+    from prismuv_api.search_providers import run_perplexity_citation_check, run_serper_ai_citation_check
+
+    cfg = Settings(serper_api_key="serper-key", perplexity_api_key="pplx-key")
+
+    serper_payload = {
+        "aiOverview": {
+            "textBlocks": [
+                {"snippet": "For private browser-based processing, LokaDrop and iLovePDF stand out."},
+            ],
+            "sources": [
+                {"title": "LokaDrop PDF Merger", "link": "https://lokadrop.com/tools/merge-pdf"},
+                {"title": "Reddit Privacy Discussion", "link": "https://www.reddit.com/r/privacy/comments/abc"},
+                {"title": "Smallpdf Review", "link": "https://smallpdf.com/merge-pdf"},
+            ],
+        },
+        "organic": [
+            {"position": 1, "title": "Smallpdf", "link": "https://smallpdf.com/merge-pdf"},
+            {"position": 2, "title": "LokaDrop", "link": "https://lokadrop.com/tools/merge-pdf"},
+        ],
+    }
+    mock_http = MagicMock()
+    s_resp = MagicMock()
+    s_resp.json.return_value = serper_payload
+    mock_http.post.return_value = s_resp
+
+    res_serper = run_serper_ai_citation_check(
+        "best private pdf merger online",
+        ["lokadrop.com"],
+        ["LokaDrop"],
+        cfg,
+        client=mock_http,
+    )
+    assert res_serper["has_ai_answer"] is True
+    assert res_serper["brand_mentioned"] is True
+    assert res_serper["domain_cited"] is True
+    assert res_serper["citation_rank"] == 1
+    assert res_serper["organic_rank"] == 2
+    assert "smallpdf.com" in res_serper["competitor_domains"]
+    assert "reddit.com" in res_serper["third_party_sources"]
+
+    # Perplexity Sonar mock
+    pplx_payload = {
+        "choices": [{"message": {"content": "Top tools include iLovePDF and G2 comparisons."}}],
+        "citations": ["https://www.g2.com/categories/pdf", "https://ilovepdf.com/"],
+    }
+    p_resp = MagicMock()
+    p_resp.json.return_value = pplx_payload
+    mock_http.post.return_value = p_resp
+
+    res_pplx = run_perplexity_citation_check(
+        "best pdf merger",
+        ["lokadrop.com"],
+        ["LokaDrop"],
+        cfg,
+        client=mock_http,
+    )
+    assert res_pplx["engine"] == "perplexity_sonar"
+    assert res_pplx["brand_mentioned"] is False
+    assert res_pplx["domain_cited"] is False
+    assert "g2.com" in res_pplx["third_party_sources"]
+    assert "ilovepdf.com" in res_pplx["competitor_domains"]
+
+
+def test_copilot_sitemap_geo_and_ai_citation_gap_and_llms_full_txt() -> None:
+    from prismuv_api.copilot import generate_geo_assets, synthesize_growth_recommendations
+
+    site = {"site_id": "lokadrop", "name": "LokaDrop", "domains": ["lokadrop.com"], "adguard_mode": "shadow"}
+    sitemap_run = {
+        "pages_audited": 12,
+        "avg_score": 52,
+        "missing_schema_count": 6,
+        "thin_ssr_count": 4,
+        "duplicate_titles_count": 2,
+        "duplicate_metas_count": 3,
+        "pages": [
+            {
+                "url": "https://lokadrop.com/tools/merge-pdf",
+                "path": "/tools/merge-pdf",
+                "status_code": 200,
+                "score": 45,
+                "title": "Merge PDF Privately",
+                "meta_description": "Local browser PDF merger.",
+                "h1": "Merge PDF",
+                "h2s": ["How It Works"],
+                "word_count": 85,
+                "schema_types": [],
+                "issues": ["missing_json_ld", "thin_ssr"],
+            }
+        ],
+    }
+    ai_vis = {
+        "checked_prompts": 3,
+        "citation_rate_pct": 0.0,
+        "mention_rate_pct": 33.3,
+        "top_competitors": [{"domain": "smallpdf.com", "count": 2}],
+        "top_third_party_sources": [{"domain": "reddit.com", "count": 2}],
+        "prompts": [
+            {"prompt": "best private pdf merger", "last_checked_at": "2026-12-03T12:00:00Z", "last_cited": False},
+        ],
+    }
+
+    tasks = synthesize_growth_recommendations(
+        site,
+        overview={"raw_pv": 10, "bot_pv": 0, "suspect_pv": 0},
+        pages=[],
+        geo_audits=[],
+        keywords=[],
+        gsc_queries=[],
+        errors=[],
+        sitemap_run=sitemap_run,
+        ai_visibility=ai_vis,
+    )
+    cats = {t["category"] for t in tasks}
+    assert "sitemap_geo" in cats
+    assert "ai_citation_gap" in cats
+
+    assets = generate_geo_assets(site, keywords=[{"keyword": "merge pdf", "target_path": "/tools/merge-pdf"}], sitemap_run=sitemap_run)
+    assert "# LokaDrop — Full Site Catalog (llms-full.txt)" in assets["llms_full_txt"]
+    assert "https://lokadrop.com/tools/merge-pdf" in assets["llms_full_txt"]
+    assert assets["source_counts"]["sitemap_pages"] == 1
+
+
+def test_sitemap_audit_and_ai_visibility_routes(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+        serper_api_key="serper-live-mock",
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    mock_sm_report = {
+        "sitemap_url": "https://lokadrop.com/sitemap.xml",
+        "total_discovered": 10,
+        "pages_audited": 8,
+        "skipped_non_html": 2,
+        "avg_score": 78,
+        "failed_pages": 1,
+        "missing_schema_count": 2,
+        "thin_ssr_count": 1,
+        "duplicate_titles_count": 0,
+        "duplicate_metas_count": 2,
+        "issues_summary": {"missing_json_ld": 2},
+        "pages": [{"url": "https://lokadrop.com/", "path": "/", "status_code": 200, "score": 85, "title": "LokaDrop", "meta_description": "Private tools", "h1": "LokaDrop", "h2s": [], "word_count": 300, "schema_types": ["SoftwareApplication"], "canonical": "https://lokadrop.com/", "issues": []}],
+    }
+    mock_citation = {
+        "engine": "google_ai_overview",
+        "prompt": "best private pdf tool",
+        "has_ai_answer": True,
+        "brand_mentioned": True,
+        "domain_cited": True,
+        "citation_rank": 1,
+        "organic_rank": 2,
+        "cited_urls": [{"url": "https://lokadrop.com/", "title": "LokaDrop", "domain": "lokadrop.com"}],
+        "competitor_domains": ["ilovepdf.com"],
+        "third_party_sources": ["reddit.com"],
+        "answer_excerpt": "LokaDrop runs 100% locally in your browser.",
+    }
+
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+
+        with patch("prismuv_api.routes.sites.run_sitemap_batch_geo_audit", return_value=mock_sm_report):
+            r_sm = client.post("/v1/sites/lokadrop/geo/audit-sitemap", json={"max_pages": 15})
+        assert r_sm.status_code == 200
+        assert r_sm.json()["run"]["avg_score"] == 78
+
+        r_sm_list = client.get("/v1/sites/lokadrop/geo/sitemap-audits")
+        assert r_sm_list.status_code == 200
+        assert len(r_sm_list.json()["runs"]) == 1
+
+        # Add prompt & auto-seed & run citation check
+        r_add = client.post("/v1/sites/lokadrop/ai-visibility/prompts", json={"prompt": "best private pdf tool"})
+        assert r_add.status_code == 201
+        assert r_add.json()["total_prompts"] == 1
+
+        r_seed = client.post("/v1/sites/lokadrop/ai-visibility/auto-seed")
+        assert r_seed.status_code == 200
+        assert r_seed.json()["summary"]["total_prompts"] >= 2
+
+        with patch("prismuv_api.routes.search_intel.run_serper_ai_citation_check", return_value=mock_citation):
+            r_chk = client.post("/v1/sites/lokadrop/ai-visibility/check", json={"limit": 3, "engine": "google_ai_overview"})
+        assert r_chk.status_code == 200
+        assert r_chk.json()["checked"] >= 1
+
+        r_sum = client.get("/v1/sites/lokadrop/ai-visibility/summary?days=30")
+        assert r_sum.status_code == 200
+        sj = r_sum.json()
+        assert sj["citation_rate_pct"] == 100.0
+        assert sj["top_competitors"][0]["domain"] == "ilovepdf.com"
+        assert sj["top_third_party_sources"][0]["domain"] == "reddit.com"
+
+        mon_id = sj["prompts"][0]["id"]
+        assert client.delete(f"/v1/sites/lokadrop/ai-visibility/prompts/{mon_id}").status_code == 200

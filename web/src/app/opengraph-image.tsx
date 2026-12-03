@@ -45,7 +45,7 @@ export default function OpenGraphImage() {
             Split noisy requests into pure human truth.
           </div>
           <div style={{ fontSize: 24, color: '#9DB5BC' }}>
-            1-line JS (&lt;4KB) · Fail-Open AdGuard · Creem/Stripe RPV · GEO Radar · 33-Tool MCP
+            1-line JS (&lt;4KB) · Fail-Open AdGuard · Creem/Stripe RPV · AI Citation Radar · 36-Tool MCP
           </div>
         </div>
 
