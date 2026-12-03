@@ -71,7 +71,7 @@ const MCP_TOOLS_SUMMARY = [
   ['get_keyword_history', '30d/90d keyword rank & fit snapshots + releases'],
   ['get_geo_trend', 'Multi-day GEO citability score progression + releases'],
   ['run_sitemap_geo_audit', 'Batch crawl /sitemap.xml & rank worst GEO inner pages'],
-  ['run_ai_citation_check', 'Probe Google AI Overview & ChatGPT Web brand citations'],
+  ['run_ai_citation_check', 'Probe Google AI Overview & ChatGPT Web brand citations (24h cached)'],
   ['get_ai_visibility_report', 'AI Share-of-Voice, competitors & 3rd-party sources'],
 ];
 

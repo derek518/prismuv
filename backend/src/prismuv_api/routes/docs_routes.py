@@ -112,7 +112,7 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `GET /v1/sites/{{site_id}}/adguard/simulate?period=7d`
 - `GET /v1/sites/{{site_id}}/crawlers?period=7d`
 - `GET /v1/sites/{{site_id}}/geo/audits` | `POST /v1/sites/{{site_id}}/geo/audit` | `GET /v1/sites/{{site_id}}/geo/trend?days=90` | `POST /v1/sites/{{site_id}}/geo/audit-sitemap` — GEO citability score, trend & site-wide sitemap batch audit
-- `GET /v1/sites/{{site_id}}/ai-visibility/summary?days=30` | `POST /v1/sites/{{site_id}}/ai-visibility/prompts` | `POST /v1/sites/{{site_id}}/ai-visibility/auto-seed` | `POST /v1/sites/{{site_id}}/ai-visibility/check` — Google AI Overview (`DataForSEO load_async_ai_overview`) & ChatGPT Web Search citation Share-of-Voice tracker
+- `GET /v1/sites/{{site_id}}/ai-visibility/summary?days=30` | `POST /v1/sites/{{site_id}}/ai-visibility/prompts` | `POST /v1/sites/{{site_id}}/ai-visibility/auto-seed` | `POST /v1/sites/{{site_id}}/ai-visibility/check` — Google AI Overview (`DataForSEO load_async_ai_overview`) & ChatGPT Web Search citation tracker (24h smart dedupe cache, optional `force_refresh: true`, tiered monthly AI quotas)
 - `GET /v1/sites/{{site_id}}/keywords?period=30d` | `POST /v1/sites/{{site_id}}/keywords` | `GET /v1/sites/{{site_id}}/keywords/{{keyword_id}}/history?days=30` | `POST /v1/sites/{{site_id}}/keywords/check` | `POST /v1/sites/{{site_id}}/keywords/discover`
 - `POST /v1/sites/{{site_id}}/keywords/pull-ranked` | `POST /v1/sites/{{site_id}}/keywords/enrich` — DataForSEO volume/CPC & Serper live Google rank
 - `GET /v1/sites/{{site_id}}/gsc/start` | `GET /v1/sites/{{site_id}}/gsc/queries` | `POST /v1/sites/{{site_id}}/gsc/sync` — Google Search Console incoming queries

@@ -60,6 +60,7 @@ class RunAiCitationCheckRequest(BaseModel):
     monitor_ids: list[str] = Field(default_factory=list, max_length=15)
     limit: int = Field(default=5, ge=1, le=10)
     engine: Literal["auto", "google_ai_overview", "chatgpt_web_search", "serper_serp", "perplexity_sonar"] = "auto"
+    force_refresh: bool = False
 
 
 def _require_write_token(user: dict[str, Any]) -> None:
@@ -435,7 +436,7 @@ def create_search_intel_router(
 
     # ---------------- Phase 4B: AI Answer Citation & Share-of-Voice Tracker ----------------
 
-    def _ai_summary_with_engines(site_id: str, days: int = 30) -> dict[str, Any]:
+    def _ai_summary_with_engines(site_id: str, user: dict[str, Any], days: int = 30) -> dict[str, Any]:
         summary = repo.get_ai_visibility_summary(site_id, days=days)
         summary["engines"] = {
             "google_ai_overview": settings.dataforseo_enabled or settings.serper_enabled,
@@ -443,6 +444,22 @@ def create_search_intel_router(
             "chatgpt_web_search": settings.dataforseo_enabled,
             "serper_serp": settings.serper_enabled,
             "perplexity_sonar": settings.perplexity_enabled,
+        }
+        plan = (user.get("plan") or "free").strip().lower()
+        limits = get_plan_limits(plan)
+        aio_used, _ = repo.get_user_provider_usage_monthly(user["id"], "dataforseo_aio")
+        cgpt_used, _ = repo.get_user_provider_usage_monthly(user["id"], "dataforseo_chatgpt")
+        ai_spend_today = repo.get_user_ai_spend_today(user["id"])
+        summary["quotas"] = {
+            "plan": plan,
+            "is_admin": user.get("role") == "admin",
+            "ai_overview_used_month": aio_used,
+            "ai_overview_limit_month": int(limits["monthly_ai_overview_checks"]),
+            "chatgpt_used_month": cgpt_used,
+            "chatgpt_limit_month": int(limits["monthly_chatgpt_checks"]),
+            "ai_spend_today_usd": round(ai_spend_today, 4),
+            "daily_ai_usd_cap": float(limits["daily_ai_usd_cap"]),
+            "cache_ttl_hours": 24,
         }
         return summary
 
@@ -453,7 +470,7 @@ def create_search_intel_router(
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
         require_site_access(site_id, user, write=False)
-        return _ai_summary_with_engines(site_id, days=days)
+        return _ai_summary_with_engines(site_id, user, days=days)
 
     @router.post("/sites/{site_id}/ai-visibility/prompts", status_code=201)
     def add_site_ai_prompts(
@@ -484,7 +501,7 @@ def create_search_intel_router(
             if p and p.strip()
         ]
         repo.upsert_ai_prompt_monitors(site_id, items[: max(1, 30 - len(existing))])
-        return _ai_summary_with_engines(site_id, days=30)
+        return _ai_summary_with_engines(site_id, user, days=30)
 
     @router.post("/sites/{site_id}/ai-visibility/auto-seed")
     def auto_seed_site_ai_prompts(
@@ -497,7 +514,7 @@ def create_search_intel_router(
         generated = generate_buyer_prompts(site, kws)
         if generated:
             repo.upsert_ai_prompt_monitors(site_id, generated)
-        return {"seeded": len(generated), "summary": _ai_summary_with_engines(site_id, days=30)}
+        return {"seeded": len(generated), "summary": _ai_summary_with_engines(site_id, user, days=30)}
 
     @router.delete("/sites/{site_id}/ai-visibility/prompts/{monitor_id}")
     def remove_site_ai_prompt(
@@ -561,7 +578,7 @@ def create_search_intel_router(
             seeded = generate_buyer_prompts(site, kws)
             monitors = repo.upsert_ai_prompt_monitors(site_id, seeded) if seeded else []
         if not monitors:
-            return {"checked": 0, "cost_usd": 0.0, "summary": _ai_summary_with_engines(site_id, days=30)}
+            return {"checked": 0, "cached_skipped": 0, "cost_usd": 0.0, "summary": _ai_summary_with_engines(site_id, user, days=30)}
 
         req_ids = set(body.monitor_ids if body else [])
         limit = body.limit if body else 5
@@ -573,15 +590,79 @@ def create_search_intel_router(
                 key=lambda m: (m.get("last_checked_at") is not None, m.get("last_checked_at") or ""),
             )[:limit]
 
-        check_quota_or_402(
-            user,
-            settings,
-            resource="serp_checks",
-            current_count=repo.get_user_serp_checks_today(user["id"]),
-            adding=max(1, len(targets)),
+        effective_engine = (
+            "chatgpt_web_search"
+            if use_dfs_chatgpt
+            else (
+                "serper_serp"
+                if (use_serper and req_engine == "serper_serp")
+                else ("perplexity_sonar" if use_pplx else "google_ai_overview")
+            )
         )
 
+        # Tier gate before cache so Free plan cannot invoke ChatGPT Web Search even if cached runs exist
+        if use_dfs_chatgpt:
+            cgpt_used, _ = repo.get_user_provider_usage_monthly(user["id"], "dataforseo_chatgpt")
+            check_quota_or_402(user, settings, resource="chatgpt_checks", current_count=cgpt_used, adding=1)
+
+        force_refresh = bool(body and body.force_refresh)
+        to_probe: list[dict[str, Any]] = []
+        cached_skipped = 0
+        if force_refresh:
+            to_probe = list(targets)
+        else:
+            for m in targets:
+                recent = repo.get_recent_ai_citation_run(site_id, m["id"], effective_engine, within_hours=24)
+                if recent is not None:
+                    cached_skipped += 1
+                else:
+                    to_probe.append(m)
+
+        if not to_probe:
+            return {
+                "checked": 0,
+                "cached_skipped": cached_skipped,
+                "cost_usd": 0.0,
+                "summary": _ai_summary_with_engines(site_id, user, days=30),
+            }
+
+        plan = (user.get("plan") or "free").strip().lower()
+        limits = get_plan_limits(plan)
+        if use_dfs_aio:
+            aio_used, _ = repo.get_user_provider_usage_monthly(user["id"], "dataforseo_aio")
+            check_quota_or_402(
+                user,
+                settings,
+                resource="ai_overview_checks",
+                current_count=aio_used,
+                adding=len(to_probe),
+            )
+        elif use_dfs_chatgpt:
+            cgpt_used, _ = repo.get_user_provider_usage_monthly(user["id"], "dataforseo_chatgpt")
+            check_quota_or_402(
+                user,
+                settings,
+                resource="chatgpt_checks",
+                current_count=cgpt_used,
+                adding=len(to_probe),
+            )
+        else:
+            check_quota_or_402(
+                user,
+                settings,
+                resource="serp_checks",
+                current_count=repo.get_user_serp_checks_today(user["id"]),
+                adding=len(to_probe),
+            )
+
         if use_dfs_aio or use_dfs_chatgpt:
+            if settings.enforce_plan_quotas and user.get("role") != "admin":
+                user_spend = repo.get_user_ai_spend_today(user["id"])
+                if user_spend >= float(limits["daily_ai_usd_cap"]):
+                    raise HTTPException(
+                        status_code=429,
+                        detail=f"Daily workspace AI budget cap reached (${float(limits['daily_ai_usd_cap']):.2f}/day on {plan} plan).",
+                    )
             _, dfs_spent_today = repo.get_global_provider_usage_today("dataforseo")
             if dfs_spent_today >= settings.max_daily_dataforseo_usd:
                 raise HTTPException(
@@ -598,7 +679,7 @@ def create_search_intel_router(
         last_err = ""
         site_domains = site.get("domains") or []
         site_name = str(site.get("name") or "")
-        for m in targets:
+        for m in to_probe:
             if use_dfs_aio:
                 _, dfs_spent_today = repo.get_global_provider_usage_today("dataforseo")
                 if dfs_spent_today >= settings.max_daily_dataforseo_usd:
@@ -613,7 +694,7 @@ def create_search_intel_router(
                         country=m.get("country") or "US",
                     )
                     total_cost += cost
-                    repo.record_provider_usage(user["id"], "dataforseo", calls=1, cost_usd=cost)
+                    repo.record_provider_usage(user["id"], "dataforseo_aio", calls=1, cost_usd=cost)
                     repo.save_ai_citation_run(site_id, m["id"], res)
                     checked += 1
                 except Exception as exc:
@@ -632,7 +713,7 @@ def create_search_intel_router(
                         country=m.get("country") or "US",
                     )
                     total_cost += cost
-                    repo.record_provider_usage(user["id"], "dataforseo", calls=1, cost_usd=cost)
+                    repo.record_provider_usage(user["id"], "dataforseo_chatgpt", calls=1, cost_usd=cost)
                     repo.save_ai_citation_run(site_id, m["id"], res)
                     checked += 1
                 except Exception as exc:
@@ -676,8 +757,9 @@ def create_search_intel_router(
 
         return {
             "checked": checked,
+            "cached_skipped": cached_skipped,
             "cost_usd": round(total_cost, 6),
-            "summary": _ai_summary_with_engines(site_id, days=30),
+            "summary": _ai_summary_with_engines(site_id, user, days=30),
         }
 
     return router

@@ -263,20 +263,30 @@ export default function WorkspaceSettingsPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-[var(--border-hairline)] bg-[var(--border-hairline)] sm:grid-cols-4">
               {(
                 [
                   [tr('Tracked Sites', '站点数'), billing.usage.sites, billing.limits.max_sites],
                   [tr('Monthly Events', '本月事件数'), billing.usage.monthly_events, billing.limits.monthly_events],
-                  [tr('Keywords', '追踪关键词'), billing.usage.keywords, billing.limits.max_keywords_per_site],
+                  [tr('Keywords / Site', '追踪关键词'), billing.usage.keywords, billing.limits.max_keywords_per_site],
                   [tr('GEO Audits / Day', '今日 GEO 体检'), billing.usage.geo_audits_today, billing.limits.daily_geo_audits],
-                  [tr('Search Checks / Day', '今日搜索/排名查词'), billing.usage.serp_checks_today || 0, billing.limits.daily_serp_checks || 10],
+                  [tr('SERP Checks / Day', '今日排名查词'), billing.usage.serp_checks_today || 0, billing.limits.daily_serp_checks || 10],
+                  [
+                    tr('AI Overview / Mo', '本月 Google AIO'),
+                    billing.usage.ai_overview_checks_month || 0,
+                    billing.limits.monthly_ai_overview_checks ?? 5,
+                  ],
+                  [
+                    tr('ChatGPT Web / Mo', '本月 ChatGPT 引用'),
+                    billing.usage.chatgpt_checks_month || 0,
+                    billing.limits.monthly_chatgpt_checks ?? 0,
+                  ],
                   [tr('Webhooks', '告警通道'), billing.usage.webhooks, billing.limits.max_webhooks],
                 ] as const
               ).map(([label, used, limit]) => {
                 const pct = Math.min(100, limit > 0 ? Math.round((used / limit) * 100) : 0);
                 return (
-                  <div key={label} className="space-y-1.5 p-3.5">
+                  <div key={label} className="space-y-1.5 bg-[var(--bg-surface)] p-3.5">
                     <div className="text-[11.5px] text-[var(--ink-muted)]">{label}</div>
                     <div className="tabular font-mono text-[13px] font-semibold text-[var(--ink-primary)]">
                       {formatCompact(used)} / {formatCompact(limit)}
@@ -315,6 +325,11 @@ export default function WorkspaceSettingsPage() {
                       <ul className="mt-2.5 space-y-1 font-mono text-[11.5px] text-[var(--ink-secondary)]">
                         <li>{tier.max_sites} sites · {formatCompact(tier.monthly_events)} events/mo</li>
                         <li>{tier.max_keywords_per_site} keywords/site · {tier.daily_serp_checks} SERP/day</li>
+                        <li>
+                          {(tier.monthly_chatgpt_checks ?? 0) > 0
+                            ? `${tier.monthly_ai_overview_checks ?? 0} Google AIO/mo · ${tier.monthly_chatgpt_checks ?? 0} ChatGPT Web/mo`
+                            : `SERP pool + ${tier.monthly_ai_overview_checks ?? 5} Google AIO/mo`}
+                        </li>
                         <li>{tier.daily_geo_audits} GEO audits/day · {tier.retention_days}d retention</li>
                       </ul>
                     </div>

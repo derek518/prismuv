@@ -528,6 +528,9 @@ export interface PlanTierInfo {
   max_keywords_per_site: number;
   daily_geo_audits: number;
   daily_serp_checks: number;
+  monthly_ai_overview_checks?: number;
+  monthly_chatgpt_checks?: number;
+  daily_ai_usd_cap?: number;
   max_webhooks: number;
   retention_days: number;
 }
@@ -553,6 +556,10 @@ export interface BillingStatusResponse {
     keywords: number;
     geo_audits_today: number;
     serp_checks_today: number;
+    ai_overview_checks_month?: number;
+    chatgpt_checks_month?: number;
+    ai_spend_today_usd?: number;
+    ai_spend_month_usd?: number;
     webhooks: number;
   };
   plans: PlanTierInfo[];
@@ -795,6 +802,17 @@ export interface AiVisibilitySummaryResponse {
     chatgpt_web_search?: boolean;
     serper_serp?: boolean;
     perplexity_sonar: boolean;
+  };
+  quotas?: {
+    plan: string;
+    is_admin: boolean;
+    ai_overview_used_month: number;
+    ai_overview_limit_month: number;
+    chatgpt_used_month: number;
+    chatgpt_limit_month: number;
+    ai_spend_today_usd: number;
+    daily_ai_usd_cap: number;
+    cache_ttl_hours: number;
   };
   top_competitors: AiCitationDomainStat[];
   top_third_party_sources: AiCitationDomainStat[];

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -495,7 +495,7 @@ class FakeRepo:
         self.billing_events.add(stripe_event_id)
         return True
 
-    def get_user_usage(self, user_id: str) -> dict[str, int]:
+    def get_user_usage(self, user_id: str) -> dict[str, Any]:
         user_sites = {s["site_id"] for s in self.list_sites_for_user(user_id)}
         return {
             "sites": len(user_sites),
@@ -503,15 +503,42 @@ class FakeRepo:
             "keywords": sum(len(self.site_keywords.get(sid, {})) for sid in user_sites),
             "geo_audits_today": sum(len(self.geo_audits.get(sid, [])) for sid in user_sites),
             "serp_checks_today": self.get_user_serp_checks_today(user_id),
+            "ai_overview_checks_month": self.get_user_provider_usage_monthly(user_id, "dataforseo_aio")[0],
+            "chatgpt_checks_month": self.get_user_provider_usage_monthly(user_id, "dataforseo_chatgpt")[0],
+            "ai_spend_today_usd": round(self.get_user_ai_spend_today(user_id), 6),
+            "ai_spend_month_usd": round(
+                sum(
+                    float(v["cost"])
+                    for (uid, prov), v in self.provider_usage.items()
+                    if uid == user_id and (prov == "dataforseo" or prov.startswith("dataforseo_") or prov == "perplexity")
+                ),
+                6,
+            ),
             "webhooks": len(self.list_webhooks(user_id)),
         }
 
     def get_user_serp_checks_today(self, user_id: str) -> int:
         return sum(int(v["calls"]) for (uid, _), v in self.provider_usage.items() if uid == user_id)
 
+    def get_user_provider_usage_monthly(self, user_id: str, provider: str) -> tuple[int, float]:
+        rec = self.provider_usage.get((user_id, provider)) or {}
+        return int(rec.get("calls") or 0), float(rec.get("cost") or 0.0)
+
+    def get_user_ai_spend_today(self, user_id: str) -> float:
+        return sum(
+            float(v["cost"])
+            for (uid, prov), v in self.provider_usage.items()
+            if uid == user_id and (prov == "dataforseo" or prov.startswith("dataforseo_") or prov == "perplexity")
+        )
+
     def get_global_provider_usage_today(self, provider: str) -> tuple[int, float]:
-        calls = sum(int(v["calls"]) for (_, prov), v in self.provider_usage.items() if prov == provider)
-        cost = sum(float(v["cost"]) for (_, prov), v in self.provider_usage.items() if prov == provider)
+        def _matches(prov: str) -> bool:
+            if provider == "dataforseo":
+                return prov == "dataforseo" or prov.startswith("dataforseo_")
+            return prov == provider
+
+        calls = sum(int(v["calls"]) for (_, prov), v in self.provider_usage.items() if _matches(prov))
+        cost = sum(float(v["cost"]) for (_, prov), v in self.provider_usage.items() if _matches(prov))
         return calls, cost
 
     def record_provider_usage(self, user_id: str, provider: str, calls: int = 1, cost_usd: float = 0.0) -> None:
@@ -1123,6 +1150,28 @@ class FakeRepo:
             "recent_runs": self.ai_citation_runs.get(site_id, [])[:20],
         }
 
+    def get_recent_ai_citation_run(
+        self,
+        site_id: str,
+        monitor_id: str,
+        engine: str,
+        within_hours: int = 24,
+    ) -> dict[str, Any] | None:
+        cutoff = datetime.now(timezone.utc) - timedelta(hours=max(1, int(within_hours)))
+        for run in self.ai_citation_runs.get(site_id, []):
+            if run.get("monitor_id") != monitor_id or run.get("engine") != engine:
+                continue
+            checked_at = run.get("checked_at")
+            if not checked_at:
+                continue
+            try:
+                dt = datetime.fromisoformat(str(checked_at).replace("Z", "+00:00"))
+                if dt >= cutoff:
+                    return run
+            except Exception:
+                continue
+        return None
+
     def get_geo_score_trend(self, site_id: str, days: int = 90) -> dict[str, Any]:
         audits = list(reversed(self.geo_audits.get(site_id) or []))
         return {
@@ -1144,121 +1193,6 @@ class FakeRepo:
                 for a in audits
             ],
             "releases": [{"release_tag": "lokadrop-v1", "deployed_at": "2026-12-03T06:00:00+00:00"}],
-        }
-
-    def save_sitemap_geo_run(self, site_id: str, payload: dict[str, Any]) -> dict[str, Any]:
-        bucket = self.sitemap_runs.setdefault(site_id, [])
-        rec = {
-            "id": f"sm-run-{len(bucket) + 1}",
-            "site_id": site_id,
-            **payload,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }
-        bucket.insert(0, rec)
-        return rec
-
-    def list_sitemap_geo_runs(self, site_id: str, limit: int = 10) -> list[dict[str, Any]]:
-        return list(self.sitemap_runs.get(site_id, []))[:limit]
-
-    def list_ai_prompt_monitors(self, site_id: str) -> list[dict[str, Any]]:
-        return list((self.ai_monitors.get(site_id) or {}).values())
-
-    def upsert_ai_prompt_monitors(self, site_id: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        bucket = self.ai_monitors.setdefault(site_id, {})
-        for it in items:
-            p = " ".join(str(it.get("prompt") or "").split())[:240]
-            if not p:
-                continue
-            existing = next((m for m in bucket.values() if m["prompt"] == p), None)
-            if existing:
-                continue
-            mid = f"00000000-0000-0000-0000-{len(bucket) + 100:012d}"
-            bucket[mid] = {
-                "id": mid,
-                "site_id": site_id,
-                "prompt": p,
-                "topic_keyword": it.get("topic_keyword") or "",
-                "country": it.get("country") or "US",
-                "brand_terms": it.get("brand_terms") or [],
-                "last_engine": None,
-                "last_has_ai_answer": None,
-                "last_mentioned": None,
-                "last_cited": None,
-                "last_citation_rank": None,
-                "last_organic_rank": None,
-                "last_answer_excerpt": "",
-                "last_cited_urls": [],
-                "last_competitor_domains": [],
-                "last_third_party_sources": [],
-                "last_checked_at": None,
-                "created_at": datetime.now(timezone.utc).isoformat(),
-            }
-        return self.list_ai_prompt_monitors(site_id)
-
-    def delete_ai_prompt_monitor(self, site_id: str, monitor_id: str) -> bool:
-        return (self.ai_monitors.get(site_id) or {}).pop(monitor_id, None) is not None
-
-    def save_ai_citation_run(self, site_id: str, monitor_id: str, run: dict[str, Any]) -> dict[str, Any]:
-        runs = self.ai_citation_runs.setdefault(site_id, [])
-        now_iso = datetime.now(timezone.utc).isoformat()
-        rec = {
-            "id": f"cit-run-{len(runs) + 1}",
-            "monitor_id": monitor_id,
-            "site_id": site_id,
-            **run,
-            "checked_at": now_iso,
-        }
-        runs.insert(0, rec)
-        mon = (self.ai_monitors.get(site_id) or {}).get(monitor_id)
-        if mon:
-            mon.update({
-                "last_engine": run.get("engine"),
-                "last_has_ai_answer": bool(run.get("has_ai_answer")),
-                "last_mentioned": bool(run.get("brand_mentioned")),
-                "last_cited": bool(run.get("domain_cited")),
-                "last_citation_rank": run.get("citation_rank"),
-                "last_organic_rank": run.get("organic_rank"),
-                "last_answer_excerpt": run.get("answer_excerpt") or "",
-                "last_cited_urls": run.get("cited_urls") or [],
-                "last_competitor_domains": run.get("competitor_domains") or [],
-                "last_third_party_sources": run.get("third_party_sources") or [],
-                "last_checked_at": now_iso,
-            })
-        return rec
-
-    def get_ai_visibility_summary(self, site_id: str, days: int = 30) -> dict[str, Any]:
-        from collections import Counter
-
-        monitors = self.list_ai_prompt_monitors(site_id)
-        checked = [m for m in monitors if m.get("last_checked_at")]
-        mentioned = sum(1 for m in checked if m.get("last_mentioned"))
-        cited = sum(1 for m in checked if m.get("last_cited"))
-        ai_ans = sum(1 for m in checked if m.get("last_has_ai_answer"))
-        org10 = sum(1 for m in checked if m.get("last_organic_rank") and int(m["last_organic_rank"]) <= 10)
-        comp_cnt: Counter[str] = Counter()
-        tp_cnt: Counter[str] = Counter()
-        for m in checked:
-            for d in m.get("last_competitor_domains") or []:
-                comp_cnt[d] += 1
-            for d in m.get("last_third_party_sources") or []:
-                tp_cnt[d] += 1
-        return {
-            "site_id": site_id,
-            "days": days,
-            "total_prompts": len(monitors),
-            "checked_prompts": len(checked),
-            "ai_answer_prompts": ai_ans,
-            "mentioned_prompts": mentioned,
-            "cited_prompts": cited,
-            "organic_top10_prompts": org10,
-            "mention_rate_pct": round((mentioned / len(checked)) * 100.0, 1) if checked else 0.0,
-            "citation_rate_pct": round((cited / len(checked)) * 100.0, 1) if checked else 0.0,
-            "ai_ref_uv_30d": 18,
-            "ai_ref_conversions_30d": 5,
-            "top_competitors": [{"domain": d, "count": c, "prompts": []} for d, c in comp_cnt.most_common(10)],
-            "top_third_party_sources": [{"domain": d, "count": c, "prompts": []} for d, c in tp_cnt.most_common(10)],
-            "prompts": monitors,
-            "recent_runs": self.ai_citation_runs.get(site_id, [])[:20],
         }
 
 
@@ -3021,3 +2955,140 @@ def test_dataforseo_ai_visibility_routes(tmp_path: Path) -> None:
         assert r_c.status_code == 200
         assert r_c.json()["cost_usd"] == 0.0106
         assert r_c.json()["summary"]["prompts"][0]["last_engine"] == "chatgpt_web_search"
+
+
+def test_ai_citation_tiered_quotas_and_24h_dedupe_cache(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        enforce_plan_quotas=True,
+        prismuv_sdk_path=sdk_file,
+        dataforseo_login="dfs-user",
+        dataforseo_password="dfs-pass",
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    def fake_aio(*args: Any, **kwargs: Any) -> tuple[dict[str, Any], float]:
+        prompt = str(kwargs.get("prompt") or (args[0] if args else "prompt"))
+        return ({
+            "engine": "google_ai_overview",
+            "prompt": prompt,
+            "has_ai_answer": True,
+            "brand_mentioned": True,
+            "domain_cited": True,
+            "citation_rank": 1,
+            "organic_rank": 2,
+            "cited_urls": [{"url": "https://tool.example.com/", "title": "Tool", "domain": "tool.example.com"}],
+            "competitor_domains": ["other.example.com"],
+            "third_party_sources": ["reddit.com"],
+            "answer_excerpt": "Tool runs locally.",
+        }, 0.004)
+
+    def fake_cgpt(*args: Any, **kwargs: Any) -> tuple[dict[str, Any], float]:
+        prompt = str(kwargs.get("prompt") or (args[0] if args else "prompt"))
+        return ({
+            "engine": "chatgpt_web_search",
+            "prompt": prompt,
+            "has_ai_answer": True,
+            "brand_mentioned": True,
+            "domain_cited": False,
+            "citation_rank": None,
+            "organic_rank": None,
+            "cited_urls": [],
+            "competitor_domains": ["other.example.com"],
+            "third_party_sources": ["github.com"],
+            "answer_excerpt": "Tool is an offline utility.",
+        }, 0.0106)
+
+    with TestClient(app) as client:
+        reg = client.post("/auth/register", json={"email": "geo@prismuv.com", "password": "strong-password-1", "name": "Geo User"})
+        assert reg.status_code == 201
+        user_id = reg.json()["user"]["id"]
+
+        r_site = client.post("/v1/sites", json={"name": "Tool Zero", "domains": ["tool.example.com"]})
+        assert r_site.status_code == 201
+        site_id = (r_site.json().get("site") or r_site.json())["site_id"]
+
+        bill_free = client.get("/v1/billing/status")
+        assert bill_free.status_code == 200
+        assert bill_free.json()["limits"]["monthly_ai_overview_checks"] == 5
+        assert bill_free.json()["limits"]["monthly_chatgpt_checks"] == 0
+        assert bill_free.json()["usage"]["ai_overview_checks_month"] == 0
+        assert bill_free.json()["usage"]["chatgpt_checks_month"] == 0
+
+        r_p1 = client.post(f"/v1/sites/{site_id}/ai-visibility/prompts", json={"prompt": "best offline utility 1"})
+        assert r_p1.status_code in (200, 201)
+
+        # Free plan blocks ChatGPT Web Search with 402
+        r_cgpt_blocked = client.post(f"/v1/sites/{site_id}/ai-visibility/check", json={"limit": 1, "engine": "chatgpt_web_search"})
+        assert r_cgpt_blocked.status_code == 402
+
+        with patch("prismuv_api.routes.search_intel.run_dataforseo_ai_overview_check", side_effect=fake_aio) as m_aio:
+            # 1st AIO run executes live
+            r1 = client.post(f"/v1/sites/{site_id}/ai-visibility/check", json={"limit": 1, "engine": "google_ai_overview"})
+            assert r1.status_code == 200
+            assert r1.json()["checked"] == 1
+            assert r1.json()["cached_skipped"] == 0
+            assert r1.json()["cost_usd"] == 0.004
+            assert m_aio.call_count == 1
+
+            # Immediate repeat hits 24h dedupe cache without charging quota or calling upstream
+            r2 = client.post(f"/v1/sites/{site_id}/ai-visibility/check", json={"limit": 1, "engine": "google_ai_overview"})
+            assert r2.status_code == 200
+            assert r2.json()["checked"] == 0
+            assert r2.json()["cached_skipped"] == 1
+            assert r2.json()["cost_usd"] == 0.0
+            assert m_aio.call_count == 1
+
+            # force_refresh=True bypasses 24h cache and consumes 2nd monthly quota slot
+            r3 = client.post(f"/v1/sites/{site_id}/ai-visibility/check", json={"limit": 1, "engine": "google_ai_overview", "force_refresh": True})
+            assert r3.status_code == 200
+            assert r3.json()["checked"] == 1
+            assert r3.json()["cached_skipped"] == 0
+            assert r3.json()["cost_usd"] == 0.004
+            assert m_aio.call_count == 2
+
+            # Exhaust remaining 3 of 5 Free monthly AIO checks across new prompts
+            for idx in range(2, 7):
+                assert client.post(f"/v1/sites/{site_id}/ai-visibility/prompts", json={"prompt": f"best offline utility {idx}"}).status_code in (200, 201)
+            r_batch = client.post(f"/v1/sites/{site_id}/ai-visibility/check", json={"limit": 3, "engine": "google_ai_overview", "force_refresh": True})
+            assert r_batch.status_code == 200
+            assert r_batch.json()["checked"] == 3
+            assert r_batch.json()["summary"]["quotas"]["ai_overview_used_month"] == 5
+            assert r_batch.json()["summary"]["quotas"]["ai_overview_limit_month"] == 5
+            assert r_batch.json()["summary"]["quotas"]["cache_ttl_hours"] == 24
+
+            # 6th AIO check on Free hits monthly_ai_overview_checks=5 -> 402
+            r_over = client.post(f"/v1/sites/{site_id}/ai-visibility/check", json={"limit": 1, "engine": "google_ai_overview", "force_refresh": True})
+            assert r_over.status_code == 402
+
+        # Upgrading to Pro unlocks 150 AIO + 30 ChatGPT/mo
+        repo.update_user_billing(user_id, plan="pro", subscription_status="active")
+        bill_pro = client.get("/v1/billing/status")
+        assert bill_pro.status_code == 200
+        assert bill_pro.json()["limits"]["monthly_ai_overview_checks"] == 150
+        assert bill_pro.json()["limits"]["monthly_chatgpt_checks"] == 30
+        assert bill_pro.json()["usage"]["ai_overview_checks_month"] == 5
+
+        with patch("prismuv_api.routes.search_intel.run_dataforseo_ai_overview_check", side_effect=fake_aio):
+            r_pro_aio = client.post(f"/v1/sites/{site_id}/ai-visibility/check", json={"limit": 1, "engine": "google_ai_overview", "force_refresh": True})
+        assert r_pro_aio.status_code == 200
+        assert r_pro_aio.json()["checked"] == 1
+
+        with patch("prismuv_api.routes.search_intel.run_dataforseo_chatgpt_citation_check", side_effect=fake_cgpt):
+            r_pro_cgpt = client.post(f"/v1/sites/{site_id}/ai-visibility/check", json={"limit": 1, "engine": "chatgpt_web_search"})
+        assert r_pro_cgpt.status_code == 200
+        assert r_pro_cgpt.json()["checked"] == 1
+        assert r_pro_cgpt.json()["cost_usd"] == 0.0106
+        assert r_pro_cgpt.json()["summary"]["quotas"]["chatgpt_limit_month"] == 30
+        assert r_pro_cgpt.json()["summary"]["quotas"]["chatgpt_used_month"] == 1
+        assert r_pro_cgpt.json()["summary"]["quotas"]["ai_overview_limit_month"] == 150

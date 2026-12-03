@@ -34,10 +34,10 @@ const FAQ_ITEMS: FaqItem[] = [
     aZh: '在广告代码渲染前，SDK 会以 300ms 严格超时请求判定接口。Shadow 模式仅观察不拦截；切换到 Balanced 或 Strict 后仅屏蔽高危机器脚本，若发生任何网络超时会强制 Fail-Open 放行人类展示。',
   },
   {
-    qEn: 'Does PrismUV measure GEO visibility for ChatGPT, Perplexity, and Claude?',
-    qZh: 'PrismUV 如何监测 ChatGPT、Perplexity 和 Claude 等大模型 SEO/GEO 表现？',
-    aEn: 'PrismUV logs edge bot fetches from OAI-SearchBot, GPTBot, ClaudeBot, and PerplexityBot via `/t/edge`, and simultaneously attributes downstream human clicks from chatgpt.com, perplexity.ai, and claude.ai directly to goal conversions.',
-    aZh: '通过边缘节点采集 `/t/edge` 捕捉 OAI-SearchBot、GPTBot、ClaudeBot 与 PerplexityBot 抓取轨迹，并将站内来自 chatgpt.com、perplexity.ai、claude.ai 的真实访客直接关联转化结果。',
+    qEn: 'Does PrismUV measure GEO visibility for ChatGPT, Google AI Overview, Perplexity, and Claude?',
+    qZh: 'PrismUV 如何监测 Google AI Overview、ChatGPT 与 Claude 等大模型 GEO 表现？',
+    aEn: 'PrismUV logs edge crawls from OAI-SearchBot, GPTBot, ClaudeBot, and PerplexityBot via `/t/edge`, runs site-wide `/sitemap.xml` GEO batch audits with `llms-full.txt` generation, and tracks brand citations in Google AI Overviews and ChatGPT Web Search with 24-hour smart dedupe caching alongside downstream human conversions.',
+    aZh: 'PrismUV 通过 `/t/edge` 捕捉各大 AI 爬虫抓取轨迹，支持全站 `/sitemap.xml` 批量 GEO 体检与 `llms-full.txt` 一键生成，并实时探测 Google AI Overview 与 ChatGPT 联网搜索的品牌提及和引用排名（内置 24 小时同词防重复缓存），同时将 ChatGPT/Perplexity 引来的真实访客直接关联收入归因。',
   },
   {
     qEn: 'Can AI coding assistants like Claude Code, Cursor, or Codex integrate and query PrismUV automatically?',
@@ -52,10 +52,10 @@ const FAQ_ITEMS: FaqItem[] = [
     aZh: '系统绝不保存任何明文访客 IP。入库前会按每日盐值实时计算单向 SHA-256 哈希用于去重与防刷，且支持零 Cookie 采集模式。',
   },
   {
-    qEn: 'Are custom conversion funnels and webhook alerts included in self-hosted deployments?',
-    qZh: '私有自部署版本是否包含自定义转化漏斗、收入归因与 Webhook 告警？',
-    aEn: 'All features — including 3-layer IVT scoring, multi-step funnels, Creem/Stripe RPV attribution, Sitemap Batch GEO, AI Overview citation tracking, Growth Copilot, webhooks, CSV export, and 36 MCP tools — are included out of the box with zero per-event fees.',
-    aZh: '全部包含。无论三层反爬、多步转化漏斗、Creem/Stripe 真实支付 RPV 归因、全站 Sitemap GEO 体检、AI Overview 引用监测、Growth Copilot 工单、Discord/Slack/飞书告警、CSV 导出还是 36 个 MCP 工具均开箱即用，无任何按事件收费限制。',
+    qEn: 'How are AI citation quotas and custom conversion funnels priced across tiers?',
+    qZh: '付费档位的 AI 引用监测配额、转化漏斗和自部署版本怎么收费？',
+    aEn: 'Self-hosted deployments on your own PostgreSQL cluster pay zero per-event fees. Cloud workspaces include Free (3 sites, 5 Google AI Overview checks/mo), Pro ($19/mo: 25 sites, 150 Google AIO + 30 ChatGPT Web checks/mo), and Enterprise ($79/mo: 200 sites, 800 AIO + 150 ChatGPT checks/mo) via Creem or Stripe — all with funnels, RPV revenue attribution, webhooks, and 36 MCP tools.',
+    aZh: '私有自部署运行在你自己的 PostgreSQL 集群上无任何按事件收费。云端工作区提供 Free（3 站、每月 5 次 Google AIO 探测）、Pro（$19/月：25 站、每月 150 次 Google AIO + 30 次 ChatGPT 联网引用）与 Enterprise（$79/月：200 站、每月 800 次 AIO + 150 次 ChatGPT），均内置漏斗、Creem/Stripe 真实 RPV、Webhook 告警与 36 项 MCP 工具。',
   },
 ];
 

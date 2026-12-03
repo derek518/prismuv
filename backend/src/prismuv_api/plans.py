@@ -21,6 +21,9 @@ PLAN_LIMITS: dict[str, dict[str, Any]] = {
         "max_keywords_per_site": 20,
         "daily_geo_audits": 10,
         "daily_serp_checks": 10,
+        "monthly_ai_overview_checks": 5,
+        "monthly_chatgpt_checks": 0,
+        "daily_ai_usd_cap": 0.05,
         "max_webhooks": 2,
         "retention_days": 30,
     },
@@ -32,7 +35,10 @@ PLAN_LIMITS: dict[str, dict[str, Any]] = {
         "monthly_events": 2_000_000,
         "max_keywords_per_site": 200,
         "daily_geo_audits": 100,
-        "daily_serp_checks": 200,
+        "daily_serp_checks": 100,
+        "monthly_ai_overview_checks": 150,
+        "monthly_chatgpt_checks": 30,
+        "daily_ai_usd_cap": 0.50,
         "max_webhooks": 20,
         "retention_days": 90,
     },
@@ -44,7 +50,10 @@ PLAN_LIMITS: dict[str, dict[str, Any]] = {
         "monthly_events": 20_000_000,
         "max_keywords_per_site": 2_000,
         "daily_geo_audits": 1_000,
-        "daily_serp_checks": 2_000,
+        "daily_serp_checks": 500,
+        "monthly_ai_overview_checks": 800,
+        "monthly_chatgpt_checks": 150,
+        "daily_ai_usd_cap": 1.50,
         "max_webhooks": 100,
         "retention_days": 365,
     },
@@ -55,6 +64,8 @@ _RESOURCE_TO_LIMIT_KEY = {
     "keywords": "max_keywords_per_site",
     "geo_audits": "daily_geo_audits",
     "serp_checks": "daily_serp_checks",
+    "ai_overview_checks": "monthly_ai_overview_checks",
+    "chatgpt_checks": "monthly_chatgpt_checks",
     "webhooks": "max_webhooks",
 }
 
@@ -80,6 +91,11 @@ def check_quota_or_402(
     plan = (user.get("plan") or "free").strip().lower()
     limits = get_plan_limits(plan)
     limit = int(limits[limit_key])
+    if limit == 0 and resource == "chatgpt_checks":
+        raise HTTPException(
+            status_code=402,
+            detail="ChatGPT Web Search requires Fleet Pro or Enterprise plan. Upgrade in Settings & Billing.",
+        )
     if current_count + adding > limit:
         raise HTTPException(
             status_code=402,

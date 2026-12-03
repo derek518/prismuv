@@ -188,9 +188,15 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     },
     {
       label: tr('GEO AI Radar, SERP & Growth Copilot', 'GEO AI 雷达 · 搜索词库 · 增长副驾'),
-      prism: tr('Edge AI crawls + Sitemap GEO + AI Overview citations + llms-full.txt', '边缘 AI 抓取 + 全站 Sitemap GEO + AI Overview 引用监测 + llms-full.txt'),
+      prism: tr('Edge AI crawls + Sitemap Batch GEO + Google AI Overview & ChatGPT Web citations + llms-full.txt', '边缘 AI 抓取 + 全站 Sitemap GEO + Google AIO / ChatGPT 引用监测 + llms-full.txt'),
       ga4: tr('Session referrer only, zero edge crawls or AI audits', '仅记录极少数引荐来源，无边缘爬虫监控或 GEO 体检'),
       lite: tr('Referral list only', '仅浅层来源展示'),
+    },
+    {
+      label: tr('Verified Payment Revenue & RPV (Creem / Stripe)', '真实支付营收归因与 RPV (Creem / Stripe)'),
+      prism: tr('Webhook-verified net USD (refunds deducted) + RPV by source & AI engine', '签名回调真实入账（自动扣退款）+ 按渠道/ChatGPT 核算每访客收入 RPV'),
+      ga4: tr('Client JS purchase events easily blocked/spoofed', '纯前端事件上报，易被拦截且无法同步退款'),
+      lite: tr('Manual event value only, no refund sync', '仅手工传参估算，无支付网关校验'),
     },
     {
       label: tr('AI Agent Ecosystem (MCP + SKILL.md + /llms.txt)', '面向 AI 编程助手的开放体系'),
@@ -866,15 +872,15 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <div className="panel grid divide-y divide-[#16273E] overflow-hidden bg-[#0A1526] md:grid-cols-3 md:divide-x md:divide-y-0">
               <div className="flex flex-col justify-between p-6">
                 <div>
-                  <h3 className="text-[17px] font-bold text-white">{tr('Self-Hosted Core', '开源自部署版')}</h3>
+                  <h3 className="text-[17px] font-bold text-white">{tr('Self-Hosted / Cloud Free', '开源自部署 · 免费版')}</h3>
                   <div className="font-display tabular mt-2 text-[2.2rem] font-bold text-white">$0</div>
                   <p className="mt-1 max-w-[34ch] text-[13.5px] text-[var(--ink-secondary)]">
-                    {tr('Unlimited events on an owned PostgreSQL 17 cluster.', '私有部署，事件吞吐与接入站点数无上限。')}
+                    {tr('Cloud Free (3 sites · 100K events/mo) or unlimited self-hosted on PostgreSQL 17.', '云端免费版（3 站 · 10 万事件/月），或私有 PostgreSQL 17 无限量自部署。')}
                   </p>
                   <ul className="mt-5 space-y-2 text-[13.5px] text-[var(--ink-secondary)]">
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('1-Line /s/{site}/prismuv.js + AdGuard Simulator', '单行极简接入与 AdGuard 沙盒模拟器')}</li>
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('Cloudflare /_t Proxy + GEO Radar', '第一方代理与 AI 爬虫雷达')}</li>
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('36-Tool MCP + Growth Copilot + Creem RPV', '36 工具 MCP + Growth Copilot + 真实 RPV')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('1-Line /s/{site}/prismuv.js (<4KB) + Fail-Open AdGuard', '单文件一行 JS (<4KB) + Fail-Open 广告防护')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('Sitemap Batch GEO, llms-full.txt & 5 Google AIO checks/mo', '全站 Sitemap GEO、llms-full.txt 与每月 5 次 Google AIO 引用探测')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('36-Tool MCP + Growth Copilot + Creem/Stripe RPV', '36 工具 MCP + Growth Copilot + 真实 RPV 归因')}</li>
                   </ul>
                 </div>
                 <Link
@@ -893,12 +899,12 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                     $19<span className="text-[14px] font-normal text-[var(--chamber-muted)]">/mo</span>
                   </div>
                   <p className="mt-1 max-w-[34ch] text-[13.5px] text-[#AFC8CF]">
-                    {tr('Built for teams operating 5–25 AdSense & SaaS sites.', '适合运营 5–25 个出海工具站与 AdSense 矩阵团队。')}
+                    {tr('Up to 25 sites · 2M events/mo · 90d retention via Creem or Stripe.', '支持 25 个站点、200 万事件/月、90 天留存，支持 Creem（支付宝）/ Stripe 开通。')}
                   </p>
                   <ul className="mt-5 space-y-2 text-[13.5px] text-[#C8DDE0]">
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--chamber-emerald)]" />{tr('Portfolio World Map + 18-Dim Breakdown', '全矩阵地图分布与 18 维下钻')}</li>
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--chamber-emerald)]" />{tr('Google OAuth + Scoped Read/Write Tokens', '支持 Google 登录与只读/读写密钥')}</li>
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--chamber-emerald)]" />{tr('Release-Linked JS Sentry + P75 Vitals', '绑定版本的 JS 报错与性能监测')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--chamber-emerald)]" />{tr('150 Google AIO + 30 ChatGPT Web checks/mo (24h dedupe)', '每月 150 次 Google AIO + 30 次 ChatGPT 联网引用（24h 智能去重）')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--chamber-emerald)]" />{tr('Creem & Stripe Verified RPV + AI Referral Attribution', 'Creem / Stripe 签名回调净收入与 ChatGPT RPV 归因')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--chamber-emerald)]" />{tr('Growth Copilot, 90d Rank/GEO Trends & 20 Webhooks', 'Growth Copilot、90 天排名/GEO 趋势与 20 路告警')}</li>
                   </ul>
                 </div>
                 <Link
@@ -917,20 +923,20 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                     $79<span className="text-[14px] font-normal text-[var(--ink-muted)]">/mo</span>
                   </div>
                   <p className="mt-1 max-w-[34ch] text-[13.5px] text-[var(--ink-secondary)]">
-                    {tr('Daily clean UV telemetry sync back into AutoSite Hub.', '自动同步每日人类转化数据至 AutoSite 决策中枢。')}
+                    {tr('Up to 200 sites · 20M events/mo · 365d retention + AutoSite Hub Sync.', '最高 200 个站点、2,000 万事件/月、365 天留存与 AutoSite 中枢同步。')}
                   </p>
                   <ul className="mt-5 space-y-2 text-[13.5px] text-[var(--ink-secondary)]">
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-crawler)]" />{tr('Clean UV Keyword ROI Feedback', 'Clean UV 反向校准关键词挖掘优先级')}</li>
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-crawler)]" />{tr('Monthly Partitioned PG17 Retention', '按月自动分区保留 90 天精细行为链')}</li>
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-crawler)]" />{tr('Public Share Boards (/live)', '内置可审计公开增长证明看板')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-crawler)]" />{tr('800 Google AIO + 150 ChatGPT Web citation checks/mo', '每月 800 次 Google AIO + 150 次 ChatGPT 联网引用追踪')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-crawler)]" />{tr('Clean UV Keyword ROI Feedback & 100 Webhooks', 'Clean UV 反向校准关键词 ROI 与 100 路告警通道')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-crawler)]" />{tr('Public Share Boards (/live), CSV & Full REST/MCP', '内置可审计公开增长看板（/live）、CSV 导出与 MCP 自动化')}</li>
                   </ul>
                 </div>
                 <Link
-                  href="/docs"
+                  href="/login?mode=signup"
                   onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'enterprise' })}
                   className="btn-secondary mt-6 w-full"
                 >
-                  {tr('Explore Full Architecture', '查看技术文档')}
+                  {tr('Start Enterprise Workspace', '开通站群企业版')}
                 </Link>
               </div>
             </div>

@@ -438,13 +438,14 @@ const TOOLS = [
   },
   {
     name: 'run_ai_citation_check',
-    description: 'Probe Google AI Overview (DataForSEO load_async_ai_overview) and/or ChatGPT Web Search across monitored buyer prompts for brand mentions, domain citations & competitors.',
+    description: 'Probe Google AI Overview (DataForSEO load_async_ai_overview) and/or ChatGPT Web Search across monitored buyer prompts for brand mentions, domain citations & competitors. Uses 24h dedupe cache unless force_refresh is true.',
     inputSchema: {
       type: 'object',
       properties: {
         site_id: { type: 'string' },
         limit: { type: 'number', description: 'Max prompts to probe 1..10 (default 5)' },
         engine: { type: 'string', description: 'auto | google_ai_overview | chatgpt_web_search | serper_serp | perplexity_sonar' },
+        force_refresh: { type: 'boolean', description: 'Bypass 24h same-prompt+engine dedupe cache (consumes monthly AI quota)' },
       },
       required: ['site_id'],
     },
@@ -619,6 +620,7 @@ async function runTool(name, args = {}) {
       return apiPost(`/v1/sites/${sid()}/ai-visibility/check`, {
         limit: args.limit || 5,
         engine: args.engine || 'auto',
+        force_refresh: Boolean(args.force_refresh),
       });
     case 'get_ai_visibility_report':
       return apiGet(`/v1/sites/${sid()}/ai-visibility/summary`, { days: args.days || 30 });

@@ -25,6 +25,7 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
   const [summary, setSummary] = useState<AiVisibilitySummaryResponse | null>(null);
   const [promptInput, setPromptInput] = useState('');
   const [engine, setEngine] = useState<'auto' | 'google_ai_overview' | 'chatgpt_web_search' | 'serper_serp' | 'perplexity_sonar'>('auto');
+  const [forceRefresh, setForceRefresh] = useState(false);
   const [busy, setBusy] = useState<'' | 'seed' | 'add' | 'check'>('');
   const [notice, setNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
@@ -91,7 +92,12 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
     setNotice('');
     setErrorMsg('');
     try {
-      const res = await apiFetch<{ checked: number; cost_usd?: number; summary: AiVisibilitySummaryResponse }>(
+      const res = await apiFetch<{
+        checked: number;
+        cached_skipped?: number;
+        cost_usd?: number;
+        summary: AiVisibilitySummaryResponse;
+      }>(
         `/v1/sites/${site.site_id}/ai-visibility/check`,
         {
           method: 'POST',
@@ -99,17 +105,35 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
             monitor_ids: monitorIds || [],
             limit: monitorIds?.length ? monitorIds.length : 5,
             engine,
+            force_refresh: forceRefresh,
           }),
         }
       );
       setSummary(res.summary);
+      const cached = res.cached_skipped || 0;
       const costSuffix = res.cost_usd && res.cost_usd > 0 ? ` ($${res.cost_usd.toFixed(4)})` : '';
-      setNotice(
-        tr(
-          `Ran ${res.checked} live AI Answer & citation check(s)${costSuffix}.`,
-          `已完成 ${res.checked} 次实时 AI 回答引用检测与竞品源抓取${costSuffix}。`
-        )
-      );
+      if (res.checked === 0 && cached > 0) {
+        setNotice(
+          tr(
+            `Reused ${cached} fresh result(s) cached within 24h ($0 cost). Enable Force Refresh to re-probe.`,
+            `已直接复用 ${cached} 条 24 小时内缓存结果（本次 $0 成本）；如需立即重查请勾选「强制刷新」。`
+          )
+        );
+      } else if (cached > 0) {
+        setNotice(
+          tr(
+            `Ran ${res.checked} live AI Answer check(s)${costSuffix} (${cached} cached within 24h skipped).`,
+            `已完成 ${res.checked} 次实时 AI 引用检测${costSuffix}（自动跳过 ${cached} 条 24h 缓存词）。`
+          )
+        );
+      } else {
+        setNotice(
+          tr(
+            `Ran ${res.checked} live AI Answer & citation check(s)${costSuffix}.`,
+            `已完成 ${res.checked} 次实时 AI 回答引用检测与竞品源抓取${costSuffix}。`
+          )
+        );
+      }
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : tr('AI citation check failed', '引用检测失败'));
     } finally {
@@ -136,6 +160,8 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
       : engines.google_ai_overview_provider === 'serper'
       ? 'READY · Serper'
       : 'OFF';
+  const quotas = summary?.quotas;
+  const chatgptLocked = Boolean(quotas && !quotas.is_admin && quotas.chatgpt_limit_month === 0);
 
   return (
     <section className="panel space-y-5 overflow-hidden p-5 sm:p-6">
@@ -175,6 +201,13 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
           {engines.perplexity_sonar && (
             <span className="rounded bg-[var(--spec-crawler-soft)] px-2 py-0.5 text-[var(--spec-crawler)]">
               Perplexity: READY
+            </span>
+          )}
+          {quotas && (
+            <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-0.5 text-[var(--ink-secondary)]">
+              {quotas.is_admin
+                ? `AIO: ${quotas.ai_overview_used_month}/∞ · ChatGPT: ${quotas.chatgpt_used_month}/∞ (Admin)`
+                : `AIO: ${quotas.ai_overview_used_month}/${quotas.ai_overview_limit_month} mo · ChatGPT: ${quotas.chatgpt_used_month}/${quotas.chatgpt_limit_month} mo`}
             </span>
           )}
         </div>
@@ -252,7 +285,9 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
                 : 'Google AI Overview'}
             </option>
             {engines.chatgpt_web_search && (
-              <option value="chatgpt_web_search">ChatGPT Web Search (gpt-4o-mini)</option>
+              <option value="chatgpt_web_search">
+                {chatgptLocked ? 'ChatGPT Web Search (Pro Plan)' : 'ChatGPT Web Search (gpt-4o-mini)'}
+              </option>
             )}
             {engines.serper_serp && (
               <option value="serper_serp">Google Top-10 Competitor Pool (Serper)</option>
@@ -261,6 +296,15 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
               <option value="perplexity_sonar">Perplexity Sonar</option>
             )}
           </select>
+          <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 text-[11.5px] text-[var(--ink-secondary)]">
+            <input
+              type="checkbox"
+              checked={forceRefresh}
+              onChange={(e) => setForceRefresh(e.target.checked)}
+              className="h-3.5 w-3.5 rounded accent-[var(--spec-human)]"
+            />
+            <span>{tr('Force refresh (bypass 24h cache)', '强制刷新 (绕过24h缓存)')}</span>
+          </label>
           <button type="button" disabled={!!busy} onClick={handleAutoSeed} className="btn-secondary min-h-[38px] text-[12px]">
             <Sparkles className="h-3.5 w-3.5" />
             {busy === 'seed' ? tr('Generating...', '生成中...') : tr('Auto-Generate Prompts', '自动生成高意图提问')}
