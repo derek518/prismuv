@@ -2757,13 +2757,69 @@ class PrismRepository:
                 "SELECT COUNT(*)::int AS c FROM webhooks WHERE user_id = %s::uuid",
                 (user_id,),
             ).fetchone()["c"]
+            serp_cnt = conn.execute(
+                """
+                SELECT COALESCE(SUM(calls), 0)::int AS c
+                FROM provider_usage_daily
+                WHERE user_id = %s::uuid AND day = CURRENT_DATE
+                """,
+                (user_id,),
+            ).fetchone()["c"]
         return {
             "sites": int(sites_cnt),
             "monthly_events": int(events_cnt),
             "keywords": int(kw_cnt),
             "geo_audits_today": int(audits_cnt),
+            "serp_checks_today": int(serp_cnt),
             "webhooks": int(wh_cnt),
         }
+
+    def get_user_serp_checks_today(self, user_id: str) -> int:
+        with self.pool.connection() as conn:
+            return int(
+                conn.execute(
+                    """
+                    SELECT COALESCE(SUM(calls), 0)::int AS c
+                    FROM provider_usage_daily
+                    WHERE user_id = %s::uuid AND day = CURRENT_DATE
+                    """,
+                    (user_id,),
+                ).fetchone()["c"]
+            )
+
+    def get_global_provider_usage_today(self, provider: str) -> tuple[int, float]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                SELECT COALESCE(SUM(calls), 0)::int AS calls,
+                       COALESCE(SUM(cost_usd), 0)::float AS cost_usd
+                FROM provider_usage_daily
+                WHERE day = CURRENT_DATE AND provider = %s
+                """,
+                (provider,),
+            ).fetchone()
+        return int(row["calls"] or 0), float(row["cost_usd"] or 0.0)
+
+    def record_provider_usage(
+        self,
+        user_id: str,
+        provider: str,
+        calls: int = 1,
+        cost_usd: float = 0.0,
+    ) -> None:
+        today_utc = datetime.now(timezone.utc).date()
+        with self.pool.connection() as conn:
+            conn.execute(
+                """
+                INSERT INTO provider_usage_daily (day, provider, user_id, calls, cost_usd)
+                VALUES (%s, %s, %s::uuid, %s, %s)
+                ON CONFLICT (day, provider, user_id) DO UPDATE SET
+                    calls = provider_usage_daily.calls + EXCLUDED.calls,
+                    cost_usd = provider_usage_daily.cost_usd + EXCLUDED.cost_usd
+                """,
+                (today_utc, provider, user_id, int(calls), float(cost_usd)),
+            )
+            conn.commit()
 
     def count_site_keywords(self, site_id: str) -> int:
         with self.pool.connection() as conn:
@@ -2905,10 +2961,13 @@ class PrismRepository:
             kw_rows = conn.execute(
                 """
                 SELECT id::text AS id, site_id, keyword, target_path, intent, target_country,
-                       search_volume, last_match_score, last_checked_at, last_signals, created_at
+                       source, search_volume, cpc_usd, keyword_difficulty, competition_level,
+                       google_rank, prev_google_rank, ranking_url, est_traffic,
+                       top_competitors, paa_questions, serp_checked_at,
+                       last_match_score, last_checked_at, last_signals, created_at
                 FROM site_keywords
                 WHERE site_id = %s
-                ORDER BY created_at DESC
+                ORDER BY COALESCE(search_volume, 0) DESC, created_at DESC
                 """,
                 (site_id,),
             ).fetchall()
@@ -2969,6 +3028,9 @@ class PrismRepository:
             cur_score = k["last_match_score"]
             prev_score = prev_score_map.get(k["id"])
             delta = (int(cur_score) - int(prev_score)) if (cur_score is not None and prev_score is not None) else None
+            cur_rank = k.get("google_rank")
+            prev_rank = k.get("prev_google_rank")
+            rank_delta = (int(prev_rank) - int(cur_rank)) if (cur_rank is not None and prev_rank is not None) else None
             out.append({
                 "id": k["id"],
                 "site_id": k["site_id"],
@@ -2976,7 +3038,19 @@ class PrismRepository:
                 "target_path": p,
                 "intent": k["intent"],
                 "target_country": k["target_country"],
-                "search_volume": k["search_volume"],
+                "source": k.get("source") or "manual",
+                "search_volume": int(k["search_volume"]) if k.get("search_volume") is not None else None,
+                "cpc_usd": float(k["cpc_usd"]) if k.get("cpc_usd") is not None else None,
+                "keyword_difficulty": int(k["keyword_difficulty"]) if k.get("keyword_difficulty") is not None else None,
+                "competition_level": k.get("competition_level"),
+                "google_rank": int(cur_rank) if cur_rank is not None else None,
+                "prev_google_rank": int(prev_rank) if prev_rank is not None else None,
+                "rank_delta": rank_delta,
+                "ranking_url": k.get("ranking_url"),
+                "est_traffic": float(k["est_traffic"]) if k.get("est_traffic") is not None else None,
+                "top_competitors": k.get("top_competitors") or [],
+                "paa_questions": k.get("paa_questions") or [],
+                "serp_checked_at": k["serp_checked_at"].isoformat() if k.get("serp_checked_at") else None,
                 "last_match_score": cur_score,
                 "match_delta": delta,
                 "last_checked_at": k["last_checked_at"].isoformat() if k["last_checked_at"] else None,
@@ -3004,18 +3078,40 @@ class PrismRepository:
                 intent = str(item.get("intent") or "commercial").strip()[:32]
                 country = str(item.get("target_country") or "US").strip().upper()[:8] or "US"
                 vol = item.get("search_volume")
+                source_val = str(item.get("source") or "manual").strip()[:32]
+                cpc_val = item.get("cpc_usd")
+                kd_val = item.get("keyword_difficulty")
+                comp_val = item.get("competition_level")
+                rank_val = item.get("google_rank")
+                rank_url = item.get("ranking_url")
+                etv_val = item.get("est_traffic")
                 row = conn.execute(
                     """
-                    INSERT INTO site_keywords (site_id, keyword, target_path, intent, target_country, search_volume)
-                    VALUES (%s, %s, %s, %s, %s, %s)
+                    INSERT INTO site_keywords (
+                        site_id, keyword, target_path, intent, target_country,
+                        source, search_volume, cpc_usd, keyword_difficulty,
+                        competition_level, google_rank, ranking_url, est_traffic
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     ON CONFLICT (site_id, keyword) DO UPDATE SET
                         target_path = EXCLUDED.target_path,
                         intent = EXCLUDED.intent,
                         target_country = EXCLUDED.target_country,
-                        search_volume = COALESCE(EXCLUDED.search_volume, site_keywords.search_volume)
+                        source = COALESCE(NULLIF(EXCLUDED.source, 'manual'), site_keywords.source),
+                        search_volume = COALESCE(EXCLUDED.search_volume, site_keywords.search_volume),
+                        cpc_usd = COALESCE(EXCLUDED.cpc_usd, site_keywords.cpc_usd),
+                        keyword_difficulty = COALESCE(EXCLUDED.keyword_difficulty, site_keywords.keyword_difficulty),
+                        competition_level = COALESCE(EXCLUDED.competition_level, site_keywords.competition_level),
+                        prev_google_rank = CASE WHEN EXCLUDED.google_rank IS NOT NULL THEN site_keywords.google_rank ELSE site_keywords.prev_google_rank END,
+                        google_rank = COALESCE(EXCLUDED.google_rank, site_keywords.google_rank),
+                        ranking_url = COALESCE(EXCLUDED.ranking_url, site_keywords.ranking_url),
+                        est_traffic = COALESCE(EXCLUDED.est_traffic, site_keywords.est_traffic)
                     RETURNING id::text AS id
                     """,
-                    (site_id, kw[:120], tpath[:200], intent, country, vol),
+                    (
+                        site_id, kw[:120], tpath[:200], intent, country,
+                        source_val, vol, cpc_val, kd_val, comp_val, rank_val, rank_url, etv_val,
+                    ),
                 ).fetchone()
                 if row:
                     inserted_ids.append(row["id"])
@@ -3090,5 +3186,268 @@ class PrismRepository:
                 FROM sites s
                 JOIN site_keywords k ON k.site_id = s.site_id
                 WHERE s.status = 'active'
+                """
+            ).fetchall()
+
+    def update_keyword_serp_enrichment(
+        self,
+        site_id: str,
+        keyword_id: str,
+        *,
+        search_volume: int | None = None,
+        cpc_usd: float | None = None,
+        keyword_difficulty: int | None = None,
+        competition_level: str | None = None,
+        google_rank: int | None = None,
+        ranking_url: str | None = None,
+        est_traffic: float | None = None,
+        top_competitors: list[dict[str, Any]] | None = None,
+        paa_questions: list[dict[str, Any]] | None = None,
+        update_rank: bool = False,
+    ) -> None:
+        today_utc = datetime.now(timezone.utc).date()
+        with self.pool.connection() as conn:
+            if update_rank:
+                conn.execute(
+                    """
+                    UPDATE site_keywords
+                    SET prev_google_rank = google_rank,
+                        google_rank = %s,
+                        ranking_url = COALESCE(%s, ranking_url),
+                        top_competitors = COALESCE(%s::jsonb, top_competitors),
+                        paa_questions = COALESCE(%s::jsonb, paa_questions),
+                        serp_checked_at = NOW()
+                    WHERE id = %s::uuid AND site_id = %s
+                    """,
+                    (
+                        google_rank,
+                        ranking_url,
+                        json.dumps(top_competitors) if top_competitors is not None else None,
+                        json.dumps(paa_questions) if paa_questions is not None else None,
+                        keyword_id,
+                        site_id,
+                    ),
+                )
+            conn.execute(
+                """
+                UPDATE site_keywords
+                SET search_volume = COALESCE(%s, search_volume),
+                    cpc_usd = COALESCE(%s, cpc_usd),
+                    keyword_difficulty = COALESCE(%s, keyword_difficulty),
+                    competition_level = COALESCE(%s, competition_level),
+                    est_traffic = COALESCE(%s, est_traffic)
+                WHERE id = %s::uuid AND site_id = %s
+                """,
+                (search_volume, cpc_usd, keyword_difficulty, competition_level, est_traffic, keyword_id, site_id),
+            )
+            conn.execute(
+                """
+                INSERT INTO keyword_snapshots (keyword_id, site_id, day, google_rank, search_volume, cpc_usd)
+                VALUES (%s::uuid, %s, %s, %s, %s, %s)
+                ON CONFLICT (keyword_id, day) DO UPDATE SET
+                    google_rank = COALESCE(EXCLUDED.google_rank, keyword_snapshots.google_rank),
+                    search_volume = COALESCE(EXCLUDED.search_volume, keyword_snapshots.search_volume),
+                    cpc_usd = COALESCE(EXCLUDED.cpc_usd, keyword_snapshots.cpc_usd)
+                """,
+                (keyword_id, site_id, today_utc, google_rank, search_volume, cpc_usd),
+            )
+            conn.commit()
+
+    # ---------------- Phase 2B: Google Search Console ----------------
+
+    def upsert_gsc_connection(
+        self,
+        site_id: str,
+        *,
+        user_id: str,
+        google_email: str,
+        property_url: str,
+        available_properties: list[dict[str, str]],
+        refresh_token_enc: str | None,
+        last_error: str = "",
+    ) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO gsc_connections (
+                    site_id, user_id, google_email, property_url,
+                    available_properties, refresh_token_enc, last_error, updated_at
+                )
+                VALUES (%s, %s::uuid, %s, %s, %s::jsonb, COALESCE(%s, ''), %s, NOW())
+                ON CONFLICT (site_id) DO UPDATE SET
+                    user_id = EXCLUDED.user_id,
+                    google_email = COALESCE(NULLIF(EXCLUDED.google_email, ''), gsc_connections.google_email),
+                    property_url = COALESCE(NULLIF(EXCLUDED.property_url, ''), gsc_connections.property_url),
+                    available_properties = EXCLUDED.available_properties,
+                    refresh_token_enc = COALESCE(NULLIF(EXCLUDED.refresh_token_enc, ''), gsc_connections.refresh_token_enc),
+                    last_error = EXCLUDED.last_error,
+                    updated_at = NOW()
+                RETURNING site_id, user_id::text AS user_id, google_email, property_url,
+                          available_properties, refresh_token_enc, last_synced_at, last_error
+                """,
+                (
+                    site_id,
+                    user_id,
+                    google_email,
+                    property_url,
+                    json.dumps(available_properties),
+                    refresh_token_enc,
+                    last_error,
+                ),
+            ).fetchone()
+            conn.commit()
+        assert row is not None
+        return row
+
+    def get_gsc_connection(self, site_id: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT site_id, user_id::text AS user_id, google_email, property_url,
+                       available_properties, refresh_token_enc, last_synced_at, last_error
+                FROM gsc_connections
+                WHERE site_id = %s
+                """,
+                (site_id,),
+            ).fetchone()
+
+    def update_gsc_property(self, site_id: str, property_url: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                UPDATE gsc_connections SET property_url = %s, updated_at = NOW()
+                WHERE site_id = %s
+                RETURNING site_id, user_id::text AS user_id, google_email, property_url,
+                          available_properties, refresh_token_enc, last_synced_at, last_error
+                """,
+                (property_url, site_id),
+            ).fetchone()
+            conn.commit()
+        return row
+
+    def update_gsc_sync_status(self, site_id: str, *, last_error: str = "") -> None:
+        with self.pool.connection() as conn:
+            conn.execute(
+                """
+                UPDATE gsc_connections
+                SET last_synced_at = CASE WHEN %s = '' THEN NOW() ELSE last_synced_at END,
+                    last_error = %s,
+                    updated_at = NOW()
+                WHERE site_id = %s
+                """,
+                (last_error, last_error[:300], site_id),
+            )
+            conn.commit()
+
+    def delete_gsc_connection(self, site_id: str) -> bool:
+        with self.pool.connection() as conn:
+            conn.execute("DELETE FROM gsc_query_metrics WHERE site_id = %s", (site_id,))
+            cur = conn.execute("DELETE FROM gsc_connections WHERE site_id = %s", (site_id,))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def replace_gsc_query_metrics(self, site_id: str, rows: list[dict[str, Any]], window_days: int = 28) -> int:
+        with self.pool.connection() as conn:
+            conn.execute(
+                "DELETE FROM gsc_query_metrics WHERE site_id = %s AND window_days = %s",
+                (site_id, window_days),
+            )
+            count = 0
+            for r in rows:
+                conn.execute(
+                    """
+                    INSERT INTO gsc_query_metrics (site_id, query, page, clicks, impressions, ctr, position, window_days, synced_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                    ON CONFLICT (site_id, query, page, window_days) DO UPDATE SET
+                        clicks = EXCLUDED.clicks,
+                        impressions = EXCLUDED.impressions,
+                        ctr = EXCLUDED.ctr,
+                        position = EXCLUDED.position,
+                        synced_at = NOW()
+                    """,
+                    (
+                        site_id,
+                        str(r["query"])[:200],
+                        str(r.get("page") or "/")[:200],
+                        int(r.get("clicks") or 0),
+                        int(r.get("impressions") or 0),
+                        float(r.get("ctr") or 0.0),
+                        float(r.get("position") or 0.0),
+                        window_days,
+                    ),
+                )
+                count += 1
+            conn.execute("UPDATE gsc_connections SET last_synced_at = NOW(), last_error = '', updated_at = NOW() WHERE site_id = %s", (site_id,))
+            conn.commit()
+        return count
+
+    def list_gsc_queries(self, site_id: str, *, window_days: int = 28, limit: int = 100) -> list[dict[str, Any]]:
+        since = datetime.now(timezone.utc) - timedelta(days=30)
+        site = self.get_site(site_id)
+        goal_ev = (site or {}).get("primary_goal_event") or "tool_run_success"
+        with self.pool.connection() as conn:
+            q_rows = conn.execute(
+                """
+                SELECT query, page, clicks, impressions, ctr::float AS ctr, position::float AS position, synced_at
+                FROM gsc_query_metrics
+                WHERE site_id = %s AND window_days = %s
+                ORDER BY clicks DESC, impressions DESC
+                LIMIT %s
+                """,
+                (site_id, window_days, limit),
+            ).fetchall()
+            if not q_rows:
+                return []
+
+            path_stats = conn.execute(
+                """
+                SELECT path,
+                       COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean')::int AS clean_uv,
+                       COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean' AND event = %s)::int AS conversions
+                FROM events
+                WHERE site_id = %s AND ts >= %s
+                GROUP BY path
+                """,
+                (goal_ev, site_id, since),
+            ).fetchall()
+            stats_by_path = {r["path"]: r for r in path_stats}
+
+        out: list[dict[str, Any]] = []
+        for q in q_rows:
+            p = q["page"] or "/"
+            st = stats_by_path.get(p, {})
+            clean_uv = int(st.get("clean_uv") or 0)
+            convs = int(st.get("conversions") or 0)
+            conv_rate = round((convs / clean_uv) * 100.0, 2) if clean_uv > 0 else 0.0
+            pos = float(q["position"] or 0.0)
+            imps = int(q["impressions"] or 0)
+            out.append({
+                "query": q["query"],
+                "page": p,
+                "clicks": int(q["clicks"] or 0),
+                "impressions": imps,
+                "ctr_pct": round(float(q["ctr"] or 0.0) * 100.0, 2),
+                "position": round(pos, 1),
+                "clean_uv": clean_uv,
+                "conversions": convs,
+                "conversion_rate": conv_rate,
+                "quick_win": (4.0 <= pos <= 20.0 and imps >= 30),
+            })
+        return out
+
+    def count_gsc_queries(self, site_id: str) -> int:
+        with self.pool.connection() as conn:
+            return int(
+                conn.execute("SELECT COUNT(*)::int AS c FROM gsc_query_metrics WHERE site_id = %s", (site_id,)).fetchone()["c"]
+            )
+
+    def list_all_gsc_connections(self) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT c.site_id, c.user_id::text AS user_id, c.property_url, c.refresh_token_enc
+                FROM gsc_connections c
+                JOIN sites s ON s.site_id = c.site_id
+                WHERE s.status = 'active' AND c.refresh_token_enc <> ''
                 """
             ).fetchall()

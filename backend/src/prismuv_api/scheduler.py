@@ -10,10 +10,37 @@ from apscheduler.triggers.cron import CronTrigger
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
 from prismuv_api.geo_audit import evaluate_keyword_on_page, parse_html_for_geo
+from prismuv_api.plans import decrypt_secret
+from prismuv_api.search_providers import exchange_gsc_refresh_token, fetch_gsc_search_analytics
 from prismuv_api.security import safe_http_request, validate_public_http_url
 from prismuv_api.webhooks import dispatch_webhooks_for_event
 
 logger = logging.getLogger(__name__)
+
+
+def sync_all_gsc_connections(repo: PrismRepository, settings: Settings) -> int:
+    list_fn = getattr(repo, "list_all_gsc_connections", None)
+    if not list_fn or not settings.google_oauth_enabled:
+        return 0
+    synced_sites = 0
+    for conn in list_fn():
+        site_id = conn["site_id"]
+        prop_url = conn.get("property_url") or ""
+        enc = conn.get("refresh_token_enc") or ""
+        if not prop_url or not enc:
+            continue
+        try:
+            rt = decrypt_secret(enc, settings.session_secret)
+            at = exchange_gsc_refresh_token(rt, settings)
+            rows = fetch_gsc_search_analytics(at, prop_url, days=28, row_limit=500)
+            repo.replace_gsc_query_metrics(site_id, rows, window_days=28)
+            synced_sites += 1
+        except Exception as exc:
+            logger.warning("Daily GSC sync failed for site=%s: %s", site_id, exc)
+            upd = getattr(repo, "update_gsc_sync_status", None)
+            if upd:
+                upd(site_id, last_error=str(exc))
+    return synced_sites
 
 
 def refresh_daily_keyword_snapshots(repo: PrismRepository) -> int:
@@ -115,6 +142,7 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
         repo.ensure_partition_for(next_month)
         synced = sync_telemetry_to_autosite_hub(repo, settings)
         kw_checked = refresh_daily_keyword_snapshots(repo)
+        gsc_synced = sync_all_gsc_connections(repo, settings)
         for item in repo.get_daily_digest_summaries():
             dispatch_webhooks_for_event(
                 repo,
@@ -127,7 +155,13 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
                 ),
                 extra=item,
             )
-        logger.info("Daily maintenance completed: clusters=%s autosite_synced=%s keywords=%s", clusters, synced, kw_checked)
+        logger.info(
+            "Daily maintenance completed: clusters=%s autosite_synced=%s keywords=%s gsc=%s",
+            clusters,
+            synced,
+            kw_checked,
+            gsc_synced,
+        )
     except Exception:
         logger.exception("Daily maintenance failed")
 

@@ -37,6 +37,12 @@ class Settings(BaseSettings):
     stripe_price_pro: str = ""
     stripe_price_enterprise: str = ""
 
+    dataforseo_login: str = ""
+    dataforseo_password: str = ""
+    serper_api_key: str = ""
+    max_daily_serper_calls: int = 200
+    max_daily_dataforseo_usd: float = 2.0
+
     autosite_hub_url: str = ""
     autosite_hub_token: str = ""
 
@@ -57,6 +63,14 @@ class Settings(BaseSettings):
             self.stripe_secret_key.strip()
             and (self.stripe_price_pro.strip() or self.stripe_price_enterprise.strip())
         )
+
+    @property
+    def dataforseo_enabled(self) -> bool:
+        return bool(self.dataforseo_login.strip() and self.dataforseo_password.strip())
+
+    @property
+    def serper_enabled(self) -> bool:
+        return bool(self.serper_api_key.strip())
 
     @property
     def effective_google_redirect_uri(self) -> str:

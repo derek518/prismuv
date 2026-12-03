@@ -68,6 +68,15 @@ export default function SiteObservatoryPage({
 
   const [period, setPeriod] = useState<PeriodKey>('7d');
   const [tab, setTab] = useState<TabKey>('live');
+
+  useEffect(() => {
+    try {
+      const qTab = new URLSearchParams(window.location.search).get('tab');
+      if (qTab && ['live', 'dimensions', 'funnels', 'ivt', 'geo', 'health', 'integrate'].includes(qTab)) {
+        setTab(qTab as TabKey);
+      }
+    } catch {}
+  }, []);
   const [dim, setDim] = useState<string>('source');
   const [pageFilter, setPageFilter] = useState('');
 

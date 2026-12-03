@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import time
 from typing import Any
 
+from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException
 
 from prismuv_api.config import Settings
@@ -18,6 +20,7 @@ PLAN_LIMITS: dict[str, dict[str, Any]] = {
         "monthly_events": 100_000,
         "max_keywords_per_site": 20,
         "daily_geo_audits": 10,
+        "daily_serp_checks": 10,
         "max_webhooks": 2,
         "retention_days": 30,
     },
@@ -29,6 +32,7 @@ PLAN_LIMITS: dict[str, dict[str, Any]] = {
         "monthly_events": 2_000_000,
         "max_keywords_per_site": 200,
         "daily_geo_audits": 100,
+        "daily_serp_checks": 200,
         "max_webhooks": 20,
         "retention_days": 90,
     },
@@ -40,6 +44,7 @@ PLAN_LIMITS: dict[str, dict[str, Any]] = {
         "monthly_events": 20_000_000,
         "max_keywords_per_site": 2_000,
         "daily_geo_audits": 1_000,
+        "daily_serp_checks": 2_000,
         "max_webhooks": 100,
         "retention_days": 365,
     },
@@ -49,6 +54,7 @@ _RESOURCE_TO_LIMIT_KEY = {
     "sites": "max_sites",
     "keywords": "max_keywords_per_site",
     "geo_audits": "daily_geo_audits",
+    "serp_checks": "daily_serp_checks",
     "webhooks": "max_webhooks",
 }
 
@@ -113,3 +119,19 @@ def verify_stripe_signature(
     signed_payload = f"{timestamp}.".encode("utf-8") + raw_body
     expected = hmac.new(secret.encode("utf-8"), signed_payload, hashlib.sha256).hexdigest()
     return any(hmac.compare_digest(expected, candidate) for candidate in v1_sigs)
+
+
+def _fernet_for_secret(secret: str) -> Fernet:
+    key_bytes = base64.urlsafe_b64encode(hashlib.sha256(f"prismuv-gsc:{secret}".encode("utf-8")).digest())
+    return Fernet(key_bytes)
+
+
+def encrypt_secret(plaintext: str, secret: str) -> str:
+    return _fernet_for_secret(secret).encrypt(plaintext.encode("utf-8")).decode("ascii")
+
+
+def decrypt_secret(ciphertext: str, secret: str) -> str:
+    try:
+        return _fernet_for_secret(secret).decrypt(ciphertext.encode("ascii")).decode("utf-8")
+    except (InvalidToken, ValueError) as exc:
+        raise ValueError("Unable to decrypt stored OAuth token") from exc

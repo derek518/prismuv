@@ -42,6 +42,9 @@ class FakeRepo:
         self.billing_events: set[str] = set()
         self.geo_audits: dict[str, list[dict[str, Any]]] = {}
         self.site_keywords: dict[str, dict[str, dict[str, Any]]] = {}
+        self.provider_usage: dict[tuple[str, str], dict[str, Any]] = {}
+        self.gsc_connections: dict[str, dict[str, Any]] = {}
+        self.gsc_queries: dict[str, list[dict[str, Any]]] = {}
 
     def close(self) -> None:
         pass
@@ -443,8 +446,23 @@ class FakeRepo:
             "monthly_events": sum(1 for e in self.events if e.get("site_id") in user_sites),
             "keywords": sum(len(self.site_keywords.get(sid, {})) for sid in user_sites),
             "geo_audits_today": sum(len(self.geo_audits.get(sid, [])) for sid in user_sites),
+            "serp_checks_today": self.get_user_serp_checks_today(user_id),
             "webhooks": len(self.list_webhooks(user_id)),
         }
+
+    def get_user_serp_checks_today(self, user_id: str) -> int:
+        return sum(int(v["calls"]) for (uid, _), v in self.provider_usage.items() if uid == user_id)
+
+    def get_global_provider_usage_today(self, provider: str) -> tuple[int, float]:
+        calls = sum(int(v["calls"]) for (_, prov), v in self.provider_usage.items() if prov == provider)
+        cost = sum(float(v["cost"]) for (_, prov), v in self.provider_usage.items() if prov == provider)
+        return calls, cost
+
+    def record_provider_usage(self, user_id: str, provider: str, calls: int = 1, cost_usd: float = 0.0) -> None:
+        key = (user_id, provider)
+        cur = self.provider_usage.setdefault(key, {"calls": 0, "cost": 0.0})
+        cur["calls"] += int(calls)
+        cur["cost"] += float(cost_usd)
 
     def count_site_keywords(self, site_id: str) -> int:
         return len(self.site_keywords.get(site_id, {}))
@@ -489,7 +507,19 @@ class FakeRepo:
                 "target_path": item.get("target_path") or "/",
                 "intent": item.get("intent") or "commercial",
                 "target_country": item.get("target_country") or "US",
-                "search_volume": item.get("search_volume"),
+                "source": item.get("source") or (existing.get("source") if existing else "manual"),
+                "search_volume": item.get("search_volume") if item.get("search_volume") is not None else (existing.get("search_volume") if existing else None),
+                "cpc_usd": item.get("cpc_usd") if item.get("cpc_usd") is not None else (existing.get("cpc_usd") if existing else None),
+                "keyword_difficulty": item.get("keyword_difficulty") if item.get("keyword_difficulty") is not None else (existing.get("keyword_difficulty") if existing else None),
+                "competition_level": item.get("competition_level") or (existing.get("competition_level") if existing else None),
+                "google_rank": item.get("google_rank") if item.get("google_rank") is not None else (existing.get("google_rank") if existing else None),
+                "prev_google_rank": existing.get("google_rank") if (existing and item.get("google_rank") is not None) else (existing.get("prev_google_rank") if existing else None),
+                "rank_delta": None,
+                "ranking_url": item.get("ranking_url") or (existing.get("ranking_url") if existing else None),
+                "est_traffic": item.get("est_traffic") if item.get("est_traffic") is not None else (existing.get("est_traffic") if existing else None),
+                "top_competitors": existing.get("top_competitors", []) if existing else [],
+                "paa_questions": existing.get("paa_questions", []) if existing else [],
+                "serp_checked_at": existing.get("serp_checked_at") if existing else None,
                 "last_match_score": existing["last_match_score"] if existing else None,
                 "match_delta": None,
                 "last_checked_at": existing["last_checked_at"] if existing else None,
@@ -515,6 +545,119 @@ class FakeRepo:
             rec["last_match_score"] = match_score
             rec["last_checked_at"] = "2026-12-03T07:05:00+00:00"
             rec["last_signals"] = signals
+
+    def update_keyword_serp_enrichment(
+        self,
+        site_id: str,
+        keyword_id: str,
+        *,
+        search_volume: int | None = None,
+        cpc_usd: float | None = None,
+        keyword_difficulty: int | None = None,
+        competition_level: str | None = None,
+        google_rank: int | None = None,
+        ranking_url: str | None = None,
+        est_traffic: float | None = None,
+        top_competitors: list[dict[str, Any]] | None = None,
+        paa_questions: list[dict[str, Any]] | None = None,
+        update_rank: bool = False,
+    ) -> None:
+        rec = (self.site_keywords.get(site_id) or {}).get(keyword_id)
+        if not rec:
+            return
+        if search_volume is not None:
+            rec["search_volume"] = search_volume
+        if cpc_usd is not None:
+            rec["cpc_usd"] = cpc_usd
+        if keyword_difficulty is not None:
+            rec["keyword_difficulty"] = keyword_difficulty
+        if competition_level is not None:
+            rec["competition_level"] = competition_level
+        if est_traffic is not None:
+            rec["est_traffic"] = est_traffic
+        if update_rank:
+            rec["prev_google_rank"] = rec.get("google_rank")
+            rec["google_rank"] = google_rank
+            if ranking_url is not None:
+                rec["ranking_url"] = ranking_url
+            if top_competitors is not None:
+                rec["top_competitors"] = top_competitors
+            if paa_questions is not None:
+                rec["paa_questions"] = paa_questions
+            rec["serp_checked_at"] = "2026-12-03T07:50:00+00:00"
+            if rec.get("prev_google_rank") is not None and google_rank is not None:
+                rec["rank_delta"] = int(rec["prev_google_rank"]) - int(google_rank)
+
+    def upsert_gsc_connection(
+        self,
+        site_id: str,
+        *,
+        user_id: str,
+        google_email: str,
+        property_url: str,
+        available_properties: list[dict[str, str]],
+        refresh_token_enc: str | None,
+        last_error: str = "",
+    ) -> dict[str, Any]:
+        prev = self.gsc_connections.get(site_id) or {}
+        rec = {
+            "site_id": site_id,
+            "user_id": user_id,
+            "google_email": google_email or prev.get("google_email", ""),
+            "property_url": property_url or prev.get("property_url", ""),
+            "available_properties": available_properties,
+            "refresh_token_enc": refresh_token_enc if refresh_token_enc else prev.get("refresh_token_enc", ""),
+            "last_synced_at": prev.get("last_synced_at"),
+            "last_error": last_error,
+        }
+        self.gsc_connections[site_id] = rec
+        return rec
+
+    def get_gsc_connection(self, site_id: str) -> dict[str, Any] | None:
+        return self.gsc_connections.get(site_id)
+
+    def update_gsc_property(self, site_id: str, property_url: str) -> dict[str, Any] | None:
+        c = self.gsc_connections.get(site_id)
+        if not c:
+            return None
+        c["property_url"] = property_url
+        return c
+
+    def update_gsc_sync_status(self, site_id: str, *, last_error: str = "") -> None:
+        c = self.gsc_connections.get(site_id)
+        if c:
+            c["last_error"] = last_error
+
+    def delete_gsc_connection(self, site_id: str) -> bool:
+        self.gsc_queries.pop(site_id, None)
+        return self.gsc_connections.pop(site_id, None) is not None
+
+    def replace_gsc_query_metrics(self, site_id: str, rows: list[dict[str, Any]], window_days: int = 28) -> int:
+        self.gsc_queries[site_id] = [
+            {
+                "query": r["query"],
+                "page": r.get("page") or "/",
+                "clicks": int(r.get("clicks") or 0),
+                "impressions": int(r.get("impressions") or 0),
+                "ctr_pct": round(float(r.get("ctr") or 0.0) * 100.0, 2),
+                "position": round(float(r.get("position") or 0.0), 1),
+                "clean_uv": 18,
+                "conversions": 5,
+                "conversion_rate": 27.8,
+                "quick_win": 4.0 <= float(r.get("position") or 0.0) <= 20.0 and int(r.get("impressions") or 0) >= 30,
+            }
+            for r in rows
+        ]
+        if site_id in self.gsc_connections:
+            self.gsc_connections[site_id]["last_synced_at"] = datetime(2026, 12, 3, 7, 55, tzinfo=timezone.utc)
+            self.gsc_connections[site_id]["last_error"] = ""
+        return len(rows)
+
+    def list_gsc_queries(self, site_id: str, *, window_days: int = 28, limit: int = 100) -> list[dict[str, Any]]:
+        return (self.gsc_queries.get(site_id) or [])[:limit]
+
+    def count_gsc_queries(self, site_id: str) -> int:
+        return len(self.gsc_queries.get(site_id) or [])
 
 
 def test_scoring_layers_and_crawlers() -> None:
@@ -1047,3 +1190,228 @@ def test_plan_quotas_and_stripe_webhook(tmp_path: Path) -> None:
         }).encode("utf-8")
         assert client.post("/v1/billing/webhook", content=del_payload, headers={"stripe-signature": sign_stripe(del_payload)}).status_code == 200
         assert client.get("/v1/billing/status").json()["plan"] == "free"
+
+
+def test_fernet_secret_roundtrip_and_serper_dataforseo_parsing() -> None:
+    from unittest.mock import MagicMock
+    from prismuv_api.plans import decrypt_secret, encrypt_secret
+    from prismuv_api.search_providers import (
+        fetch_batch_search_volume,
+        fetch_domain_ranked_keywords,
+        fetch_serper_rank,
+        match_gsc_property,
+    )
+
+    secret = "test-session-secret-xyz"
+    enc = encrypt_secret("1//refresh-token-abc", secret)
+    assert enc != "1//refresh-token-abc"
+    assert decrypt_secret(enc, secret) == "1//refresh-token-abc"
+
+    cfg = Settings(
+        dataforseo_login="user@example.com",
+        dataforseo_password="pw",
+        serper_api_key="serper-test-key",
+    )
+
+    dfs_client = MagicMock()
+    ranked_resp = MagicMock()
+    ranked_resp.json.return_value = {
+        "status_code": 20000,
+        "cost": 0.015,
+        "tasks": [{
+            "status_code": 20000,
+            "result": [{
+                "items": [{
+                    "keyword_data": {
+                        "keyword": "pdf redactor online",
+                        "keyword_info": {"search_volume": 6600, "cpc": 1.45, "competition_level": "MEDIUM"},
+                        "keyword_properties": {"keyword_difficulty": 28},
+                    },
+                    "ranked_serp_element": {
+                        "serp_item": {"rank_absolute": 6, "relative_url": "/tools/pdf-redactor", "url": "https://lokadrop.com/tools/pdf-redactor", "etv": 210.5}
+                    },
+                }]
+            }],
+        }],
+    }
+    dfs_client.post.return_value = ranked_resp
+    items, cost = fetch_domain_ranked_keywords("lokadrop.com", cfg, limit=10, client=dfs_client)
+    assert cost == 0.015
+    assert len(items) == 1
+    assert items[0]["keyword"] == "pdf redactor online"
+    assert items[0]["google_rank"] == 6
+    assert items[0]["search_volume"] == 6600
+    assert items[0]["cpc_usd"] == 1.45
+    assert items[0]["keyword_difficulty"] == 28
+    assert items[0]["target_path"] == "/tools/pdf-redactor"
+
+    vol_resp = MagicMock()
+    vol_resp.json.return_value = {
+        "status_code": 20000,
+        "cost": 0.02,
+        "tasks": [{
+            "status_code": 20000,
+            "result": [{"keyword": "pdf redactor online", "search_volume": 6600, "cpc": 1.45, "competition_level": "MEDIUM"}],
+        }],
+    }
+    dfs_client.post.return_value = vol_resp
+    vol_map, v_cost = fetch_batch_search_volume(["PDF Redactor Online"], cfg, client=dfs_client)
+    assert v_cost == 0.02
+    assert vol_map["pdf redactor online"]["search_volume"] == 6600
+
+    serp_client = MagicMock()
+    serp_resp = MagicMock()
+    serp_resp.json.return_value = {
+        "organic": [
+            {"position": 1, "title": "Smallpdf", "link": "https://smallpdf.com/redact-pdf"},
+            {"position": 2, "title": "iLovePDF", "link": "https://www.ilovepdf.com/redact"},
+            {"position": 3, "title": "LokaDrop PDF Redactor", "link": "https://lokadrop.com/tools/pdf-redactor"},
+        ],
+        "peopleAlsoAsk": [{"question": "How to permanently redact a PDF for free?", "snippet": "Use browser tools..."}],
+    }
+    serp_client.post.return_value = serp_resp
+    serp = fetch_serper_rank("pdf redactor online", ["lokadrop.com"], cfg, client=serp_client)
+    assert serp["google_rank"] == 3
+    assert serp["ranking_url"] == "https://lokadrop.com/tools/pdf-redactor"
+    assert [c["domain"] for c in serp["top_competitors"]] == ["smallpdf.com", "ilovepdf.com"]
+    assert len(serp["paa_questions"]) == 1
+
+    matched = match_gsc_property(
+        [
+            {"site_url": "https://other.example/", "permission_level": "siteOwner"},
+            {"site_url": "sc-domain:lokadrop.com", "permission_level": "siteFullUser"},
+        ],
+        ["lokadrop.com", "www.lokadrop.com"],
+    )
+    assert matched == "sc-domain:lokadrop.com"
+
+
+def test_search_intel_endpoints_and_gsc_flow(tmp_path: Path) -> None:
+    from unittest.mock import AsyncMock, MagicMock, patch
+    from urllib.parse import parse_qs, urlparse
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        admin_email="owner@prismuv.com",
+        admin_password="dev-password-123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+        google_client_id="cid-123",
+        google_client_secret="csec-456",
+        dataforseo_login="dfs-user",
+        dataforseo_password="dfs-pass",
+        serper_api_key="serp-key",
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    with TestClient(app) as client:
+        client.post("/auth/login", json={"email": "owner@prismuv.com", "password": "dev-password-123"})
+
+        st = client.get("/v1/sites/lokadrop/search-intel/status")
+        assert st.status_code == 200
+        assert st.json()["dataforseo_enabled"] is True
+        assert st.json()["serper_enabled"] is True
+        assert st.json()["gsc"]["connected"] is False
+
+        with patch(
+            "prismuv_api.routes.search_intel.fetch_domain_ranked_keywords",
+            return_value=(
+                [{
+                    "keyword": "free image compressor",
+                    "target_path": "/tools/image-compressor",
+                    "intent": "commercial",
+                    "target_country": "US",
+                    "source": "dataforseo_ranked",
+                    "search_volume": 12100,
+                    "cpc_usd": 0.92,
+                    "keyword_difficulty": 31,
+                    "competition_level": "LOW",
+                    "google_rank": 7,
+                    "ranking_url": "https://lokadrop.com/tools/image-compressor",
+                    "est_traffic": 380.0,
+                }],
+                0.011,
+            ),
+        ):
+            pull = client.post("/v1/sites/lokadrop/keywords/pull-ranked", json={"limit": 10})
+            assert pull.status_code == 200
+            assert pull.json()["fetched"] == 1
+            assert pull.json()["keywords"][0]["search_volume"] == 12100
+
+        with (
+            patch(
+                "prismuv_api.routes.search_intel.fetch_batch_search_volume",
+                return_value=({"free image compressor": {"search_volume": 14800, "cpc_usd": 1.05, "competition_level": "MEDIUM"}}, 0.02),
+            ),
+            patch(
+                "prismuv_api.routes.search_intel.fetch_serper_rank",
+                return_value={
+                    "google_rank": 4,
+                    "ranking_url": "https://lokadrop.com/tools/image-compressor",
+                    "ranking_path": "/tools/image-compressor",
+                    "top_competitors": [{"position": 1, "domain": "tinypng.com", "title": "TinyPNG", "link": "https://tinypng.com/"}],
+                    "paa_questions": [{"question": "How to compress PNG without losing quality?", "snippet": "..."}],
+                },
+            ),
+        ):
+            enr = client.post("/v1/sites/lokadrop/keywords/enrich", json={"limit": 5})
+            assert enr.status_code == 200
+            row = enr.json()["keywords"][0]
+            assert row["search_volume"] == 14800
+            assert row["google_rank"] == 4
+            assert row["rank_delta"] == 3
+            assert row["top_competitors"][0]["domain"] == "tinypng.com"
+            assert len(row["paa_questions"]) == 1
+
+        # GSC OAuth flow reusing /auth/google/callback
+        gsc_start = client.get("/v1/sites/lokadrop/gsc/start", follow_redirects=False)
+        assert gsc_start.status_code == 302
+        loc = gsc_start.headers["location"]
+        assert "webmasters.readonly" in loc
+        state_val = parse_qs(urlparse(loc).query)["state"][0]
+
+        tok_resp = MagicMock()
+        tok_resp.status_code = 200
+        tok_resp.json.return_value = {"access_token": "g-access", "refresh_token": "1//g-refresh"}
+        ui_resp = MagicMock()
+        ui_resp.status_code = 200
+        ui_resp.json.return_value = {"email": "owner@prismuv.com"}
+
+        mock_async_client = MagicMock()
+        mock_async_client.__aenter__ = AsyncMock(return_value=mock_async_client)
+        mock_async_client.__aexit__ = AsyncMock(return_value=None)
+        mock_async_client.post = AsyncMock(return_value=tok_resp)
+        mock_async_client.get = AsyncMock(return_value=ui_resp)
+
+        with (
+            patch("prismuv_api.routes.auth_routes.httpx.AsyncClient", return_value=mock_async_client),
+            patch(
+                "prismuv_api.routes.auth_routes.list_gsc_properties",
+                return_value=[{"site_url": "sc-domain:lokadrop.com", "permission_level": "siteOwner"}],
+            ),
+            patch(
+                "prismuv_api.routes.auth_routes.fetch_gsc_search_analytics",
+                return_value=[{
+                    "query": "compress image privately",
+                    "page": "/tools/image-compressor",
+                    "clicks": 42,
+                    "impressions": 650,
+                    "ctr": 0.0646,
+                    "position": 6.2,
+                }],
+            ),
+        ):
+            cb = client.get(f"/auth/google/callback?code=authcode&state={state_val}", follow_redirects=False)
+            assert cb.status_code == 302
+            assert "/app/sites/lokadrop?tab=geo&gsc=connected" in cb.headers["location"]
+
+        q_res = client.get("/v1/sites/lokadrop/gsc/queries")
+        assert q_res.status_code == 200
+        assert q_res.json()["queries"][0]["query"] == "compress image privately"
+        assert q_res.json()["queries"][0]["quick_win"] is True
+        assert client.get("/v1/sites/lokadrop/search-intel/status").json()["gsc"]["connected"] is True
+
+        assert client.delete("/v1/sites/lokadrop/gsc").status_code == 200
+        assert client.get("/v1/sites/lokadrop/search-intel/status").json()["gsc"]["connected"] is False

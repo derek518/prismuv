@@ -1,0 +1,399 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import secrets
+import time
+from typing import Any
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi.responses import RedirectResponse
+from pydantic import BaseModel, Field
+
+from prismuv_api.auth import sign_ephemeral_payload
+from prismuv_api.config import Settings
+from prismuv_api.db import PrismRepository
+from prismuv_api.plans import check_quota_or_402, decrypt_secret, get_plan_limits
+from prismuv_api.routes.auth_routes import PKCE_COOKIE
+from prismuv_api.search_providers import (
+    GscApiError,
+    exchange_gsc_refresh_token,
+    extract_public_domain,
+    fetch_batch_search_volume,
+    fetch_domain_ranked_keywords,
+    fetch_gsc_search_analytics,
+    fetch_serper_rank,
+    list_gsc_properties,
+)
+
+
+class PullRankedRequest(BaseModel):
+    limit: int = Field(default=30, ge=1, le=100)
+    country: str = Field(default="US", max_length=8)
+
+
+class EnrichKeywordsRequest(BaseModel):
+    limit: int = Field(default=10, ge=1, le=20)
+    country: str = Field(default="US", max_length=8)
+
+
+class UpdateGscPropertyRequest(BaseModel):
+    property_url: str = Field(min_length=3, max_length=300)
+
+
+def _require_write_token(user: dict[str, Any]) -> None:
+    if user.get("token_scope") == "read":
+        raise HTTPException(status_code=403, detail="Read-only API token cannot mutate resources")
+
+
+def create_search_intel_router(
+    repo: PrismRepository,
+    settings: Settings,
+    require_user,
+    require_site_access,
+) -> APIRouter:
+    router = APIRouter(prefix="/v1", tags=["search-intel"])
+
+    @router.get("/sites/{site_id}/search-intel/status")
+    def search_intel_status(
+        site_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=False)
+        plan = (user.get("plan") or "free").strip().lower()
+        limits = get_plan_limits(plan)
+        serp_used = repo.get_user_serp_checks_today(user["id"])
+        conn = repo.get_gsc_connection(site_id)
+        return {
+            "site_id": site_id,
+            "dataforseo_enabled": settings.dataforseo_enabled,
+            "serper_enabled": settings.serper_enabled,
+            "google_oauth_enabled": settings.google_oauth_enabled,
+            "serp_checks_today": serp_used,
+            "serp_checks_limit": int(limits["daily_serp_checks"]),
+            "gsc": {
+                "connected": bool(conn),
+                "google_email": conn.get("google_email", "") if conn else "",
+                "property_url": conn.get("property_url", "") if conn else "",
+                "available_properties": conn.get("available_properties", []) if conn else [],
+                "last_synced_at": conn["last_synced_at"].isoformat() if (conn and conn.get("last_synced_at")) else None,
+                "last_error": conn.get("last_error", "") if conn else "",
+            },
+            "gsc_queries_count": repo.count_gsc_queries(site_id) if conn else 0,
+        }
+
+    @router.post("/sites/{site_id}/keywords/pull-ranked")
+    def pull_domain_ranked_keywords(
+        site_id: str,
+        body: PullRankedRequest | None = Body(default=None),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        if not settings.dataforseo_enabled:
+            raise HTTPException(
+                status_code=503,
+                detail="DataForSEO credentials are not configured on this server.",
+            )
+
+        check_quota_or_402(
+            user,
+            settings,
+            resource="serp_checks",
+            current_count=repo.get_user_serp_checks_today(user["id"]),
+        )
+        _, dfs_spent_today = repo.get_global_provider_usage_today("dataforseo")
+        if dfs_spent_today >= settings.max_daily_dataforseo_usd:
+            raise HTTPException(
+                status_code=429,
+                detail=f"Daily DataForSEO USD budget cap reached (${settings.max_daily_dataforseo_usd:.2f}).",
+            )
+
+        domain = extract_public_domain(site.get("domains") or [])
+        if not domain:
+            raise HTTPException(
+                status_code=400,
+                detail="Site must have a public domain (non-localhost) to pull Google ranked keywords.",
+            )
+
+        plan = (user.get("plan") or "free").strip().lower()
+        limits = get_plan_limits(plan)
+        cur_kw_count = repo.count_site_keywords(site_id)
+        remaining_kw = int(limits["max_keywords_per_site"]) - cur_kw_count
+        if user.get("role") != "admin" and settings.enforce_plan_quotas and remaining_kw <= 0:
+            check_quota_or_402(user, settings, resource="keywords", current_count=cur_kw_count, adding=1)
+
+        req_limit = body.limit if body else 30
+        country = body.country if body else "US"
+        try:
+            items, cost_usd = fetch_domain_ranked_keywords(domain, settings, limit=req_limit, country=country)
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"DataForSEO request failed: {exc}") from exc
+
+        repo.record_provider_usage(user["id"], "dataforseo", calls=1, cost_usd=cost_usd)
+
+        existing_lower = {r["keyword"].lower() for r in repo.list_site_keywords(site_id, period="30d")}
+        new_items = [it for it in items if it["keyword"].lower() not in existing_lower]
+        upd_items = [it for it in items if it["keyword"].lower() in existing_lower]
+        if user.get("role") != "admin" and settings.enforce_plan_quotas:
+            new_items = new_items[: max(0, remaining_kw)]
+        to_save = upd_items + new_items
+        saved_rows = repo.upsert_site_keywords(site_id, to_save) if to_save else []
+
+        return {
+            "domain": domain,
+            "fetched": len(items),
+            "saved": len(saved_rows),
+            "cost_usd": cost_usd,
+            "keywords": repo.list_site_keywords(site_id, period="30d"),
+        }
+
+    @router.post("/sites/{site_id}/keywords/enrich")
+    def enrich_site_keywords(
+        site_id: str,
+        body: EnrichKeywordsRequest | None = Body(default=None),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        if not settings.dataforseo_enabled and not settings.serper_enabled:
+            raise HTTPException(
+                status_code=503,
+                detail="Neither DataForSEO nor Serper API keys are configured on this server.",
+            )
+
+        kw_rows = repo.list_site_keywords(site_id, period="30d")
+        if not kw_rows:
+            return {"volume_enriched": 0, "serp_checked": 0, "cost_usd": 0.0, "keywords": []}
+
+        limit = body.limit if body else 10
+        country = body.country if body else "US"
+        check_quota_or_402(
+            user,
+            settings,
+            resource="serp_checks",
+            current_count=repo.get_user_serp_checks_today(user["id"]),
+        )
+
+        volume_enriched = 0
+        serp_checked = 0
+        total_cost = 0.0
+
+        # 1. Batch Search Volume & CPC via DataForSEO (1 call covers up to 100 keywords)
+        if settings.dataforseo_enabled:
+            _, dfs_spent_today = repo.get_global_provider_usage_today("dataforseo")
+            if dfs_spent_today < settings.max_daily_dataforseo_usd:
+                try:
+                    by_kw, cost = fetch_batch_search_volume(
+                        [r["keyword"] for r in kw_rows],
+                        settings,
+                        country=country,
+                    )
+                    total_cost += cost
+                    repo.record_provider_usage(user["id"], "dataforseo", calls=1, cost_usd=cost)
+                    for row in kw_rows:
+                        hit = by_kw.get(row["keyword"].strip().lower())
+                        if not hit:
+                            continue
+                        repo.update_keyword_serp_enrichment(
+                            site_id,
+                            row["id"],
+                            search_volume=hit.get("search_volume"),
+                            cpc_usd=hit.get("cpc_usd"),
+                            competition_level=hit.get("competition_level"),
+                            update_rank=False,
+                        )
+                        volume_enriched += 1
+                except Exception as exc:
+                    raise HTTPException(status_code=502, detail=f"DataForSEO volume check failed: {exc}") from exc
+
+        # 2. Live Google SERP Rank, Top Competitors & PAA via Serper
+        if settings.serper_enabled:
+            serper_calls_today, _ = repo.get_global_provider_usage_today("serper")
+            if serper_calls_today < settings.max_daily_serper_calls:
+                targets = sorted(
+                    kw_rows,
+                    key=lambda r: (r.get("serp_checked_at") is not None, r.get("serp_checked_at") or ""),
+                )[: min(limit, 15)]
+                check_quota_or_402(
+                    user,
+                    settings,
+                    resource="serp_checks",
+                    current_count=repo.get_user_serp_checks_today(user["id"]),
+                    adding=len(targets),
+                )
+                allowed_remaining = max(0, settings.max_daily_serper_calls - serper_calls_today)
+                for row in targets[:allowed_remaining]:
+                    try:
+                        serp = fetch_serper_rank(
+                            row["keyword"],
+                            site.get("domains") or [],
+                            settings,
+                            country=row.get("target_country") or country,
+                            num=20,
+                        )
+                        repo.record_provider_usage(user["id"], "serper", calls=1, cost_usd=0.0)
+                        repo.update_keyword_serp_enrichment(
+                            site_id,
+                            row["id"],
+                            google_rank=serp.get("google_rank"),
+                            ranking_url=serp.get("ranking_url"),
+                            top_competitors=serp.get("top_competitors") or [],
+                            paa_questions=serp.get("paa_questions") or [],
+                            update_rank=True,
+                        )
+                        serp_checked += 1
+                    except Exception:
+                        continue
+
+        return {
+            "volume_enriched": volume_enriched,
+            "serp_checked": serp_checked,
+            "cost_usd": round(total_cost, 6),
+            "keywords": repo.list_site_keywords(site_id, period="30d"),
+        }
+
+    # ---------------- Google Search Console Per-Site OAuth ----------------
+
+    @router.get("/sites/{site_id}/gsc/start")
+    def gsc_oauth_start(
+        site_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ):
+        require_site_access(site_id, user, write=True)
+        if user.get("token_scope") in ("read", "write"):
+            raise HTTPException(status_code=403, detail="GSC connection requires an authenticated browser session")
+        if not settings.google_oauth_enabled:
+            raise HTTPException(
+                status_code=501,
+                detail="Google OAuth is not configured (set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET).",
+            )
+
+        state = secrets.token_urlsafe(24)
+        code_verifier = secrets.token_urlsafe(48)
+        digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
+        code_challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+
+        signed = sign_ephemeral_payload(
+            {
+                "purpose": "gsc_connect",
+                "site_id": site_id,
+                "user_id": user["id"],
+                "state": state,
+                "cv": code_verifier,
+                "exp": int(time.time()) + 600,
+            },
+            settings.session_secret,
+        )
+        params = urlencode(
+            {
+                "client_id": settings.google_client_id.strip(),
+                "redirect_uri": settings.effective_google_redirect_uri,
+                "response_type": "code",
+                "scope": "openid email https://www.googleapis.com/auth/webmasters.readonly",
+                "state": state,
+                "code_challenge": code_challenge,
+                "code_challenge_method": "S256",
+                "access_type": "offline",
+                "prompt": "consent select_account",
+            }
+        )
+        resp = RedirectResponse(url=f"https://accounts.google.com/o/oauth2/v2/auth?{params}", status_code=302)
+        resp.set_cookie(
+            key=PKCE_COOKIE,
+            value=signed,
+            httponly=True,
+            secure=settings.cookie_secure,
+            samesite="lax",
+            path="/auth/google",
+            max_age=600,
+        )
+        return resp
+
+    @router.patch("/sites/{site_id}/gsc/property")
+    def update_gsc_site_property(
+        site_id: str,
+        body: UpdateGscPropertyRequest,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        conn = repo.get_gsc_connection(site_id)
+        if not conn:
+            raise HTTPException(status_code=404, detail="Google Search Console is not connected for this site")
+        updated = repo.update_gsc_property(site_id, body.property_url.strip())
+        synced_rows = 0
+        if updated and updated.get("refresh_token_enc"):
+            try:
+                rt = decrypt_secret(updated["refresh_token_enc"], settings.session_secret)
+                at = exchange_gsc_refresh_token(rt, settings)
+                rows = fetch_gsc_search_analytics(at, body.property_url.strip(), days=28, row_limit=500)
+                synced_rows = repo.replace_gsc_query_metrics(site_id, rows, window_days=28)
+            except GscApiError as exc:
+                repo.update_gsc_sync_status(site_id, last_error=exc.message)
+                raise HTTPException(status_code=400, detail=exc.message) from exc
+            except Exception as exc:
+                repo.update_gsc_sync_status(site_id, last_error=str(exc))
+        return {
+            "property_url": body.property_url.strip(),
+            "synced_rows": synced_rows,
+            "queries": repo.list_gsc_queries(site_id, limit=100),
+        }
+
+    @router.post("/sites/{site_id}/gsc/sync")
+    def sync_gsc_queries(
+        site_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        conn = repo.get_gsc_connection(site_id)
+        if not conn or not conn.get("refresh_token_enc"):
+            raise HTTPException(status_code=404, detail="Google Search Console is not connected for this site")
+
+        try:
+            rt = decrypt_secret(conn["refresh_token_enc"], settings.session_secret)
+            at = exchange_gsc_refresh_token(rt, settings)
+            props = list_gsc_properties(at)
+            prop_url = conn.get("property_url") or (props[0]["site_url"] if props else "")
+            if not prop_url:
+                raise HTTPException(status_code=400, detail="No verified Search Console property selected")
+            rows = fetch_gsc_search_analytics(at, prop_url, days=28, row_limit=500)
+            synced_rows = repo.replace_gsc_query_metrics(site_id, rows, window_days=28)
+            repo.upsert_gsc_connection(
+                site_id,
+                user_id=conn["user_id"],
+                google_email=conn.get("google_email", ""),
+                property_url=prop_url,
+                available_properties=props,
+                refresh_token_enc=None,
+                last_error="",
+            )
+            return {"synced_rows": synced_rows, "queries": repo.list_gsc_queries(site_id, limit=100)}
+        except GscApiError as exc:
+            repo.update_gsc_sync_status(site_id, last_error=exc.message)
+            status_code = 400 if exc.code == "api_not_enabled" else 502
+            raise HTTPException(status_code=status_code, detail=exc.message) from exc
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @router.delete("/sites/{site_id}/gsc")
+    def disconnect_gsc(
+        site_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        return {"disconnected": repo.delete_gsc_connection(site_id)}
+
+    @router.get("/sites/{site_id}/gsc/queries")
+    def list_gsc_queries(
+        site_id: str,
+        limit: int = Query(default=100, ge=1, le=500),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=False)
+        return {"site_id": site_id, "queries": repo.list_gsc_queries(site_id, limit=limit)}
+
+    return router

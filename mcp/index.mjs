@@ -299,6 +299,44 @@ const TOOLS = [
       required: ['site_id'],
     },
   },
+  {
+    name: 'pull_ranked_keywords',
+    description: 'Pull existing Google Top-100 ranked keywords for a site domain via DataForSEO with monthly search volume, CPC, keyword difficulty, and estimated traffic (requires write token).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        limit: { type: 'number', description: 'Max keywords to pull (default 30)' },
+        country: { type: 'string', description: 'ISO country code e.g. US, GB (default US)' },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'enrich_keywords_serp',
+    description: 'Enrich tracked keywords with DataForSEO monthly search volume + CPC ($) and Serper live Google rank, top competing domains, and People Also Ask questions (requires write token).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        limit: { type: 'number', description: 'Max keywords for live SERP check (default 10)' },
+        country: { type: 'string', description: 'ISO country code e.g. US (default US)' },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'get_gsc_queries',
+    description: 'Fetch synced real incoming Google Search Console queries (clicks, impressions, CTR, average position, quick wins) correlated with PrismUV clean UV and conversions.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        limit: { type: 'number' },
+      },
+      required: ['site_id'],
+    },
+  },
 ];
 
 function config() {
@@ -410,6 +448,18 @@ async function runTool(name, args = {}) {
       });
     case 'check_keywords':
       return apiPost(`/v1/sites/${sid()}/keywords/check`, {});
+    case 'pull_ranked_keywords':
+      return apiPost(`/v1/sites/${sid()}/keywords/pull-ranked`, {
+        limit: args.limit || 30,
+        country: args.country || 'US',
+      });
+    case 'enrich_keywords_serp':
+      return apiPost(`/v1/sites/${sid()}/keywords/enrich`, {
+        limit: args.limit || 10,
+        country: args.country || 'US',
+      });
+    case 'get_gsc_queries':
+      return apiGet(`/v1/sites/${sid()}/gsc/queries`, { limit: args.limit || 100 });
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

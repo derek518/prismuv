@@ -423,3 +423,58 @@ CREATE TABLE IF NOT EXISTS keyword_snapshots (
 );
 
 CREATE INDEX IF NOT EXISTS idx_keyword_snapshots_site_day ON keyword_snapshots(site_id, day DESC);
+
+-- 14. Phase 2B Search Intelligence (DataForSEO / Serper) & Google Search Console
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'manual';
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS cpc_usd NUMERIC(10,4);
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS keyword_difficulty INT;
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS competition_level TEXT;
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS google_rank INT;
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS prev_google_rank INT;
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS ranking_url TEXT;
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS est_traffic NUMERIC(12,2);
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS top_competitors JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS paa_questions JSONB NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE site_keywords ADD COLUMN IF NOT EXISTS serp_checked_at TIMESTAMPTZ;
+
+ALTER TABLE keyword_snapshots ADD COLUMN IF NOT EXISTS google_rank INT;
+ALTER TABLE keyword_snapshots ADD COLUMN IF NOT EXISTS search_volume INT;
+ALTER TABLE keyword_snapshots ADD COLUMN IF NOT EXISTS cpc_usd NUMERIC(10,4);
+
+CREATE TABLE IF NOT EXISTS provider_usage_daily (
+    day DATE NOT NULL DEFAULT CURRENT_DATE,
+    provider TEXT NOT NULL,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    calls INT NOT NULL DEFAULT 0,
+    cost_usd NUMERIC(10,6) NOT NULL DEFAULT 0,
+    PRIMARY KEY (day, provider, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS gsc_connections (
+    site_id TEXT PRIMARY KEY REFERENCES sites(site_id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    google_email TEXT NOT NULL DEFAULT '',
+    property_url TEXT NOT NULL DEFAULT '',
+    available_properties JSONB NOT NULL DEFAULT '[]'::jsonb,
+    refresh_token_enc TEXT NOT NULL,
+    last_synced_at TIMESTAMPTZ,
+    last_error TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS gsc_query_metrics (
+    id BIGSERIAL PRIMARY KEY,
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    query TEXT NOT NULL,
+    page TEXT NOT NULL DEFAULT '/',
+    clicks INT NOT NULL DEFAULT 0,
+    impressions INT NOT NULL DEFAULT 0,
+    ctr NUMERIC(6,4) NOT NULL DEFAULT 0,
+    position NUMERIC(6,2) NOT NULL DEFAULT 0,
+    window_days INT NOT NULL DEFAULT 28,
+    synced_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (site_id, query, page, window_days)
+);
+
+CREATE INDEX IF NOT EXISTS idx_gsc_query_metrics_site ON gsc_query_metrics(site_id, clicks DESC, impressions DESC);

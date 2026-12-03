@@ -244,13 +244,14 @@ export default function WorkspaceSettingsPage() {
               </div>
             )}
 
-            <div className="grid grid-cols-2 divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+            <div className="grid grid-cols-2 divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
               {(
                 [
                   [tr('Tracked Sites', '站点数'), billing.usage.sites, billing.limits.max_sites],
                   [tr('Monthly Events', '本月事件数'), billing.usage.monthly_events, billing.limits.monthly_events],
                   [tr('Keywords', '追踪关键词'), billing.usage.keywords, billing.limits.max_keywords_per_site],
                   [tr('GEO Audits / Day', '今日 GEO 体检'), billing.usage.geo_audits_today, billing.limits.daily_geo_audits],
+                  [tr('Search Checks / Day', '今日搜索/排名查词'), billing.usage.serp_checks_today || 0, billing.limits.daily_serp_checks || 10],
                   [tr('Webhooks', '告警通道'), billing.usage.webhooks, billing.limits.max_webhooks],
                 ] as const
               ).map(([label, used, limit]) => {
@@ -294,8 +295,8 @@ export default function WorkspaceSettingsPage() {
                       </div>
                       <ul className="mt-2.5 space-y-1 font-mono text-[11.5px] text-[var(--ink-secondary)]">
                         <li>{tier.max_sites} sites · {formatCompact(tier.monthly_events)} events/mo</li>
-                        <li>{tier.max_keywords_per_site} keywords/site · {tier.daily_geo_audits} GEO audits/day</li>
-                        <li>{tier.max_webhooks} webhooks · {tier.retention_days}d retention</li>
+                        <li>{tier.max_keywords_per_site} keywords/site · {tier.daily_serp_checks} SERP/day</li>
+                        <li>{tier.daily_geo_audits} GEO audits/day · {tier.retention_days}d retention</li>
                       </ul>
                     </div>
                     <div className="mt-4">

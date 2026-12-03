@@ -21,6 +21,13 @@ from prismuv_api.auth import (
 )
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
+from prismuv_api.plans import encrypt_secret
+from prismuv_api.search_providers import (
+    GscApiError,
+    fetch_gsc_search_analytics,
+    list_gsc_properties,
+    match_gsc_property,
+)
 
 SESSION_COOKIE = "prismuv_session"
 PKCE_COOKIE = "prismuv_oauth_pkce"
@@ -153,10 +160,15 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
         error: str | None = Query(default=None),
         prismuv_oauth_pkce: str | None = Cookie(default=None),
     ):
+        ephem = verify_ephemeral_payload(prismuv_oauth_pkce or "", settings.session_secret)
+        is_gsc = bool(ephem and ephem.get("purpose") == "gsc_connect" and ephem.get("site_id"))
+        gsc_site_id = str(ephem.get("site_id") or "") if ephem else ""
+
         if error or not code or not state:
+            if is_gsc:
+                return RedirectResponse(url=f"/app/sites/{gsc_site_id}?tab=geo&gsc_error=denied", status_code=302)
             return RedirectResponse(url="/login?error=google_denied", status_code=302)
 
-        ephem = verify_ephemeral_payload(prismuv_oauth_pkce or "", settings.session_secret)
         if not ephem or ephem.get("state") != state or int(ephem.get("exp", 0)) < int(time.time()):
             return RedirectResponse(url="/login?error=oauth_state_invalid", status_code=302)
 
@@ -173,20 +185,74 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
                 },
             )
             if tok_resp.status_code != 200:
-                return RedirectResponse(url="/login?error=token_exchange_failed", status_code=302)
-            access_token = tok_resp.json().get("access_token")
+                fail_url = f"/app/sites/{gsc_site_id}?tab=geo&gsc_error=token_exchange_failed" if is_gsc else "/login?error=token_exchange_failed"
+                return RedirectResponse(url=fail_url, status_code=302)
+            tok_json = tok_resp.json()
+            access_token = tok_json.get("access_token")
+            refresh_token = str(tok_json.get("refresh_token") or "").strip()
             if not access_token:
-                return RedirectResponse(url="/login?error=token_missing", status_code=302)
+                fail_url = f"/app/sites/{gsc_site_id}?tab=geo&gsc_error=token_missing" if is_gsc else "/login?error=token_missing"
+                return RedirectResponse(url=fail_url, status_code=302)
 
             ui_resp = await client.get(
                 "https://openidconnect.googleapis.com/v1/userinfo",
                 headers={"Authorization": f"Bearer {access_token}"},
             )
             if ui_resp.status_code != 200:
-                return RedirectResponse(url="/login?error=userinfo_failed", status_code=302)
-            profile = ui_resp.json()
+                if not is_gsc:
+                    return RedirectResponse(url="/login?error=userinfo_failed", status_code=302)
+                profile = {}
+            else:
+                profile = ui_resp.json()
 
         email = str(profile.get("email") or "").strip().lower()
+
+        if is_gsc:
+            site = repo.get_site(gsc_site_id)
+            if not site:
+                return RedirectResponse(url="/app", status_code=302)
+            gsc_user_id = str(ephem.get("user_id") or "")
+            existing = repo.get_gsc_connection(gsc_site_id)
+            if not refresh_token and not (existing and existing.get("refresh_token_enc")):
+                return RedirectResponse(url=f"/app/sites/{gsc_site_id}?tab=geo&gsc_error=no_refresh_token", status_code=302)
+            enc_tok = encrypt_secret(refresh_token, settings.session_secret) if refresh_token else None
+            try:
+                props = list_gsc_properties(str(access_token))
+            except GscApiError as gsc_err:
+                repo.upsert_gsc_connection(
+                    gsc_site_id,
+                    user_id=gsc_user_id,
+                    google_email=email,
+                    property_url="",
+                    available_properties=[],
+                    refresh_token_enc=enc_tok,
+                    last_error=gsc_err.message,
+                )
+                resp = RedirectResponse(url=f"/app/sites/{gsc_site_id}?tab=geo&gsc_error={gsc_err.code}", status_code=302)
+                resp.delete_cookie(PKCE_COOKIE, path="/auth/google")
+                return resp
+
+            chosen = match_gsc_property(props, site.get("domains") or [])
+            repo.upsert_gsc_connection(
+                gsc_site_id,
+                user_id=gsc_user_id,
+                google_email=email,
+                property_url=chosen,
+                available_properties=props,
+                refresh_token_enc=enc_tok,
+                last_error="",
+            )
+            if chosen:
+                try:
+                    rows = fetch_gsc_search_analytics(str(access_token), chosen, days=28, row_limit=500)
+                    repo.replace_gsc_query_metrics(gsc_site_id, rows, window_days=28)
+                except Exception as exc:
+                    repo.update_gsc_sync_status(gsc_site_id, last_error=str(exc))
+
+            resp = RedirectResponse(url=f"/app/sites/{gsc_site_id}?tab=geo&gsc=connected", status_code=302)
+            resp.delete_cookie(PKCE_COOKIE, path="/auth/google")
+            return resp
+
         sub = str(profile.get("sub") or "").strip()
         if not email or not sub:
             return RedirectResponse(url="/login?error=email_missing", status_code=302)

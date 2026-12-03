@@ -430,7 +430,19 @@ export interface SiteKeywordRow {
   target_path: string;
   intent: string;
   target_country: string;
+  source?: string;
   search_volume: number | null;
+  cpc_usd?: number | null;
+  keyword_difficulty?: number | null;
+  competition_level?: string | null;
+  google_rank?: number | null;
+  prev_google_rank?: number | null;
+  rank_delta?: number | null;
+  ranking_url?: string | null;
+  est_traffic?: number | null;
+  top_competitors?: { position: number; domain: string; title: string; link: string }[];
+  paa_questions?: { question: string; snippet: string }[];
+  serp_checked_at?: string | null;
   last_match_score: number | null;
   match_delta: number | null;
   last_checked_at: string | null;
@@ -452,6 +464,42 @@ export interface SiteKeywordRow {
   created_at: string;
 }
 
+export interface GscProperty {
+  site_url: string;
+  permission_level: string;
+}
+
+export interface SearchIntelStatus {
+  site_id: string;
+  dataforseo_enabled: boolean;
+  serper_enabled: boolean;
+  google_oauth_enabled: boolean;
+  serp_checks_today: number;
+  serp_checks_limit: number;
+  gsc: {
+    connected: boolean;
+    google_email: string;
+    property_url: string;
+    available_properties: GscProperty[];
+    last_synced_at: string | null;
+    last_error: string;
+  };
+  gsc_queries_count: number;
+}
+
+export interface GscQueryRow {
+  query: string;
+  page: string;
+  clicks: number;
+  impressions: number;
+  ctr_pct: number;
+  position: number;
+  clean_uv: number;
+  conversions: number;
+  conversion_rate: number;
+  quick_win: boolean;
+}
+
 export interface KeywordSuggestion {
   keyword: string;
   target_path: string;
@@ -466,6 +514,7 @@ export interface PlanTierInfo {
   monthly_events: number;
   max_keywords_per_site: number;
   daily_geo_audits: number;
+  daily_serp_checks: number;
   max_webhooks: number;
   retention_days: number;
 }
@@ -484,6 +533,7 @@ export interface BillingStatusResponse {
     monthly_events: number;
     keywords: number;
     geo_audits_today: number;
+    serp_checks_today: number;
     webhooks: number;
   };
   plans: PlanTierInfo[];
