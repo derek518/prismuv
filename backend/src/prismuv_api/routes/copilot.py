@@ -127,7 +127,7 @@ def create_copilot_router(
             errors=errors_payload.get("errors") or [],
             install_check=install_check,
         )
-        generated_count = repo.upsert_growth_recommendations(site_id, items)
+        generated_count = repo.upsert_growth_recommendations(site_id, items, prune_stale_open=True)
         all_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
         current = _current_snapshot(repo, site_id)
         return {

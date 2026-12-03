@@ -3477,15 +3477,21 @@ class PrismRepository:
             "updated_at": r["updated_at"].isoformat() if r.get("updated_at") else None,
         }
 
-    def upsert_growth_recommendations(self, site_id: str, items: list[dict[str, Any]]) -> int:
-        if not items:
-            return 0
+    def upsert_growth_recommendations(
+        self,
+        site_id: str,
+        items: list[dict[str, Any]],
+        *,
+        prune_stale_open: bool = False,
+    ) -> int:
+        active_fps: list[str] = []
         count = 0
         with self.pool.connection() as conn:
             for item in items:
                 fp = str(item.get("fingerprint") or "").strip()[:160]
                 if not fp:
                     continue
+                active_fps.append(fp)
                 conn.execute(
                     """
                     INSERT INTO growth_recommendations (
@@ -3525,6 +3531,17 @@ class PrismRepository:
                     ),
                 )
                 count += 1
+            if prune_stale_open:
+                if active_fps:
+                    conn.execute(
+                        "DELETE FROM growth_recommendations WHERE site_id = %s AND status = 'open' AND NOT (fingerprint = ANY(%s))",
+                        (site_id, active_fps),
+                    )
+                else:
+                    conn.execute(
+                        "DELETE FROM growth_recommendations WHERE site_id = %s AND status = 'open'",
+                        (site_id,),
+                    )
             conn.commit()
         return count
 

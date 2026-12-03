@@ -688,13 +688,21 @@ class FakeRepo:
     def list_all_active_sites(self) -> list[dict[str, Any]]:
         return [s for s in self.sites.values() if s.get("status", "active") == "active"]
 
-    def upsert_growth_recommendations(self, site_id: str, items: list[dict[str, Any]]) -> int:
+    def upsert_growth_recommendations(
+        self,
+        site_id: str,
+        items: list[dict[str, Any]],
+        *,
+        prune_stale_open: bool = False,
+    ) -> int:
         bucket = self.growth_recs.setdefault(site_id, {})
+        active_fps: set[str] = set()
         cnt = 0
         for item in items:
             fp = str(item.get("fingerprint") or "").strip()
             if not fp:
                 continue
+            active_fps.add(fp)
             existing = next((v for v in bucket.values() if v["fingerprint"] == fp), None)
             if existing:
                 existing.update({
@@ -734,6 +742,10 @@ class FakeRepo:
                     "updated_at": "2026-12-03T09:30:00+00:00",
                 }
             cnt += 1
+        if prune_stale_open:
+            stale_ids = [tid for tid, rec in bucket.items() if rec["status"] == "open" and rec["fingerprint"] not in active_fps]
+            for tid in stale_ids:
+                bucket.pop(tid, None)
         return cnt
 
     def list_growth_recommendations(self, site_id: str, *, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
@@ -1647,10 +1659,11 @@ def test_growth_copilot_generate_apply_and_assets() -> None:
             "schema_types": [],
             "bot_access": {"GPTBot": "allowed", "ClaudeBot": "blocked"},
             "checks": [
-                {"id": "llms_txt", "passed": False, "detail": "HTTP 404"},
-                {"id": "json_ld", "passed": False, "detail": "No structured schema"},
-                {"id": "meta_description", "passed": True, "detail": "OK"},
-                {"id": "ssr_words", "passed": False, "detail": "210 words"},
+                {"id": "llms_txt", "status": "fail", "detail": "HTTP 404"},
+                {"id": "json_ld", "status": "fail", "detail": "No structured schema"},
+                {"id": "meta_desc", "status": "pass", "detail": "OK"},
+                {"id": "ssr_words", "status": "fail", "detail": "210 words"},
+                {"id": "h1_structure", "status": "pass", "detail": "OK"},
             ],
             "recommendations": [],
             "metrics": {},
@@ -1717,6 +1730,9 @@ def test_growth_copilot_generate_apply_and_assets() -> None:
         cats = {t["category"] for t in gjson["tasks"]}
         assert {"sdk_health", "geo_citability", "seo_quick_win", "content_gap", "technical_error"} <= cats
         assert gjson["summary"]["p0_open"] >= 2
+        titles_str = " ".join(t["title"] for t in gjson["tasks"])
+        assert "Add a compelling SSR meta description" not in titles_str
+        assert "single clear H1 heading" not in titles_str
 
         # Mark first task applied and confirm status persists on re-generate
         first_id = gjson["tasks"][0]["id"]
@@ -1735,6 +1751,7 @@ def test_growth_copilot_generate_apply_and_assets() -> None:
         assert regen.status_code == 200
         reloaded = next(t for t in regen.json()["tasks"] if t["id"] == first_id)
         assert reloaded["status"] == "applied"
+        assert "fail_open" not in " ".join(t["title"] for t in regen.json()["tasks"] if t["status"] == "open")
 
         # Generate llms.txt & JSON-LD assets
         assets_res = client.post("/v1/sites/lokadrop/copilot/generate-assets")

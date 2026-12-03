@@ -173,9 +173,9 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
   const filteredTasks = filter === 'all' ? tasks : tasks.filter((t) => t.status === filter);
 
   return (
-    <div className="space-y-6">
+    <div className="min-w-0 space-y-6">
       {/* Summary Header & Primary Actions */}
-      <div className="panel space-y-4 p-5">
+      <div className="panel min-w-0 overflow-hidden space-y-4 p-4 sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
           <div className="space-y-1">
             <h2 className="text-[16px] font-semibold text-[var(--ink-primary)]">
@@ -188,7 +188,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
               )}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex max-w-full flex-wrap items-center gap-2">
             <button type="button" onClick={handleScanGenerate} disabled={scanning} className="btn-primary text-[12.5px]">
               <Radar className="h-3.5 w-3.5" />
               {scanning
@@ -308,7 +308,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
 
       {/* Filter Pills */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
+        <div className="flex max-w-full flex-wrap gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-1 text-[12px]">
           {(
             [
               ['all', tr(`All (${summary.total})`, `全部 (${summary.total})`)],
@@ -358,8 +358,8 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
             const isApplied = task.status === 'applied';
             const delta = task.impact_delta;
             return (
-              <article key={task.id} className="panel space-y-3.5 p-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <article key={task.id} className="panel min-w-0 overflow-hidden space-y-3.5 p-4 sm:p-5">
+                <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
                       <span
@@ -372,7 +372,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                       <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-0.5 font-medium text-[var(--ink-secondary)]">
                         {lang === 'zh' ? catMeta.zh : catMeta.en}
                       </span>
-                      <span className="font-mono text-[var(--ink-muted)]">{task.target_path}</span>
+                      <span className="max-w-full break-all font-mono text-[var(--ink-muted)]">{task.target_path}</span>
                       {task.status !== 'open' && (
                         <span
                           className={`rounded px-2 py-0.5 font-semibold uppercase ${
@@ -385,16 +385,16 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                         </span>
                       )}
                     </div>
-                    <h3 className="text-[15.5px] font-semibold text-[var(--ink-primary)]">{task.title}</h3>
-                    <p className="text-[13px] leading-relaxed text-[var(--ink-secondary)]">{task.summary}</p>
+                    <h3 className="break-words [overflow-wrap:anywhere] text-[15.5px] font-semibold text-[var(--ink-primary)]">{task.title}</h3>
+                    <p className="break-words [overflow-wrap:anywhere] text-[13px] leading-relaxed text-[var(--ink-secondary)]">{task.summary}</p>
                     {task.expected_impact && (
-                      <div className="text-[12px] font-medium text-[var(--spec-human)]">
+                      <div className="break-words [overflow-wrap:anywhere] text-[12px] font-medium text-[var(--spec-human)]">
                         {tr('Expected impact:', '预期收益：')} {task.expected_impact}
                       </div>
                     )}
                   </div>
 
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
                     {task.ai_prompt && (
                       <button
                         type="button"
@@ -448,9 +448,9 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                 {task.action_steps.length > 0 && (
                   <ul className="space-y-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-3 text-[12.5px] text-[var(--ink-secondary)]">
                     {task.action_steps.map((step, i) => (
-                      <li key={i} className="flex items-start gap-2">
-                        <span className="font-mono text-[11px] font-bold text-[var(--spec-human)]">{i + 1}.</span>
-                        <span>{step}</span>
+                      <li key={i} className="flex min-w-0 items-start gap-2">
+                        <span className="shrink-0 font-mono text-[11px] font-bold text-[var(--spec-human)]">{i + 1}.</span>
+                        <span className="min-w-0 break-words [overflow-wrap:anywhere]">{step}</span>
                       </li>
                     ))}
                   </ul>

@@ -10,6 +10,14 @@ def _fp(prefix: str, key: str) -> str:
     return f"{prefix}:{digest}"
 
 
+def _check_passed(chk: dict[str, Any] | None) -> bool:
+    if chk is None:
+        return True
+    if "status" in chk:
+        return str(chk.get("status") or "").lower() == "pass"
+    return bool(chk.get("passed"))
+
+
 def _primary_host(site: dict[str, Any]) -> str:
     domains = site.get("domains") or []
     raw = str(domains[0] if domains else f"{site['site_id']}.com").strip()
@@ -315,7 +323,7 @@ def synthesize_growth_recommendations(
         checks = {str(c.get("id") or ""): c for c in (latest_audit.get("checks") or []) if isinstance(c, dict)}
         assets = generate_geo_assets(site, geo_audit=latest_audit, keywords=keywords, pages=pages)
         llms_check = checks.get("llms_txt")
-        if llms_check and not llms_check.get("passed"):
+        if llms_check and not _check_passed(llms_check):
             tasks.append({
                 "fingerprint": _fp("geo", "missing_llms_txt"),
                 "category": "geo_citability",
@@ -335,7 +343,12 @@ def synthesize_growth_recommendations(
             })
 
         schema_check = checks.get("json_ld")
-        if (schema_check and not schema_check.get("passed")) or not (latest_audit.get("schema_types") or []):
+        schema_missing = (
+            not _check_passed(schema_check)
+            if schema_check is not None
+            else not (latest_audit.get("schema_types") or [])
+        )
+        if schema_missing:
             tasks.append({
                 "fingerprint": _fp("geo", "missing_schema"),
                 "category": "geo_citability",
@@ -354,28 +367,28 @@ def synthesize_growth_recommendations(
                 "code_snippet": assets["json_ld_app"],
             })
 
-        for check_id, prio, title, msg in [
-            ("meta_description", "P1", "Add a compelling SSR meta description (~140–160 chars)", "Missing or thin meta description reduces search click-through rate."),
-            ("ssr_words", "P1", "Expand SSR above-the-fold prose & FAQ copy (350+ words)", "Current HTML word count is thin for AI summarization and Google relevance."),
-            ("h1_tag", "P2", "Add a single descriptive H1 heading in SSR HTML", "Landing HTML is missing a clear semantic `<h1>` heading."),
+        for check_keys, canonical_id, prio, title, msg in [
+            (("meta_desc", "meta_description"), "meta_description", "P1", "Add a compelling SSR meta description (~140–160 chars)", "Missing or thin meta description reduces search click-through rate."),
+            (("ssr_words",), "ssr_words", "P1", "Expand SSR above-the-fold prose & FAQ copy (150+ tokens)", "Current HTML word count is thin for AI summarization and Google relevance."),
+            (("h1_structure", "h1_tag"), "h1_tag", "P2", "Add a single clear H1 heading in SSR HTML", "Landing HTML H1 structure should have one concise descriptive heading."),
         ]:
-            chk = checks.get(check_id)
-            if chk and not chk.get("passed"):
+            chk = next((checks.get(k) for k in check_keys if k in checks), None)
+            if chk and not _check_passed(chk):
                 tasks.append({
-                    "fingerprint": _fp("geo", f"check_{check_id}"),
+                    "fingerprint": _fp("geo", f"check_{canonical_id}"),
                     "category": "geo_citability",
                     "priority": prio,
                     "status": "open",
                     "target_path": latest_audit.get("path") or "/",
                     "title": title,
-                    "summary": f"{msg} Audit detail: {chk.get('detail') or 'failed'}.",
+                    "summary": f"{msg} Audit detail: {chk.get('detail') or 'needs attention'}.",
                     "expected_impact": "Higher search CTR & GEO citability score",
-                    "evidence": {"check": check_id, "detail": chk.get("detail"), "word_count": latest_audit.get("word_count")},
+                    "evidence": {"check": canonical_id, "detail": chk.get("detail"), "word_count": latest_audit.get("word_count")},
                     "action_steps": [
                         f"Update `{latest_audit.get('path') or '/'}` SSR template metadata / semantic content.",
                         "Deploy and re-run Live GEO Audit to confirm pass.",
                     ],
-                    "ai_prompt": f"Update SSR HTML on `{host}{latest_audit.get('path') or '/'}` to resolve `{check_id}` ({chk.get('detail')}).",
+                    "ai_prompt": f"Update SSR HTML on `{host}{latest_audit.get('path') or '/'}` to resolve `{canonical_id}` ({chk.get('detail')}).",
                     "code_snippet": "",
                 })
 
