@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, CheckCircle2, Copy, PlayCircle, Radar, Sparkles, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, Copy, Eye, EyeOff, KeyRound, PlayCircle, Radar, Sparkles, XCircle } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LiveHandshakeRadar } from '@/components/LiveHandshakeRadar';
 import { useI18n } from '@/components/I18nProvider';
@@ -25,9 +25,11 @@ export default function NewSiteWizardPage() {
 
   const [name, setName] = useState('');
   const [domainsRaw, setDomainsRaw] = useState('');
+  const [customSiteId, setCustomSiteId] = useState('');
   const [adguardMode, setAdguardMode] = useState<AdGuardMode>('shadow');
   const [goalEvent, setGoalEvent] = useState('tool_run_success');
   const [publicShare, setPublicShare] = useState(true);
+  const [showEdgeSecret, setShowEdgeSecret] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
   const [err, setErr] = useState('');
@@ -70,6 +72,7 @@ export default function NewSiteWizardPage() {
       const res = await apiFetch<{ site: SiteConfig }>('/v1/sites', {
         method: 'POST',
         body: JSON.stringify({
+          site_id: customSiteId.trim() || undefined,
           name: name.trim(),
           domains,
           adguard_mode: adguardMode,
@@ -169,6 +172,19 @@ export default function NewSiteWizardPage() {
               />
             </div>
 
+            <div>
+              <label htmlFor="site-custom-id" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+                {tr('Custom Site ID (optional)', '自定义站点 ID（可选）')}
+              </label>
+              <input
+                id="site-custom-id"
+                value={customSiteId}
+                onChange={(e) => setCustomSiteId(e.target.value)}
+                placeholder={tr('Leave blank to auto-generate e.g. aisignal-k7m4x9', '留空将自动生成唯一标识，如 aisignal-k7m4x9')}
+                className="min-h-[42px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 font-mono text-[13.5px] outline-none focus:border-[var(--spec-human)]"
+              />
+            </div>
+
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="site-adguard" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
@@ -224,6 +240,64 @@ export default function NewSiteWizardPage() {
       ) : (
         <div className="space-y-6">
           <LiveHandshakeRadar siteId={createdSite.site_id} />
+
+          {/* Site Credentials */}
+          <div className="panel space-y-3 p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+              <div className="flex items-center gap-2 font-semibold">
+                <KeyRound className="h-4 w-4 text-[var(--spec-human)]" />
+                <span>{tr('Site Credentials & Server .env', '站点凭证与服务端环境变量 (.env)')}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  copy(
+                    'wizard-env',
+                    `PUBLIC_PRISMUV_SITE_ID=${createdSite.site_id}\nPRISMUV_EDGE_SECRET=${createdSite.edge_secret || ''}`
+                  )
+                }
+                className="btn-secondary text-[12px]"
+              >
+                {copied === 'wizard-env' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied === 'wizard-env' ? tr('Copied .env', '已复制 .env') : tr('Copy .env', '一键复制 .env')}
+              </button>
+            </div>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="flex items-center justify-between gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] text-[var(--ink-muted)]">PUBLIC_PRISMUV_SITE_ID</div>
+                  <code className="block truncate font-mono text-[12.5px] font-semibold">{createdSite.site_id}</code>
+                </div>
+                <button type="button" onClick={() => copy('wiz-id', createdSite.site_id)} className="btn-secondary shrink-0 px-2.5 py-1 text-[11.5px]">
+                  {copied === 'wiz-id' ? tr('Copied', '已复制') : tr('Copy', '复制')}
+                </button>
+              </div>
+              <div className="flex items-center justify-between gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] text-[var(--ink-muted)]">PRISMUV_EDGE_SECRET</div>
+                  <code className="block truncate font-mono text-[12.5px]">
+                    {showEdgeSecret && createdSite.edge_secret
+                      ? createdSite.edge_secret
+                      : `${(createdSite.edge_secret || 'pve_').slice(0, 8)}••••••••••••••••`}
+                  </code>
+                </div>
+                <div className="flex shrink-0 items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowEdgeSecret((v) => !v)}
+                    className="btn-secondary px-2 py-1 text-[11.5px]"
+                  >
+                    {showEdgeSecret ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                  </button>
+                  {createdSite.edge_secret && (
+                    <button type="button" onClick={() => copy('wiz-sec', createdSite.edge_secret || '')} className="btn-secondary px-2.5 py-1 text-[11.5px]">
+                      {copied === 'wiz-sec' ? tr('Copied', '已复制') : tr('Copy', '复制')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
 
           {/* Framework Snippets */}
           <div className="panel overflow-hidden">

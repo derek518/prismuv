@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS sites (
     public_share_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     primary_goal_event TEXT NOT NULL DEFAULT 'tool_run_success',
     autosite_sync_enabled BOOLEAN NOT NULL DEFAULT FALSE,
+    edge_secret TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'active',
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
@@ -614,4 +615,9 @@ CREATE TABLE IF NOT EXISTS ai_citation_runs (
 
 CREATE INDEX IF NOT EXISTS idx_ai_citation_runs_site_ts ON ai_citation_runs(site_id, checked_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_citation_runs_monitor ON ai_citation_runs(monitor_id, checked_at DESC);
+
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS edge_secret TEXT NOT NULL DEFAULT '';
+UPDATE sites
+SET edge_secret = 'pve_' || replace(gen_random_uuid()::text, '-', '')
+WHERE COALESCE(edge_secret, '') = '';
 

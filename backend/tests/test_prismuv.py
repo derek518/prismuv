@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import secrets
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -100,6 +101,7 @@ class FakeRepo:
                 "public_share_enabled": True,
                 "primary_goal_event": primary_goal_event,
                 "autosite_sync_enabled": True,
+                "edge_secret": f"pve_{secrets.token_hex(16)}",
                 "status": "active",
             }
 
@@ -184,6 +186,7 @@ class FakeRepo:
             "public_share_enabled": bool(kwargs.get("public_share_enabled")),
             "primary_goal_event": kwargs.get("primary_goal_event", "tool_run_success"),
             "autosite_sync_enabled": bool(kwargs.get("autosite_sync_enabled")),
+            "edge_secret": (kwargs.get("edge_secret") or "").strip() or f"pve_{secrets.token_hex(16)}",
             "status": "active",
         }
         self.sites[sid] = site
@@ -191,6 +194,32 @@ class FakeRepo:
 
     def get_site(self, site_id: str) -> dict[str, Any] | None:
         return self.sites.get(site_id)
+
+    def get_site_by_share_slug(self, share_slug: str) -> dict[str, Any] | None:
+        for s in self.sites.values():
+            if s.get("public_share_slug") == share_slug and s.get("public_share_enabled") and s.get("status", "active") == "active":
+                return {
+                    "site_id": s["site_id"],
+                    "name": s["name"],
+                    "domains": s["domains"],
+                    "timezone": s["timezone"],
+                    "group_tag": s["group_tag"],
+                    "adguard_mode": s["adguard_mode"],
+                    "public_share_slug": s["public_share_slug"],
+                    "public_share_enabled": s["public_share_enabled"],
+                    "primary_goal_event": s["primary_goal_event"],
+                }
+        return None
+
+    def rotate_site_edge_secret(self, site_id: str) -> dict[str, Any] | None:
+        s = self.sites.get(site_id)
+        if not s:
+            return None
+        s["edge_secret"] = f"pve_{secrets.token_hex(16)}"
+        return s
+
+    def get_site_timeseries(self, site_id: str, period: str = "7d", interval: str | None = None) -> dict[str, Any]:
+        return {"site_id": site_id, "period": period, "interval": interval or "day", "buckets": []}
 
     def is_ip24_blocklisted(self, site_id: str, ip24_hash: str | None) -> bool:
         return False
@@ -3092,3 +3121,111 @@ def test_ai_citation_tiered_quotas_and_24h_dedupe_cache(tmp_path: Path) -> None:
         assert r_pro_cgpt.json()["summary"]["quotas"]["chatgpt_limit_month"] == 30
         assert r_pro_cgpt.json()["summary"]["quotas"]["chatgpt_used_month"] == 1
         assert r_pro_cgpt.json()["summary"]["quotas"]["ai_overview_limit_month"] == 150
+
+
+def test_multitenant_site_id_generation_and_per_site_edge_secret(tmp_path: Path) -> None:
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        enforce_plan_quotas=False,
+        edge_ingest_secret="global-legacy-sec",
+        prismuv_sdk_path=sdk_file,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    with TestClient(app) as client:
+        reg1 = client.post("/auth/register", json={"email": "u1@example.com", "password": "strong-password-1", "name": "User 1"})
+        assert reg1.status_code == 201
+
+        # Generic subdomains & multi-part ccTLDs strip cleanly + add 6-char random suffix
+        r_a = client.post("/v1/sites", json={"name": "AISignal", "domains": ["https://www.aisignal.dev/"], "public_share_enabled": True})
+        assert r_a.status_code == 201
+        site_a = r_a.json()["site"]
+        assert site_a["site_id"].startswith("aisignal-") and len(site_a["site_id"]) == len("aisignal-") + 6
+        assert site_a["site_id"] != "www"
+        assert site_a["edge_secret"].startswith("pve_") and len(site_a["edge_secret"]) > 20
+
+        r_uk = client.post("/v1/sites", json={"name": "PDFMagic UK", "domains": ["app.pdfmagic.co.uk"]})
+        assert r_uk.status_code == 201
+        assert r_uk.json()["site"]["site_id"].startswith("pdfmagic-")
+
+        # Reserved or invalid explicit site_id -> 400
+        for bad_id in ("www", "new", "admin"):
+            r_bad = client.post("/v1/sites", json={"site_id": bad_id, "name": "Bad", "domains": ["bad.example.com"]})
+            assert r_bad.status_code == 400
+
+        # Explicit valid custom site_id works, duplicate -> 409
+        r_custom = client.post("/v1/sites", json={"site_id": "my-tool-1", "name": "My Tool", "domains": ["mytool.example.com"]})
+        assert r_custom.status_code == 201
+        assert client.post("/v1/sites", json={"site_id": "my-tool-1", "name": "My Tool 2", "domains": ["mytool2.example.com"]}).status_code == 409
+
+        # Second tenant registering the same domain gets distinct ID and secret
+        client.post("/auth/logout")
+        reg2 = client.post("/auth/register", json={"email": "u2@example.com", "password": "strong-password-2", "name": "User 2"})
+        assert reg2.status_code == 201
+        r_b = client.post("/v1/sites", json={"name": "AISignal Clone", "domains": ["www.aisignal.dev"]})
+        assert r_b.status_code == 201
+        site_b = r_b.json()["site"]
+        assert site_b["site_id"] != site_a["site_id"]
+        assert site_b["edge_secret"] != site_a["edge_secret"]
+
+        # Tenant isolation on /t/edge
+        assert client.post(
+            "/t/edge",
+            json={"site_id": site_a["site_id"], "path": "/", "ua": "ClaudeBot/1.0"},
+            headers={"x-prism-edge-secret": site_b["edge_secret"]},
+        ).status_code == 403
+        assert client.post(
+            "/t/edge",
+            json={"site_id": site_a["site_id"], "path": "/", "ua": "ClaudeBot/1.0"},
+            headers={"x-prism-edge-secret": site_a["edge_secret"]},
+        ).status_code == 204
+        # Backward-compatible global EDGE_INGEST_SECRET still accepted
+        assert client.post(
+            "/t/edge",
+            json={"site_id": site_a["site_id"], "path": "/", "ua": "ClaudeBot/1.0"},
+            headers={"x-prism-edge-secret": "global-legacy-sec"},
+        ).status_code == 204
+
+        # Login back as User 1 to test rotate + read-only token isolation
+        client.post("/auth/logout")
+        assert client.post("/auth/login", json={"email": "u1@example.com", "password": "strong-password-1"}).status_code == 200
+
+        tok_r = client.post("/v1/tokens", json={"name": "ReadOnly", "site_id": site_a["site_id"], "scope": "read"}).json()["plaintext"]
+        get_ro = client.get(f"/v1/sites/{site_a['site_id']}", headers={"Authorization": f"Bearer {tok_r}"})
+        assert get_ro.status_code == 200
+        assert "edge_secret" not in get_ro.json()["site"]
+        assert client.post(
+            f"/v1/sites/{site_a['site_id']}/edge-secret/rotate",
+            headers={"Authorization": f"Bearer {tok_r}"},
+        ).status_code == 403
+
+        # Rotate edge secret via session (write-enabled)
+        rot = client.post(f"/v1/sites/{site_a['site_id']}/edge-secret/rotate")
+        assert rot.status_code == 200
+        new_sec = rot.json()["edge_secret"]
+        assert new_sec.startswith("pve_") and new_sec != site_a["edge_secret"]
+
+        # Old per-site secret rejected, new one accepted
+        assert client.post(
+            "/t/edge",
+            json={"site_id": site_a["site_id"], "path": "/", "ua": "GPTBot/1.0"},
+            headers={"x-prism-edge-secret": site_a["edge_secret"]},
+        ).status_code == 403
+        assert client.post(
+            "/t/edge",
+            json={"site_id": site_a["site_id"], "path": "/", "ua": "GPTBot/1.0"},
+            headers={"x-prism-edge-secret": new_sec},
+        ).status_code == 204
+
+        # Public live board never exposes edge_secret
+        pub = client.get(f"/v1/public/live/{site_a['site_id']}")
+        assert pub.status_code == 200
+        assert "edge_secret" not in pub.json()["site"]

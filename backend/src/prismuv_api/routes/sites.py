@@ -4,6 +4,7 @@ import csv
 import io
 import json
 import re
+import secrets
 from typing import Any, Literal
 from urllib.parse import urljoin, urlparse
 
@@ -124,9 +125,116 @@ def _require_write_token(user: dict[str, Any]) -> None:
         raise HTTPException(status_code=403, detail="Read-only API token cannot mutate resources")
 
 
+_RESERVED_SITE_IDS = {
+    "new",
+    "settings",
+    "login",
+    "docs",
+    "app",
+    "api",
+    "admin",
+    "www",
+    "live",
+    "demo",
+    "billing",
+    "auth",
+    "health",
+    "static",
+    "assets",
+    "public",
+    "t",
+    "s",
+    "p",
+    "v1",
+}
+_GENERIC_SUBDOMAINS = {
+    "www",
+    "m",
+    "mobile",
+    "app",
+    "web",
+    "blog",
+    "docs",
+    "doc",
+    "shop",
+    "store",
+    "portal",
+    "dashboard",
+    "admin",
+    "staging",
+    "stage",
+    "dev",
+    "test",
+    "beta",
+    "preview",
+    "api",
+    "cdn",
+    "static",
+}
+_SECOND_LEVEL_TLDS = {"co", "com", "org", "net", "edu", "gov", "ac", "io"}
+_SITE_ID_ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"
+
+
 def _slugify_site_id(raw: str) -> str:
     clean = re.sub(r"[^a-z0-9-]+", "-", raw.lower()).strip("-")
     return (clean or "site")[:40]
+
+
+def _normalize_domains(domains: list[str]) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for d in domains:
+        clean = d.strip().lower().removeprefix("https://").removeprefix("http://").split("/")[0].rstrip(".")
+        if clean and clean not in seen:
+            seen.add(clean)
+            out.append(clean)
+    return out
+
+
+def _derive_domain_label(host: str) -> str:
+    clean = host.strip().lower().split(":")[0].strip(".")
+    parts = [p for p in clean.split(".") if p]
+    while len(parts) > 2 and parts[0] in _GENERIC_SUBDOMAINS:
+        parts.pop(0)
+    if len(parts) >= 3 and len(parts[-1]) == 2 and parts[-2] in _SECOND_LEVEL_TLDS:
+        raw = parts[-3]
+    elif len(parts) >= 2:
+        raw = parts[-2]
+    elif parts:
+        raw = parts[0]
+    else:
+        raw = "site"
+    slug = re.sub(r"[^a-z0-9-]+", "-", raw.lower()).strip("-")[:24]
+    if not slug or slug in _RESERVED_SITE_IDS:
+        return "site"
+    return slug
+
+
+def _generate_site_id(repo: PrismRepository, clean_domains: list[str], requested_site_id: str | None) -> str:
+    if requested_site_id and requested_site_id.strip():
+        custom = _slugify_site_id(requested_site_id.strip())
+        if len(custom) < 3 or len(custom) > 48 or custom in _RESERVED_SITE_IDS:
+            raise HTTPException(status_code=400, detail="Invalid or reserved site_id")
+        if repo.get_site(custom):
+            raise HTTPException(status_code=409, detail="Site ID is already in use")
+        return custom
+
+    prefix = _derive_domain_label(clean_domains[0])
+    for _ in range(10):
+        suffix = "".join(secrets.choice(_SITE_ID_ALPHABET) for _ in range(6))
+        candidate = f"{prefix}-{suffix}"
+        if candidate not in _RESERVED_SITE_IDS and not repo.get_site(candidate):
+            return candidate
+    raise HTTPException(status_code=500, detail="Could not allocate unique site_id")
+
+
+def _sanitize_site_for_user(site: dict[str, Any] | None, user: dict[str, Any]) -> dict[str, Any] | None:
+    if not site:
+        return None
+    out = dict(site)
+    if user.get("token_scope") == "read":
+        out.pop("edge_secret", None)
+    return out
 
 
 def inspect_site_install(site_id: str, raw_url: str) -> dict[str, Any]:
@@ -264,7 +372,7 @@ def create_sites_router(
 
     @router.get("/sites")
     def list_sites(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
-        return {"sites": repo.list_sites_for_user(user["id"])}
+        return {"sites": [_sanitize_site_for_user(s, user) for s in repo.list_sites_for_user(user["id"])]}
 
     @router.post("/sites", status_code=201)
     def create_site(
@@ -279,18 +387,18 @@ def create_sites_router(
             resource="sites",
             current_count=len(repo.list_sites_for_user(user["id"])),
         )
-        clean_domains = [d.strip().lower().removeprefix("https://").removeprefix("http://").split("/")[0] for d in body.domains if d.strip()]
+        clean_domains = _normalize_domains(body.domains)
         if not clean_domains:
             raise HTTPException(status_code=400, detail="At least one domain is required")
 
-        candidate_id = _slugify_site_id(body.site_id or clean_domains[0].split(".")[0])
-        if repo.get_site(candidate_id):
-            import secrets
+        candidate_id = _generate_site_id(repo, clean_domains, body.site_id)
 
-            candidate_id = f"{candidate_id}-{secrets.token_hex(2)}"
-
-        share_slug = body.public_share_slug
-        if body.public_share_enabled and not share_slug:
+        share_slug: str | None = None
+        if body.public_share_slug and body.public_share_slug.strip():
+            share_slug = _slugify_site_id(body.public_share_slug.strip())
+            if share_slug in _RESERVED_SITE_IDS:
+                raise HTTPException(status_code=400, detail="Reserved public_share_slug")
+        elif body.public_share_enabled:
             share_slug = candidate_id
 
         site = repo.create_site(
@@ -303,11 +411,11 @@ def create_sites_router(
             adguard_mode=body.adguard_mode,
             adclient=body.adclient.strip(),
             primary_goal_event=body.primary_goal_event.strip() or "tool_run_success",
-            public_share_slug=_slugify_site_id(share_slug) if share_slug else None,
+            public_share_slug=share_slug,
             public_share_enabled=body.public_share_enabled,
             autosite_sync_enabled=body.autosite_sync_enabled,
         )
-        return {"site": site}
+        return {"site": _sanitize_site_for_user(site, user)}
 
     @router.get("/sites/{site_id}")
     def get_site_detail(
@@ -315,7 +423,7 @@ def create_sites_router(
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
         site = require_site_access(site_id, user, write=False)
-        return {"site": site}
+        return {"site": _sanitize_site_for_user(site, user)}
 
     @router.patch("/sites/{site_id}")
     def patch_site(
@@ -326,17 +434,30 @@ def create_sites_router(
         require_site_access(site_id, user, write=True)
         patch = body.model_dump(exclude_none=True)
         if "domains" in patch:
-            patch["domains"] = [
-                d.strip().lower().removeprefix("https://").removeprefix("http://").split("/")[0]
-                for d in patch["domains"]
-                if d.strip()
-            ]
+            patch["domains"] = _normalize_domains(patch["domains"])
+        if "public_share_slug" in patch:
+            slug_clean = _slugify_site_id(patch["public_share_slug"])
+            if slug_clean in _RESERVED_SITE_IDS:
+                raise HTTPException(status_code=400, detail="Reserved public_share_slug")
+            patch["public_share_slug"] = slug_clean
         if patch.get("public_share_enabled") and not patch.get("public_share_slug"):
             existing = repo.get_site(site_id)
             if existing and not existing.get("public_share_slug"):
                 patch["public_share_slug"] = site_id
         updated = repo.update_site(site_id, patch)
-        return {"site": updated}
+        return {"site": _sanitize_site_for_user(updated, user)}
+
+    @router.post("/sites/{site_id}/edge-secret/rotate")
+    def rotate_edge_secret(
+        site_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        _require_write_token(user)
+        require_site_access(site_id, user, write=True)
+        updated = repo.rotate_site_edge_secret(site_id)
+        if not updated:
+            raise HTTPException(status_code=404, detail="Site not found")
+        return {"site": _sanitize_site_for_user(updated, user), "edge_secret": updated["edge_secret"]}
 
     @router.delete("/sites/{site_id}")
     def remove_site(

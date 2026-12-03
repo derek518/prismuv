@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections import Counter
 import hashlib
 import json
+import secrets
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -21,6 +22,10 @@ _ALLOWED_PERIODS: dict[str, tuple[timedelta, str]] = {
     "30d": (timedelta(days=30), "day"),
     "90d": (timedelta(days=90), "day"),
 }
+
+
+def generate_edge_secret() -> str:
+    return f"pve_{secrets.token_hex(16)}"
 
 
 def resolve_period(period: str, interval: str | None = None) -> tuple[datetime, datetime, datetime, datetime, str]:
@@ -277,7 +282,7 @@ class PrismRepository:
                 SELECT site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
                        group_tag, adguard_mode, adguard_config, adclient,
                        public_share_slug, public_share_enabled, primary_goal_event,
-                       autosite_sync_enabled, status, created_at
+                       autosite_sync_enabled, edge_secret, status, created_at
                 FROM sites
                 WHERE owner_user_id = %s::uuid AND status = 'active'
                 ORDER BY created_at ASC
@@ -292,7 +297,7 @@ class PrismRepository:
                 SELECT site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
                        group_tag, adguard_mode, adguard_config, adclient,
                        public_share_slug, public_share_enabled, primary_goal_event,
-                       autosite_sync_enabled, status, created_at
+                       autosite_sync_enabled, edge_secret, status, created_at
                 FROM sites
                 WHERE site_id = %s
                 """,
@@ -326,20 +331,22 @@ class PrismRepository:
         public_share_slug: str | None = None,
         public_share_enabled: bool = False,
         autosite_sync_enabled: bool = False,
+        edge_secret: str | None = None,
     ) -> dict[str, Any]:
+        eff_edge_secret = (edge_secret or "").strip() or generate_edge_secret()
         with self.pool.connection() as conn:
             row = conn.execute(
                 """
                 INSERT INTO sites (
                     site_id, owner_user_id, name, domains, timezone, group_tag,
                     adguard_mode, adclient, primary_goal_event,
-                    public_share_slug, public_share_enabled, autosite_sync_enabled
+                    public_share_slug, public_share_enabled, autosite_sync_enabled, edge_secret
                 )
-                VALUES (%s, %s::uuid, %s, %s::jsonb, %s, %s, %s, %s, %s, %s, %s, %s)
+                VALUES (%s, %s::uuid, %s, %s::jsonb, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
                           group_tag, adguard_mode, adguard_config, adclient,
                           public_share_slug, public_share_enabled, primary_goal_event,
-                          autosite_sync_enabled, status, created_at
+                          autosite_sync_enabled, edge_secret, status, created_at
                 """,
                 (
                     site_id,
@@ -354,6 +361,7 @@ class PrismRepository:
                     public_share_slug,
                     public_share_enabled,
                     autosite_sync_enabled,
+                    eff_edge_secret,
                 ),
             ).fetchone()
             conn.commit()
@@ -397,9 +405,26 @@ class PrismRepository:
                 RETURNING site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
                           group_tag, adguard_mode, adguard_config, adclient,
                           public_share_slug, public_share_enabled, primary_goal_event,
-                          autosite_sync_enabled, status, created_at
+                          autosite_sync_enabled, edge_secret, status, created_at
                 """,
                 tuple(vals),
+            ).fetchone()
+            conn.commit()
+        return row
+
+    def rotate_site_edge_secret(self, site_id: str) -> dict[str, Any] | None:
+        new_secret = generate_edge_secret()
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                UPDATE sites SET edge_secret = %s
+                WHERE site_id = %s
+                RETURNING site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
+                          group_tag, adguard_mode, adguard_config, adclient,
+                          public_share_slug, public_share_enabled, primary_goal_event,
+                          autosite_sync_enabled, edge_secret, status, created_at
+                """,
+                (new_secret, site_id),
             ).fetchone()
             conn.commit()
         return row
@@ -442,12 +467,12 @@ class PrismRepository:
                 INSERT INTO sites (
                     site_id, owner_user_id, name, domains, timezone, group_tag,
                     adguard_mode, primary_goal_event, public_share_slug,
-                    public_share_enabled, autosite_sync_enabled
+                    public_share_enabled, autosite_sync_enabled, edge_secret
                 )
-                VALUES (%s, %s::uuid, %s, %s::jsonb, 'UTC', %s, 'shadow', %s, %s, TRUE, TRUE)
+                VALUES (%s, %s::uuid, %s, %s::jsonb, 'UTC', %s, 'shadow', %s, %s, TRUE, TRUE, %s)
                 ON CONFLICT (site_id) DO NOTHING
                 """,
-                (site_id, owner_user_id, name, json.dumps(domains), group_tag, primary_goal_event, public_share_slug),
+                (site_id, owner_user_id, name, json.dumps(domains), group_tag, primary_goal_event, public_share_slug, generate_edge_secret()),
             )
             conn.execute(
                 """

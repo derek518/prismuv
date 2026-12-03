@@ -41,7 +41,7 @@ When overriding defaults or routing via a custom domain:
 Routing SDK & beacons through same-origin `/_t/*` bypasses ~99% of script blockers AND forwards edge GEO/ASN headers (`X-Prism-Country`, `X-Prism-Region`, `X-Prism-City`, `X-Prism-ASN`, `X-Prism-ASN-Org`, `X-Prism-Client-IP`) + non-blocking AI/Search crawler hits (`GPTBot`, `OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`, `Googlebot`) to `/t/edge`:
 
 - `wrangler.jsonc`: `"vars": { "PRISMUV_UPSTREAM": "https://PRISMUV_HOST" }`
-- Worker Secret: `npx wrangler secret put PRISMUV_EDGE_SECRET` (must match `EDGE_INGEST_SECRET` on PrismUV API)
+- Worker Secret: `npx wrangler secret put PRISMUV_EDGE_SECRET` (copy the per-site `PRISMUV_EDGE_SECRET` from **Site -> Install & Export -> Site Credentials**, or rotate via `POST /v1/sites/{site_id}/edge-secret/rotate`; self-hosted global `EDGE_INGEST_SECRET` remains accepted for backward compatibility)
 - `/_t/f.js` -> `${PRISMUV_UPSTREAM}/f.js` (NOT `/s/SITE_ID/prismuv.js`, so explicit `data-api="/_t"` stays first-party)
 - `/_t/in` -> `${PRISMUV_UPSTREAM}/t/in`
 - `/_t/v` -> `${PRISMUV_UPSTREAM}/t/v` (350ms timeout, returns fail-open `{ allow_ads: true }` on error)

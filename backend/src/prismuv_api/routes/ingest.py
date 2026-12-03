@@ -349,15 +349,24 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
 
     @router.post("/t/edge", status_code=204)
     async def ingest_edge_crawler(request: Request) -> Response:
-        if settings.edge_ingest_secret.strip():
-            provided = request.headers.get("x-prism-edge-secret") or ""
-            if not hmac.compare_digest(provided, settings.edge_ingest_secret.strip()):
-                raise HTTPException(status_code=403, detail="Invalid edge ingest secret")
-
         data = await _parse_json_body(request)
         site_id = str(data.get("site_id") or "").strip()
         site = repo.get_site(site_id) if site_id else None
-        if not site or site["status"] != "active":
+
+        provided = (request.headers.get("x-prism-edge-secret") or "").strip()
+        site_secret = str((site or {}).get("edge_secret") or "").strip()
+        global_secret = settings.edge_ingest_secret.strip()
+
+        if site and site["status"] == "active":
+            if site_secret or global_secret:
+                valid = (bool(site_secret) and hmac.compare_digest(provided, site_secret)) or (
+                    bool(global_secret) and hmac.compare_digest(provided, global_secret)
+                )
+                if not valid:
+                    raise HTTPException(status_code=403, detail="Invalid edge ingest secret")
+        else:
+            if global_secret and not hmac.compare_digest(provided, global_secret):
+                raise HTTPException(status_code=403, detail="Invalid edge ingest secret")
             return Response(status_code=204)
 
         ua = str(data.get("ua") or request.headers.get("user-agent") or "")

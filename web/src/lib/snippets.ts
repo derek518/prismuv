@@ -54,7 +54,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     case 'worker':
       return `// Cloudflare Worker first-party /_t proxy + Edge AI Crawler radar
 // 1. wrangler.jsonc: "vars": { "PRISMUV_UPSTREAM": "${base}" }
-// 2. Secret sync: npx wrangler secret put PRISMUV_EDGE_SECRET
+// 2. Secret sync: npx wrangler secret put PRISMUV_EDGE_SECRET (copy this site's secret from Site Credentials above)
 // 3. HTML tag: <script defer src="/_t/f.js" data-site="${opts.siteId}" data-api="/_t" data-adguard="${mode}"></script>
 // Note: Proxy /_t/f.js -> \${upstream}/f.js (not /s/.../prismuv.js) so data-api="/_t" is respected.
 // If PRISMUV_UPSTREAM is empty, the Worker falls back to a fail_open stub; verify with:
@@ -156,15 +156,15 @@ export function buildAiIntegrationPrompt(opts: { siteId: string; origin: string;
   const base = opts.origin.replace(/\/+$/, '');
   const jsUrl = `${base}/s/${opts.siteId}/prismuv.js`;
   if (opts.lang === 'zh') {
-    return `只需一行 JS 即可接入 PrismUV（完整文档与规则见 ${base}/docs/prismuv-skill.md）：
+    return `只需一行 JS 即可接入 PrismUV（站点 ID: PUBLIC_PRISMUV_SITE_ID=${opts.siteId}；完整文档见 ${base}/docs/prismuv-skill.md）：
 1. 在项目根布局（HTML <head> 或 Next.js RootLayout）中加入这一行单文件脚本：
    <script defer src="${jsUrl}"></script>
 2. 在核心转化成功回调处（如工具执行完成、提交订单）触发 window.pvuv?.('event', 'tool_run_success')；付费事件附带 { revenue }。
-3. 保持所有广告组件 Fail-Open（300ms 超时或 Shadow 策略下默认展示），完成后运行构建并调用 POST /v1/sites/${opts.siteId}/verify-install 验真（若使用 /_t/* Worker 代理，确认 /_t/f.js 不返回 fail_open 空桩）。`;
+3. 保持所有广告组件 Fail-Open（300ms 超时或 Shadow 策略下默认展示）；若部署服务端 /_t/edge 边缘 AI 爬虫转发，请在服务端环境变量配置 PRISMUV_EDGE_SECRET（从 Install & Export -> 站点凭证 复制）。完成后构建并调用 POST /v1/sites/${opts.siteId}/verify-install 验真。`;
   }
-  return `Integrate PrismUV in 1 line (full specification at ${base}/docs/prismuv-skill.md):
+  return `Integrate PrismUV in 1 line (PUBLIC_PRISMUV_SITE_ID=${opts.siteId}; full specification at ${base}/docs/prismuv-skill.md):
 1. Add this single pre-configured script to the root layout (<head> or Next.js RootLayout):
    <script defer src="${jsUrl}"></script>
 2. Fire window.pvuv?.('event', 'tool_run_success') on primary conversion callbacks (include { revenue } in USD for paid actions).
-3. Keep any ad slot rendering Fail-Open, run build, then verify live delivery via POST /v1/sites/${opts.siteId}/verify-install (if proxied on /_t/*, confirm /_t/f.js returns the live SDK and NOT a fail_open stub).`;
+3. Keep any ad slot rendering Fail-Open; if forwarding AI crawlers via server-side /_t/edge, set PRISMUV_EDGE_SECRET in server env using this site's Edge Ingest Secret from Install & Export -> Site Credentials. Run build, then verify live delivery via POST /v1/sites/${opts.siteId}/verify-install.`;
 }

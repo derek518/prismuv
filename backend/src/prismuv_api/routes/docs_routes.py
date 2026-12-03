@@ -92,13 +92,13 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`). Client visitor ID available via `window.pvuv?.vid?.()` for Creem/Stripe checkout `metadata.prism_vid` revenue attribution.
 - `POST {b}/t/v` — Sub-50ms Fail-Open AdGuard check returning `{{ verdict, score, allow_ads, mode, shadow }}`.
 - `POST {b}/t/err` — Deduplicated frontend JS exception ingest tagged by `release`.
-- `POST {b}/t/edge` — Edge AI/Search crawler ingestion (`X-Prism-Edge-Secret` verified).
+- `POST {b}/t/edge` — Edge AI/Search crawler ingestion (`X-Prism-Edge-Secret` verified against per-site `edge_secret` from **Install & Export -> Site Credentials**, or self-hosted `EDGE_INGEST_SECRET`).
 - `POST {b}/t/pay/{{site_id}}/creem|stripe` — Signed payment webhook receiver deducting refunds and computing USD Revenue Per Visitor (RPV).
 
 ## Authenticated Analytics Endpoints (`/v1/*`)
 - `GET /v1/fleet/overview?period=24h|7d|30d|90d`
 - `GET /v1/fleet/geo?period=7d`
-- `GET /v1/sites` | `POST /v1/sites`
+- `GET /v1/sites` | `POST /v1/sites` | `POST /v1/sites/{{site_id}}/edge-secret/rotate` (generate/rotate per-site `PRISMUV_EDGE_SECRET`)
 - `GET /v1/sites/{{site_id}}/realtime` — Active 30m pulse, minute buckets & live stream
 - `GET /v1/sites/{{site_id}}/overview?period=7d`
 - `GET /v1/sites/{{site_id}}/geo?period=7d`

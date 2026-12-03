@@ -286,7 +286,7 @@ export default function SiteObservatoryPage({
       activeSiteId={siteId}
       siteSubNav={siteSubNav}
       title={site?.name || siteId}
-      subtitle={site ? `${site.domains.join(' · ')} · AdGuard: ${site.adguard_mode}` : tr('Loading telemetry...', '加载监控中...')}
+      subtitle={site ? `ID: ${site.site_id} · ${site.domains.join(' · ')} · AdGuard: ${site.adguard_mode}` : tr('Loading telemetry...', '加载监控中...')}
       actions={actions}
     >
       <div className="space-y-6">

@@ -7,6 +7,9 @@ import {
   CheckCircle2,
   Copy,
   Download,
+  Eye,
+  EyeOff,
+  KeyRound,
   PlayCircle,
   Radar,
   RefreshCw,
@@ -46,6 +49,9 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [deleting, setDeleting] = useState(false);
   const [deleteErr, setDeleteErr] = useState('');
+  const [showEdgeSecret, setShowEdgeSecret] = useState(false);
+  const [rotatingSecret, setRotatingSecret] = useState(false);
+  const [secretNotice, setSecretNotice] = useState('');
 
   useEffect(() => {
     try {
@@ -123,6 +129,24 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
     }
   };
 
+  const handleRotateEdgeSecret = async () => {
+    setRotatingSecret(true);
+    setSecretNotice('');
+    try {
+      const res = await apiFetch<{ site: SiteConfig; edge_secret: string }>(
+        `/v1/sites/${encodeURIComponent(site.site_id)}/edge-secret/rotate`,
+        { method: 'POST' }
+      );
+      if (res.site) onSiteUpdated(res.site);
+      setShowEdgeSecret(true);
+      setSecretNotice(tr('Edge ingest secret rotated.', '已轮换并生成新的 Edge Secret。'));
+    } catch (e: unknown) {
+      setSecretNotice(e instanceof Error ? e.message : tr('Rotate failed', '轮换失败'));
+    } finally {
+      setRotatingSecret(false);
+    }
+  };
+
   const snippet = buildFrameworkSnippet(fwTab, {
     siteId: site.site_id,
     origin,
@@ -130,8 +154,95 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
   });
   const aiPrompt = buildAiIntegrationPrompt({ siteId: site.site_id, origin, lang });
 
+  const edgeSecretVal = site.edge_secret || '';
+  const maskedEdgeSecret = edgeSecretVal
+    ? `${edgeSecretVal.slice(0, 8)}${'•'.repeat(Math.max(8, edgeSecretVal.length - 8))}`
+    : tr('Generated on create (write-scope required)', '创建站点时自动生成（需写权限查看）');
+  const envSnippet = `PUBLIC_PRISMUV_SITE_ID=${site.site_id}\nPRISMUV_EDGE_SECRET=${edgeSecretVal}`;
+
   return (
     <div className="space-y-6">
+      {/* 0. Site Credentials & Server .env */}
+      <div className="panel space-y-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+          <div className="flex items-start gap-2.5">
+            <KeyRound className="mt-0.5 h-4 w-4 shrink-0 text-[var(--spec-human)]" />
+            <div>
+              <h3 className="text-[15.5px] font-semibold">
+                {tr('Site Credentials & Server .env', '站点凭证与服务端环境变量 (.env)')}
+              </h3>
+              <p className="text-[12.5px] text-[var(--ink-secondary)]">
+                {tr(
+                  'Per-site credentials scoped strictly to this site ID for Worker / Next.js / Nginx /_t/edge forwarding. Keep PRISMUV_EDGE_SECRET server-side only.',
+                  '每个站点独立隔离的接入凭证。将 PUBLIC_PRISMUV_SITE_ID 与 PRISMUV_EDGE_SECRET 配入服务端或 Cloudflare Worker（切勿暴露在前端浏览器代码中）。'
+                )}
+              </p>
+            </div>
+          </div>
+          <button type="button" onClick={() => copy('site-env', envSnippet)} className="btn-secondary shrink-0 text-[12px]">
+            {copied === 'site-env' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {copied === 'site-env' ? tr('Copied .env', '已复制 .env') : tr('Copy .env', '一键复制 .env')}
+          </button>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5">
+            <div className="text-[11.5px] font-medium text-[var(--ink-muted)]">
+              Site ID (<code className="font-mono">PUBLIC_PRISMUV_SITE_ID</code>)
+            </div>
+            <div className="mt-2 flex items-center justify-between gap-2">
+              <code className="min-w-0 truncate font-mono text-[13px] font-semibold text-[var(--ink-primary)]">
+                {site.site_id}
+              </code>
+              <button type="button" onClick={() => copy('cred-id', site.site_id)} className="btn-secondary shrink-0 px-2.5 py-1 text-[11.5px]">
+                {copied === 'cred-id' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copied === 'cred-id' ? tr('Copied', '已复制') : tr('Copy', '复制')}
+              </button>
+            </div>
+          </div>
+
+          <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5">
+            <div className="text-[11.5px] font-medium text-[var(--ink-muted)]">
+              Edge Ingest Secret (<code className="font-mono">PRISMUV_EDGE_SECRET</code>)
+            </div>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <code className="min-w-0 flex-1 truncate font-mono text-[12.5px] text-[var(--ink-primary)]">
+                {showEdgeSecret && edgeSecretVal ? edgeSecretVal : maskedEdgeSecret}
+              </code>
+              <div className="flex shrink-0 items-center gap-1.5">
+                {edgeSecretVal && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowEdgeSecret((v) => !v)}
+                      aria-label={showEdgeSecret ? tr('Hide secret', '隐藏密钥') : tr('Show secret', '显示密钥')}
+                      className="btn-secondary px-2.5 py-1 text-[11.5px]"
+                    >
+                      {showEdgeSecret ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                      {showEdgeSecret ? tr('Hide', '隐藏') : tr('Show', '显示')}
+                    </button>
+                    <button type="button" onClick={() => copy('cred-edge', edgeSecretVal)} className="btn-secondary px-2.5 py-1 text-[11.5px]">
+                      {copied === 'cred-edge' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copied === 'cred-edge' ? tr('Copied', '已复制') : tr('Copy', '复制')}
+                    </button>
+                  </>
+                )}
+                <button
+                  type="button"
+                  onClick={handleRotateEdgeSecret}
+                  disabled={rotatingSecret}
+                  className="btn-secondary px-2.5 py-1 text-[11.5px]"
+                >
+                  <RefreshCw className={`h-3.5 w-3.5 ${rotatingSecret ? 'animate-spin' : ''}`} />
+                  {rotatingSecret ? tr('Rotating...', '轮换中...') : tr('Rotate', '轮换密钥')}
+                </button>
+              </div>
+            </div>
+            {secretNotice && <div className="mt-1.5 text-[11.5px] font-medium text-[var(--spec-human)]">{secretNotice}</div>}
+          </div>
+        </div>
+      </div>
+
       {/* 1. 6-Point Self-Diagnostic + Live Tag Scanner */}
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="panel space-y-4 p-5">

@@ -22,6 +22,7 @@ export interface SiteConfig {
   public_share_enabled: boolean;
   primary_goal_event: string;
   autosite_sync_enabled: boolean;
+  edge_secret?: string;
   status: string;
   created_at?: string;
 }
