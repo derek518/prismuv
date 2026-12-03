@@ -6,7 +6,7 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Terms of Service — PrismUV',
+  title: 'Terms of Service',
   description:
     'Terms governing access to the PrismUV analytics platform, site instrumentation scripts, Fail-Open AdGuard, and subscription plans.',
   alternates: {

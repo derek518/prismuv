@@ -633,11 +633,11 @@ class PrismRepository:
         stack: str | None,
         browser: str,
         os_name: str,
-    ) -> None:
+    ) -> bool:
         normalized_msg = message.strip()[:280]
         fp = hashlib.sha256(f"{normalized_msg}|{filename or ''}|{path}".encode("utf-8")).hexdigest()[:24]
         with self.pool.connection() as conn:
-            conn.execute(
+            row = conn.execute(
                 """
                 INSERT INTO js_errors (
                     site_id, fingerprint, release_tag, path, message, filename, lineno, colno, stack, browser, os
@@ -647,10 +647,12 @@ class PrismRepository:
                     occurrences = js_errors.occurrences + 1,
                     last_seen_at = NOW(),
                     path = EXCLUDED.path
+                RETURNING (xmax = 0) AS is_new
                 """,
                 (site_id, fp, release_tag or "unknown", path, normalized_msg, filename, lineno, colno, stack, browser, os_name),
-            )
+            ).fetchone()
             conn.commit()
+        return bool(row and row.get("is_new"))
 
     def verify_handshake(self, site_id: str) -> dict[str, Any]:
         with self.pool.connection() as conn:
@@ -2256,6 +2258,103 @@ class PrismRepository:
                 (status_code, webhook_id),
             )
             conn.commit()
+
+    def list_enabled_webhooks_for_event(self, site_id: str, event_type: str) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT w.id::text AS id, w.user_id::text AS user_id, w.site_id, w.name, w.url,
+                       w.channel_type, w.events, w.secret, w.enabled
+                FROM webhooks w
+                JOIN sites s ON s.site_id = %s
+                WHERE w.user_id = s.owner_user_id
+                  AND w.enabled = TRUE
+                  AND (w.site_id IS NULL OR w.site_id = %s)
+                  AND w.events ? %s
+                ORDER BY w.created_at DESC
+                """,
+                (site_id, site_id, event_type),
+            ).fetchall()
+
+    def detect_and_record_ivt_anomalies(self) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT s.site_id, s.name,
+                       COUNT(*) FILTER (WHERE e.event = 'pageview')::int AS raw_pv,
+                       COUNT(*) FILTER (WHERE e.event = 'pageview' AND e.verdict IN ('bot', 'suspect'))::int AS flagged_pv
+                FROM sites s
+                JOIN events e ON e.site_id = s.site_id
+                WHERE s.status = 'active'
+                  AND e.ts >= NOW() - INTERVAL '60 minutes'
+                  AND NOT EXISTS (
+                      SELECT 1 FROM anomaly_reports a
+                      WHERE a.site_id = s.site_id
+                        AND a.dimension = 'ivt_spike'
+                        AND a.created_at >= NOW() - INTERVAL '6 hours'
+                  )
+                GROUP BY s.site_id, s.name
+                HAVING COUNT(*) FILTER (WHERE e.event = 'pageview') >= 25
+                   AND (COUNT(*) FILTER (WHERE e.event = 'pageview' AND e.verdict IN ('bot', 'suspect'))::float
+                        / GREATEST(COUNT(*) FILTER (WHERE e.event = 'pageview'), 1)) >= 0.45
+                """
+            ).fetchall()
+
+            alerts: list[dict[str, Any]] = []
+            today_utc = datetime.now(timezone.utc).date()
+            for r in rows:
+                raw_pv = int(r["raw_pv"] or 0)
+                flagged_pv = int(r["flagged_pv"] or 0)
+                bot_ratio_pct = round((flagged_pv / max(raw_pv, 1)) * 100.0, 2)
+                deviation = round(bot_ratio_pct - 15.0, 2)
+                summary = f"{r['name']} ({r['site_id']}) flagged {bot_ratio_pct:.1f}% IVT ({flagged_pv}/{raw_pv} hits) in the past 60m."
+                conn.execute(
+                    """
+                    INSERT INTO anomaly_reports (site_id, day, dimension, metric, baseline, actual, deviation, summary, status)
+                    VALUES (%s, %s, 'ivt_spike', 'bot_ratio_pct', 15.0, %s, %s, %s, 'open')
+                    """,
+                    (r["site_id"], today_utc, bot_ratio_pct, deviation, summary),
+                )
+                alerts.append(
+                    {
+                        "site_id": r["site_id"],
+                        "name": r["name"],
+                        "raw_pv": raw_pv,
+                        "flagged_pv": flagged_pv,
+                        "bot_ratio_pct": bot_ratio_pct,
+                        "summary": summary,
+                    }
+                )
+            conn.commit()
+        return alerts
+
+    def get_daily_digest_summaries(self) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            sites = conn.execute(
+                """
+                SELECT DISTINCT s.site_id, s.name
+                FROM sites s
+                JOIN webhooks w ON w.user_id = s.owner_user_id
+                WHERE s.status = 'active'
+                  AND w.enabled = TRUE
+                  AND (w.site_id IS NULL OR w.site_id = s.site_id)
+                  AND w.events ? 'daily_digest'
+                """
+            ).fetchall()
+        summaries: list[dict[str, Any]] = []
+        for s in sites:
+            ov = self.get_site_overview(s["site_id"], period="24h")
+            summaries.append(
+                {
+                    "site_id": s["site_id"],
+                    "name": s["name"],
+                    "clean_uv": ov.get("clean_uv", 0),
+                    "purity_pct": ov.get("purity_pct", 100.0),
+                    "edge_ai_crawls": ov.get("edge_ai_crawls", 0),
+                    "open_js_errors": ov.get("open_js_errors", 0),
+                }
+            )
+        return summaries
 
     def run_site_self_test(self, site_id: str, sdk_path: Path | None, autosite_hub_url: str) -> dict[str, Any]:
         from prismuv_api.scoring import score_hit

@@ -1,19 +1,22 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import {
   Check,
   CheckCircle2,
   Copy,
+  Download,
   PlayCircle,
   Radar,
   RefreshCw,
   Sparkles,
+  Trash2,
   XCircle,
 } from 'lucide-react';
-import { apiFetch } from '@/lib/api';
+import { apiFetch, csvExportUrl } from '@/lib/api';
 import { buildAiIntegrationPrompt, buildFrameworkSnippet, type FrameworkTab } from '@/lib/snippets';
-import type { InstallVerifyResponse, SelfTestReport, SiteConfig } from '@/lib/types';
+import type { InstallVerifyResponse, PeriodKey, SelfTestReport, SiteConfig } from '@/lib/types';
 import { useI18n } from '@/components/I18nProvider';
 
 interface SiteIntegrateTabProps {
@@ -22,6 +25,7 @@ interface SiteIntegrateTabProps {
 }
 
 export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps) {
+  const router = useRouter();
   const { lang, tr } = useI18n();
   const [origin, setOrigin] = useState('https://prismuv.example.com');
   const [fwTab, setFwTab] = useState<FrameworkTab>('html');
@@ -38,6 +42,10 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
   const [publicEnabled, setPublicEnabled] = useState(site.public_share_enabled);
   const [autositeEnabled, setAutositeEnabled] = useState(site.autosite_sync_enabled);
   const [syncNotice, setSyncNotice] = useState('');
+  const [csvPeriod, setCsvPeriod] = useState<PeriodKey>('7d');
+  const [confirmDeleteId, setConfirmDeleteId] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const [deleteErr, setDeleteErr] = useState('');
 
   useEffect(() => {
     try {
@@ -98,6 +106,20 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
       setSyncNotice(tr(`Synced ${res.synced_rows} telemetry rows.`, `已同步 ${res.synced_rows} 条站点指标记录。`));
     } catch (e: unknown) {
       setSyncNotice(e instanceof Error ? e.message : 'Sync failed');
+    }
+  };
+
+  const handleDeleteSite = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (confirmDeleteId.trim() !== site.site_id) return;
+    setDeleting(true);
+    setDeleteErr('');
+    try {
+      await apiFetch(`/v1/sites/${encodeURIComponent(site.site_id)}`, { method: 'DELETE' });
+      router.push('/app');
+    } catch (err: unknown) {
+      setDeleteErr(err instanceof Error ? err.message : tr('Delete failed', '删除失败'));
+      setDeleting(false);
     }
   };
 
@@ -268,6 +290,86 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
             </div>
             {syncNotice && <div className="text-[12px] font-medium text-[var(--spec-human)]">{syncNotice}</div>}
           </form>
+        </div>
+      </div>
+
+      {/* 3. CSV Exports & Danger Zone */}
+      <div className="grid gap-6 lg:grid-cols-2">
+        <div className="panel space-y-4 p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+            <div>
+              <h3 className="text-[15.5px] font-semibold">{tr('CSV Telemetry Exports', '原始指标 CSV 一键导出')}</h3>
+              <p className="text-[12.5px] text-[var(--ink-secondary)]">
+                {tr('Download clean human metrics, sources, AI crawlers, and errors.', '导出干净访客页面、来源渠道、AI 爬虫与 JS 报错报表。')}
+              </p>
+            </div>
+            <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
+              {(['24h', '7d', '30d'] as PeriodKey[]).map((p) => (
+                <button
+                  key={p}
+                  type="button"
+                  onClick={() => setCsvPeriod(p)}
+                  className={`rounded px-2 py-1 font-medium ${
+                    csvPeriod === p ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {p}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {(
+              [
+                ['pages', tr('Pages CSV', '页面明细')],
+                ['sources', tr('Sources CSV', '来源渠道')],
+                ['crawlers', tr('Crawlers CSV', 'AI 爬虫')],
+                ['errors', tr('Errors CSV', 'JS 报错')],
+              ] as const
+            ).map(([kind, label]) => (
+              <a
+                key={kind}
+                href={csvExportUrl(site.site_id, kind, csvPeriod)}
+                download
+                className="btn-secondary min-h-[40px] justify-center text-[12px]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                {label}
+              </a>
+            ))}
+          </div>
+        </div>
+
+        <div className="panel space-y-4 p-5">
+          <div className="border-b border-[var(--border-hairline)] pb-3">
+            <h3 className="text-[15.5px] font-semibold text-[var(--spec-bot)]">
+              {tr('Danger Zone · Delete Site', '危险操作 · 删除观测站点')}
+            </h3>
+            <p className="text-[12.5px] text-[var(--ink-secondary)]">
+              {tr(
+                `Type "${site.site_id}" to permanently delete this site, its funnels, and goals.`,
+                `输入站点标识 "${site.site_id}" 以永久移除该站点及其漏斗、转化目标配置。`
+              )}
+            </p>
+          </div>
+          <form onSubmit={handleDeleteSite} className="flex flex-wrap items-center gap-2.5">
+            <input
+              value={confirmDeleteId}
+              onChange={(e) => setConfirmDeleteId(e.target.value)}
+              placeholder={site.site_id}
+              aria-label={tr('Confirm site ID to delete', '确认要删除的站点标识')}
+              className="min-h-[40px] min-w-[180px] flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-[12.5px] outline-none focus:border-rose-400"
+            />
+            <button
+              type="submit"
+              disabled={deleting || confirmDeleteId.trim() !== site.site_id}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-[12.5px] font-semibold text-rose-300 transition-colors hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+            >
+              <Trash2 className="h-3.5 w-3.5" />
+              {deleting ? tr('Deleting...', '删除中...') : tr('Delete Site', '确认删除站点')}
+            </button>
+          </form>
+          {deleteErr && <div className="text-[12px] text-[var(--spec-bot)]">{deleteErr}</div>}
         </div>
       </div>
     </div>

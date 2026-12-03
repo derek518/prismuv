@@ -164,8 +164,14 @@ class FakeRepo:
     def insert_event_batch(self, rows: list[dict[str, Any]]) -> None:
         self.events.extend(rows)
 
-    def record_js_error(self, **kwargs: Any) -> None:
+    def record_js_error(self, **kwargs: Any) -> bool:
+        key = (kwargs.get("site_id"), kwargs.get("release_tag"), kwargs.get("path"), kwargs.get("message"))
+        is_new = not any(
+            (e.get("site_id"), e.get("release_tag"), e.get("path"), e.get("message")) == key
+            for e in self.js_errors
+        )
         self.js_errors.append(kwargs)
+        return is_new
 
     def record_edge_crawl(self, **kwargs: Any) -> None:
         self.edge_crawls.append(kwargs)
@@ -333,6 +339,20 @@ class FakeRepo:
     def record_webhook_delivery(self, webhook_id: str, status_code: int) -> None:
         if webhook_id in self.webhooks:
             self.webhooks[webhook_id]["last_status"] = status_code
+
+    def list_enabled_webhooks_for_event(self, site_id: str, event_type: str) -> list[dict[str, Any]]:
+        return [
+            w for w in self.webhooks.values()
+            if w.get("enabled", True)
+            and (w.get("site_id") in (None, site_id))
+            and event_type in (w.get("events") or [])
+        ]
+
+    def detect_and_record_ivt_anomalies(self) -> list[dict[str, Any]]:
+        return []
+
+    def get_daily_digest_summaries(self) -> list[dict[str, Any]]:
+        return []
 
     def run_site_self_test(self, site_id: str, sdk_path: Path | None, autosite_hub_url: str) -> dict[str, Any]:
         return {
@@ -525,6 +545,14 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
         assert v_resp.status_code == 200
         assert v_resp.json()["shadow"] is True
         assert v_resp.json()["allow_ads"] is True
+        assert v_resp.headers.get("access-control-allow-origin") == "*"
+
+        preflight = client.options(
+            "/t/in",
+            headers={"Origin": "https://customer-site.com", "Access-Control-Request-Method": "POST"},
+        )
+        assert preflight.status_code == 204
+        assert preflight.headers.get("access-control-allow-origin") == "*"
 
         # Event ingest text/plain + flush
         in_resp = client.post(
@@ -580,8 +608,34 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
         assert "prismuv-analytics" in client.get("/docs/prismuv-skill.md").text
         assert client.get("/openapi.json").status_code == 200
 
-        # V2 Telemetry, Funnels, Goals, Webhooks, Self-Test & CSV Export
+        # Edge crawler self-logging on /llms.txt
+        edge_before = len(repo.edge_crawls)
+        assert client.get("/llms.txt", headers={"User-Agent": "ClaudeBot/1.0"}).status_code == 200
+        assert len(repo.edge_crawls) == edge_before + 1
+        assert repo.edge_crawls[-1]["site_id"] == "prismuv"
+        assert repo.edge_crawls[-1]["crawler_name"] == "ClaudeBot"
+
         wh_hdr = {"Authorization": f"Bearer {write_tok}"}
+        # SSRF protection on verify-install and webhooks
+        for bad_url in [
+            "http://127.0.0.1:8000/health",
+            "http://169.254.169.254/latest/meta-data/",
+            "http://localhost/",
+            "http://172.22.0.1/",
+        ]:
+            assert client.post("/v1/sites/lokadrop/verify-install", json={"url": bad_url}, headers=wh_hdr).status_code == 400
+            assert client.post(
+                "/v1/webhooks",
+                json={"name": "SSRF Probe", "url": bad_url, "channel_type": "generic"},
+                headers=wh_hdr,
+            ).status_code == 400
+
+        # Scoped CORS excludes untrusted origin on authenticated endpoints
+        evil_sess = client.get("/auth/session", headers={"Origin": "https://evil.example"})
+        assert evil_sess.status_code == 200
+        assert "access-control-allow-origin" not in evil_sess.headers
+
+        # V2 Telemetry, Funnels, Goals, Webhooks, Self-Test & CSV Export
         assert client.get("/v1/fleet/geo", headers=wh_hdr).json()["countries"][0]["country"] == "US"
         assert client.get("/v1/sites/lokadrop/realtime", headers=wh_hdr).json()["active_human_uv"] == 3
         assert client.get("/v1/sites/lokadrop/geo", headers=wh_hdr).json()["countries"][0]["edge_crawls"] == 3
@@ -601,7 +655,24 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
         assert client.get("/v1/sites/lokadrop/goals", headers=wh_hdr).json()["goals"][0]["revenue_usd"] == 21.0
         assert client.delete(f"/v1/sites/lokadrop/goals/{gid}", headers=wh_hdr).status_code == 200
 
-        w_create = client.post("/v1/webhooks", json={"name": "Discord Alert", "url": "https://discord.com/api/webhooks/1/2", "channel_type": "discord"}, headers=wh_hdr)
+        import socket as _socket
+        from unittest.mock import patch
+
+        with patch(
+            "prismuv_api.security.socket.getaddrinfo",
+            return_value=[(_socket.AF_INET, _socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))],
+        ):
+            assert client.post(
+                "/v1/webhooks",
+                json={"name": "DNS Rebind", "url": "https://rebind.example.com/hook", "channel_type": "generic"},
+                headers=wh_hdr,
+            ).status_code == 400
+
+        with patch(
+            "prismuv_api.security.socket.getaddrinfo",
+            return_value=[(_socket.AF_INET, _socket.SOCK_STREAM, 6, "", ("162.159.135.232", 443))],
+        ):
+            w_create = client.post("/v1/webhooks", json={"name": "Discord Alert", "url": "https://discord.com/api/webhooks/1/2", "channel_type": "discord"}, headers=wh_hdr)
         assert w_create.status_code == 201
         wid = w_create.json()["webhook"]["id"]
         assert client.patch(f"/v1/webhooks/{wid}", json={"enabled": False}, headers=wh_hdr).json()["webhook"]["enabled"] is False

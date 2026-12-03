@@ -9,6 +9,7 @@ from apscheduler.triggers.cron import CronTrigger
 
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
+from prismuv_api.webhooks import dispatch_webhooks_for_event
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,15 @@ def sync_telemetry_to_autosite_hub(repo: PrismRepository, settings: Settings) ->
 def run_hourly_maintenance(repo: PrismRepository, settings: Settings) -> None:
     try:
         repo.refresh_rollups(days_back=2)
+        anomalies = repo.detect_and_record_ivt_anomalies()
+        for alert in anomalies:
+            dispatch_webhooks_for_event(
+                repo,
+                site_id=alert["site_id"],
+                event_type="ivt_spike",
+                message=alert["summary"],
+                extra=alert,
+            )
     except Exception:
         logger.exception("Hourly rollup refresh failed")
 
@@ -53,6 +63,18 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
         next_month = datetime.now(timezone.utc) + timedelta(days=32)
         repo.ensure_partition_for(next_month)
         synced = sync_telemetry_to_autosite_hub(repo, settings)
+        for item in repo.get_daily_digest_summaries():
+            dispatch_webhooks_for_event(
+                repo,
+                site_id=item["site_id"],
+                event_type="daily_digest",
+                message=(
+                    f"[{item['name']}] 24h Digest: {item['clean_uv']} Human UV · "
+                    f"{item['purity_pct']}% Purity · {item['edge_ai_crawls']} AI Crawls · "
+                    f"{item['open_js_errors']} Open JS Errors"
+                ),
+                extra=item,
+            )
         logger.info("Daily maintenance completed: clusters=%s autosite_synced=%s", clusters, synced)
     except Exception:
         logger.exception("Daily maintenance failed")

@@ -1,19 +1,51 @@
 from __future__ import annotations
 
-from fastapi import APIRouter
+from typing import Any
+from fastapi import APIRouter, Request
 from fastapi.responses import PlainTextResponse
 
 from prismuv_api.config import Settings
+from prismuv_api.scoring import classify_crawler, hash_ip_daily
 
 
-def create_docs_router(settings: Settings) -> APIRouter:
+def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
     router = APIRouter(tags=["docs"])
 
     def _base() -> str:
         return settings.public_base_url.rstrip("/")
 
+    def _log_self_crawler(request: Request, path: str) -> None:
+        if repo is None:
+            return
+        try:
+            ua = request.headers.get("user-agent") or ""
+            match = classify_crawler(ua)
+            if not match:
+                return
+            raw_ip = (
+                request.headers.get("cf-connecting-ip")
+                or (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+                or (request.client.host if request.client else None)
+            )
+            _, ip24_hash = hash_ip_daily(raw_ip, settings.ip_salt_secret)
+            country = (request.headers.get("cf-ipcountry") or "").strip()[:8] or None
+            repo.record_edge_crawl(
+                site_id="prismuv",
+                path=path,
+                status_code=200,
+                crawler_name=match.name[:64],
+                crawler_category=match.category[:32],
+                user_agent=ua[:300],
+                country=country,
+                asn=None,
+                ip24_hash=ip24_hash,
+            )
+        except Exception:
+            pass
+
     @router.get("/llms.txt", response_class=PlainTextResponse)
-    def llms_txt() -> PlainTextResponse:
+    def llms_txt(request: Request) -> PlainTextResponse:
+        _log_self_crawler(request, "/llms.txt")
         b = _base()
         content = f"""# PrismUV
 
@@ -41,7 +73,8 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
         return PlainTextResponse(content, media_type="text/plain; charset=utf-8")
 
     @router.get("/docs/api.md", response_class=PlainTextResponse)
-    def docs_api_md() -> PlainTextResponse:
+    def docs_api_md(request: Request) -> PlainTextResponse:
+        _log_self_crawler(request, "/docs/api.md")
         b = _base()
         content = f"""# PrismUV REST API & SDK Reference
 
@@ -86,7 +119,8 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
         return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
 
     @router.get("/docs/ai-integration.md", response_class=PlainTextResponse)
-    def docs_ai_md() -> PlainTextResponse:
+    def docs_ai_md(request: Request) -> PlainTextResponse:
+        _log_self_crawler(request, "/docs/ai-integration.md")
         b = _base()
         content = f"""# PrismUV AI Tools & Agent Integration Guide
 
@@ -126,7 +160,8 @@ Paste this prompt into Cursor / Claude Code / Codex:
         return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
 
     @router.get("/docs/prismuv-skill.md", response_class=PlainTextResponse)
-    def docs_skill_md() -> PlainTextResponse:
+    def docs_skill_md(request: Request) -> PlainTextResponse:
+        _log_self_crawler(request, "/docs/prismuv-skill.md")
         skill_file = settings.prismuv_skill_path
         if skill_file.exists():
             return PlainTextResponse(skill_file.read_text(encoding="utf-8"), media_type="text/markdown; charset=utf-8")

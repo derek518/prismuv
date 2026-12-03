@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager
+from urllib.parse import urlparse
 
-from fastapi import FastAPI
-from fastapi.middleware.cors import CORSMiddleware
+from fastapi import FastAPI, Request, Response
 
 from prismuv_api.batcher import EventBatcher
 from prismuv_api.config import Settings
@@ -86,13 +86,58 @@ def create_app(
         redoc_url=None,
     )
 
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=["*"],
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-        allow_headers=["*"],
-    )
+    parsed_pub = urlparse(cfg.public_base_url)
+    pub_scheme = parsed_pub.scheme or "https"
+    pub_host = (parsed_pub.hostname or "").lower()
+    trusted_origins = {
+        cfg.public_base_url.rstrip("/"),
+        "http://127.0.0.1:18200",
+        "http://localhost:18200",
+        "http://127.0.0.1:3000",
+        "http://localhost:3000",
+    }
+    if pub_host:
+        bare = pub_host.removeprefix("www.")
+        trusted_origins.add(f"{pub_scheme}://{bare}")
+        trusted_origins.add(f"{pub_scheme}://www.{bare}")
+
+    @app.middleware("http")
+    async def scoped_cors_middleware(request: Request, call_next):
+        origin = request.headers.get("origin")
+        path = request.url.path
+        is_public_ingest = (
+            path.startswith(("/t/", "/s/", "/p/"))
+            or path in ("/f.js", "/prismuv.js")
+        )
+        if request.method == "OPTIONS" and origin:
+            if is_public_ingest:
+                return Response(
+                    status_code=204,
+                    headers={
+                        "Access-Control-Allow-Origin": "*",
+                        "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+                        "Access-Control-Allow-Headers": "Content-Type",
+                    },
+                )
+            if origin in trusted_origins:
+                return Response(
+                    status_code=204,
+                    headers={
+                        "Access-Control-Allow-Origin": origin,
+                        "Access-Control-Allow-Credentials": "true",
+                        "Access-Control-Allow-Methods": "GET, POST, PATCH, DELETE, OPTIONS",
+                        "Access-Control-Allow-Headers": "Authorization, Content-Type",
+                        "Vary": "Origin",
+                    },
+                )
+            return Response(status_code=403, content="CORS origin disallowed")
+
+        response = await call_next(request)
+        if origin and not is_public_ingest and origin in trusted_origins:
+            response.headers["Access-Control-Allow-Origin"] = origin
+            response.headers["Access-Control-Allow-Credentials"] = "true"
+            response.headers["Vary"] = "Origin"
+        return response
 
     resolve_optional_user, require_user, require_site_access = build_auth_dependencies(db_repo, cfg)
 
@@ -100,7 +145,7 @@ def create_app(
     app.include_router(create_ingest_router(db_repo, batcher, cfg))
     app.include_router(create_public_live_router(db_repo))
     app.include_router(create_sites_router(db_repo, cfg, require_user, require_site_access))
-    app.include_router(create_docs_router(cfg))
+    app.include_router(create_docs_router(cfg, db_repo))
 
     @app.get("/health")
     def health() -> dict[str, object]:

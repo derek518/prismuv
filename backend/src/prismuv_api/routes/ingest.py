@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hmac
 import json
 import re
@@ -8,7 +9,7 @@ from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Request, Response
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from prismuv_api.batcher import EventBatcher
 from prismuv_api.config import Settings
@@ -22,6 +23,13 @@ from prismuv_api.scoring import (
     parse_user_agent,
     score_hit,
 )
+from prismuv_api.webhooks import dispatch_webhooks_for_event
+
+_INGEST_CORS_HEADERS = {
+    "Access-Control-Allow-Origin": "*",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+}
 
 
 def _domain_matches(origin_or_ref: str | None, allowed_domains: list[str]) -> bool:
@@ -138,6 +146,10 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
     def serve_preconfigured_sdk(site_id: str, request: Request) -> Response:
         return _build_preconfigured_sdk_response(site_id, request)
 
+    @router.options("/t/{path:path}")
+    def preflight_telemetry(path: str) -> Response:
+        return Response(status_code=204, headers=_INGEST_CORS_HEADERS)
+
     @router.post("/t/in", status_code=204)
     async def ingest_event(request: Request) -> Response:
         data = await _parse_json_body(request)
@@ -251,15 +263,18 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
                 "ts": now_ts,
             }
         )
-        return Response(status_code=204)
+        return Response(status_code=204, headers=_INGEST_CORS_HEADERS)
 
     @router.post("/t/v")
-    async def adguard_verdict(request: Request) -> dict[str, Any]:
+    async def adguard_verdict(request: Request) -> Response:
         data = await _parse_json_body(request)
         site_id = str(data.get("s") or "").strip()
         site = repo.get_site(site_id) if site_id else None
         if not site or site["status"] != "active":
-            return {"verdict": "clean", "score": 0, "allow_ads": True, "mode": "off", "shadow": True}
+            return JSONResponse(
+                content={"verdict": "clean", "score": 0, "allow_ads": True, "mode": "off", "shadow": True},
+                headers=_INGEST_CORS_HEADERS,
+            )
 
         ua = request.headers.get("user-agent")
         sec_fetch_site = request.headers.get("sec-fetch-site")
@@ -279,13 +294,16 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
         )
         mode = site.get("adguard_mode") or "shadow"
         allow_ads, is_shadow = evaluate_adguard_decision(scored.score, scored.verdict, mode)
-        return {
-            "verdict": scored.verdict,
-            "score": scored.score,
-            "allow_ads": allow_ads,
-            "mode": mode,
-            "shadow": is_shadow,
-        }
+        return JSONResponse(
+            content={
+                "verdict": scored.verdict,
+                "score": scored.score,
+                "allow_ads": allow_ads,
+                "mode": mode,
+                "shadow": is_shadow,
+            },
+            headers=_INGEST_CORS_HEADERS,
+        )
 
     @router.post("/t/err", status_code=204)
     async def ingest_js_error(request: Request) -> Response:
@@ -293,16 +311,18 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
         site_id = str(data.get("s") or "").strip()
         msg = str(data.get("m") or "").strip()
         if not site_id or not msg:
-            return Response(status_code=204)
+            return Response(status_code=204, headers=_INGEST_CORS_HEADERS)
         site = repo.get_site(site_id)
         if not site or site["status"] != "active":
-            return Response(status_code=204)
+            return Response(status_code=204, headers=_INGEST_CORS_HEADERS)
 
         browser, os_name, _ = parse_user_agent(request.headers.get("user-agent"))
-        repo.record_js_error(
+        rel_tag = str(data.get("rel") or "unknown")[:64]
+        err_path = str(data.get("p") or "/")[:256]
+        is_new = repo.record_js_error(
             site_id=site_id,
-            release_tag=str(data.get("rel") or "unknown")[:64],
-            path=str(data.get("p") or "/")[:256],
+            release_tag=rel_tag,
+            path=err_path,
             message=msg,
             filename=str(data.get("f") or "")[:200] or None,
             lineno=int(data.get("l") or 0),
@@ -311,7 +331,21 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
             browser=browser,
             os_name=os_name,
         )
-        return Response(status_code=204)
+        if is_new:
+            try:
+                asyncio.create_task(
+                    asyncio.to_thread(
+                        dispatch_webhooks_for_event,
+                        repo,
+                        site_id=site_id,
+                        event_type="js_error_new",
+                        message=f"[{site_id}] New JS error on {err_path} ({rel_tag}): {msg[:180]}",
+                        extra={"release_tag": rel_tag, "path": err_path, "message": msg[:280]},
+                    )
+                )
+            except RuntimeError:
+                pass
+        return Response(status_code=204, headers=_INGEST_CORS_HEADERS)
 
     @router.post("/t/edge", status_code=204)
     async def ingest_edge_crawler(request: Request) -> Response:

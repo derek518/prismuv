@@ -1,13 +1,10 @@
 from __future__ import annotations
 
 import csv
-import hashlib
-import hmac
 import io
 import json
 import re
 from typing import Any, Literal
-from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
@@ -18,6 +15,8 @@ from prismuv_api.auth import generate_api_token
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
 from prismuv_api.scheduler import sync_telemetry_to_autosite_hub
+from prismuv_api.security import safe_http_request, validate_public_http_url
+from prismuv_api.webhooks import send_single_webhook
 
 
 class CreateSiteRequest(BaseModel):
@@ -88,32 +87,6 @@ class UpdateWebhookRequest(BaseModel):
 def _require_write_token(user: dict[str, Any]) -> None:
     if user.get("token_scope") == "read":
         raise HTTPException(status_code=403, detail="Read-only API token cannot mutate resources")
-
-
-def _validate_http_url(raw: str) -> str:
-    candidate = raw.strip()
-    if not candidate.startswith(("http://", "https://")):
-        raise HTTPException(status_code=400, detail="URL must start with http:// or https://")
-    parsed = urlparse(candidate)
-    if not parsed.netloc:
-        raise HTTPException(status_code=400, detail="Invalid target URL")
-    return candidate
-
-
-def _format_webhook_payload(hook: dict[str, Any], message: str, site_id: str | None) -> dict[str, Any]:
-    channel = hook.get("channel_type") or "generic"
-    if channel == "slack":
-        return {"text": f"[PrismUV Observatory] {message}"}
-    if channel == "discord":
-        return {"content": f"**PrismUV Observatory** — {message}"}
-    if channel == "feishu":
-        return {"msg_type": "text", "content": {"text": f"[PrismUV Observatory] {message}"}}
-    return {
-        "source": "prismuv",
-        "event": "webhook_test",
-        "site_id": site_id,
-        "message": message,
-    }
 
 
 def _slugify_site_id(raw: str) -> str:
@@ -466,22 +439,23 @@ def create_sites_router(
             raw_url = f"https://{domains[0]}/"
         elif not raw_url.startswith(("http://", "https://")):
             raw_url = f"https://{raw_url}"
-        target_url = _validate_http_url(raw_url)
+        target_url = validate_public_http_url(raw_url)
 
         reachable = False
         status_code = 0
         html = ""
         error_msg = ""
         try:
-            with httpx.Client(
-                follow_redirects=True,
+            resp = safe_http_request(
+                "GET",
+                target_url,
                 timeout=8.0,
+                max_redirects=3,
                 headers={"User-Agent": "PrismUV-InstallVerifier/2.0"},
-            ) as client:
-                resp = client.get(target_url)
-                status_code = resp.status_code
-                reachable = 200 <= status_code < 400
-                html = resp.text[:400_000]
+            )
+            status_code = resp.status_code
+            reachable = 200 <= status_code < 400
+            html = resp.text[:400_000]
         except httpx.HTTPError as exc:
             error_msg = str(exc)
 
@@ -589,7 +563,7 @@ def create_sites_router(
         _require_write_token(user)
         if body.site_id:
             require_site_access(body.site_id, user, write=True)
-        clean_url = _validate_http_url(body.url)
+        clean_url = validate_public_http_url(body.url)
         hook = repo.create_webhook(
             user_id=user["id"],
             site_id=body.site_id,
@@ -632,31 +606,14 @@ def create_sites_router(
         hook = repo.get_webhook(user["id"], webhook_id)
         if not hook:
             raise HTTPException(status_code=404, detail="Webhook not found")
-        payload = _format_webhook_payload(
+        return send_single_webhook(
+            repo,
             hook,
-            f"Test ping from PrismUV webhook '{hook['name']}'",
-            hook.get("site_id"),
+            event_type="webhook_test",
+            message=f"Test ping from PrismUV webhook '{hook['name']}'",
+            site_id=hook.get("site_id"),
+            raise_on_unsafe_url=True,
         )
-        raw_body = json.dumps(payload).encode("utf-8")
-        headers = {"Content-Type": "application/json", "User-Agent": "PrismUV-Webhook/2.0"}
-        secret = hook.get("secret") or ""
-        if secret:
-            sig = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
-            headers["X-PrismUV-Signature"] = f"sha256={sig}"
-
-        delivered = False
-        status_code = 0
-        error_msg = ""
-        try:
-            with httpx.Client(timeout=6.0) as client:
-                resp = client.post(hook["url"], content=raw_body, headers=headers)
-                status_code = resp.status_code
-                delivered = 200 <= status_code < 300
-        except httpx.HTTPError as exc:
-            error_msg = str(exc)
-
-        repo.record_webhook_delivery(webhook_id, status_code)
-        return {"delivered": delivered, "status_code": status_code, "error": error_msg}
 
     # ---------------- Scoped API Tokens ----------------
 

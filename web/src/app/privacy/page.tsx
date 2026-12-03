@@ -6,7 +6,7 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy — PrismUV',
+  title: 'Privacy Policy',
   description:
     'How PrismUV handles Google OAuth credentials, zero-plaintext-IP SHA-256 analytics hashing, telemetry retention, and user data deletion.',
   alternates: {
