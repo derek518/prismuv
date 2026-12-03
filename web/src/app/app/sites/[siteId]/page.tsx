@@ -3,8 +3,8 @@
 import React, { use, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Download, ExternalLink, Search, Share2 } from 'lucide-react';
-import { AppShell } from '@/components/AppShell';
+import { ArrowRight, Download, ExternalLink, Search, Share2 } from 'lucide-react';
+import { AppShell, type SiteSubNavItem } from '@/components/AppShell';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { DualTrackPrismChart } from '@/components/DualTrackPrismChart';
 import { LiveTrafficMonitor } from '@/components/LiveTrafficMonitor';
@@ -32,29 +32,32 @@ import type {
   UserProfile,
 } from '@/lib/types';
 
-type TabKey = 'live' | 'dimensions' | 'funnels' | 'ivt' | 'geo' | 'health' | 'integrate';
+type TabKey = 'overview' | 'geo' | 'ivt' | 'funnels' | 'health' | 'live' | 'integrate';
 
 const PERIODS: PeriodKey[] = ['24h', 'today', '7d', '30d', '90d'];
 
-const DIMENSIONS: { key: string; en: string; zh: string }[] = [
-  { key: 'source', en: 'Source', zh: '来源域名' },
-  { key: 'channel', en: 'Channel Group', zh: '流量渠道' },
-  { key: 'ai_ref', en: 'AI Citation Source', zh: 'AI 引流引擎' },
+const QUICK_DIMS: { key: string; en: string; zh: string }[] = [
+  { key: 'source', en: 'Source', zh: '来源' },
+  { key: 'channel', en: 'Channel', zh: '渠道' },
+  { key: 'ai_ref', en: 'AI Referrals', zh: 'AI 引流' },
+  { key: 'utm_source', en: 'UTM', zh: 'UTM' },
+];
+
+const MORE_DIMS: { key: string; en: string; zh: string }[] = [
   { key: 'country', en: 'Country', zh: '国家/地区' },
   { key: 'region', en: 'Region', zh: '省/州' },
   { key: 'city', en: 'City', zh: '城市' },
-  { key: 'device', en: 'Device Type', zh: '设备类型' },
+  { key: 'device', en: 'Device', zh: '设备类型' },
   { key: 'browser', en: 'Browser', zh: '浏览器' },
-  { key: 'os', en: 'Operating System', zh: '操作系统' },
-  { key: 'screen_size', en: 'Viewport Size', zh: '屏幕尺寸' },
-  { key: 'utm_source', en: 'UTM Source', zh: 'UTM Source' },
+  { key: 'os', en: 'OS', zh: '操作系统' },
+  { key: 'screen_size', en: 'Viewport', zh: '屏幕尺寸' },
   { key: 'utm_medium', en: 'UTM Medium', zh: 'UTM Medium' },
   { key: 'utm_campaign', en: 'UTM Campaign', zh: 'UTM 活动' },
-  { key: 'entry_page', en: 'Entry Page', zh: '着陆入口页' },
-  { key: 'exit_page', en: 'Exit Page', zh: '跳出离开页' },
-  { key: 'goal', en: 'Events / Goals', zh: '自定义事件' },
+  { key: 'entry_page', en: 'Entry Page', zh: '入口落地页' },
+  { key: 'exit_page', en: 'Exit Page', zh: '离开页面' },
+  { key: 'goal', en: 'Custom Events', zh: '自定义事件' },
   { key: 'outbound', en: 'Outbound Links', zh: '出站外链' },
-  { key: 'downloads', en: 'File Downloads', zh: '文件下载' },
+  { key: 'downloads', en: 'Downloads', zh: '文件下载' },
 ];
 
 export default function SiteObservatoryPage({
@@ -67,17 +70,9 @@ export default function SiteObservatoryPage({
   const { tr } = useI18n();
 
   const [period, setPeriod] = useState<PeriodKey>('7d');
-  const [tab, setTab] = useState<TabKey>('live');
-
-  useEffect(() => {
-    try {
-      const qTab = new URLSearchParams(window.location.search).get('tab');
-      if (qTab && ['live', 'dimensions', 'funnels', 'ivt', 'geo', 'health', 'integrate'].includes(qTab)) {
-        setTab(qTab as TabKey);
-      }
-    } catch {}
-  }, []);
+  const [tab, setTab] = useState<TabKey>('overview');
   const [dim, setDim] = useState<string>('source');
+  const [techDim, setTechDim] = useState<'device' | 'browser' | 'os'>('device');
   const [pageFilter, setPageFilter] = useState('');
 
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -89,6 +84,7 @@ export default function SiteObservatoryPage({
   const [geo, setGeo] = useState<GeoCountryRow[]>([]);
   const [pages, setPages] = useState<SitePageRow[]>([]);
   const [breakdown, setBreakdown] = useState<BreakdownRow[]>([]);
+  const [techRows, setTechRows] = useState<BreakdownRow[]>([]);
   const [quality, setQuality] = useState<QualityResponse | null>(null);
   const [sim, setSim] = useState<AdGuardSimulation | null>(null);
   const [crawlers, setCrawlers] = useState<CrawlersResponse | null>(null);
@@ -96,6 +92,26 @@ export default function SiteObservatoryPage({
 
   const [proofOpen, setProofOpen] = useState(false);
   const [drawerSession, setDrawerSession] = useState<string | null>(null);
+
+  useEffect(() => {
+    try {
+      const qTab = new URLSearchParams(window.location.search).get('tab');
+      if (qTab === 'dimensions') {
+        setTab('overview');
+      } else if (qTab && ['overview', 'geo', 'ivt', 'funnels', 'health', 'live', 'integrate'].includes(qTab)) {
+        setTab(qTab as TabKey);
+      }
+    } catch {}
+  }, []);
+
+  const selectTab = (next: TabKey) => {
+    setTab(next);
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', next);
+      window.history.replaceState(null, '', url.toString());
+    } catch {}
+  };
 
   useEffect(() => {
     let active = true;
@@ -108,7 +124,7 @@ export default function SiteObservatoryPage({
         `/v1/sites/${siteId}/timeseries?period=${period}`
       ),
       apiFetch<{ countries: GeoCountryRow[] }>(`/v1/sites/${siteId}/geo?period=${period}`),
-      apiFetch<{ pages: SitePageRow[] }>(`/v1/sites/${siteId}/pages?period=${period}&limit=60`),
+      apiFetch<{ pages: SitePageRow[] }>(`/v1/sites/${siteId}/pages?period=${period}&limit=40`),
       apiFetch<QualityResponse>(`/v1/sites/${siteId}/quality?period=${period}`),
       apiFetch<AdGuardSimulation>(`/v1/sites/${siteId}/adguard/simulate?period=${period}`),
       apiFetch<CrawlersResponse>(`/v1/sites/${siteId}/crawlers?period=${period}`),
@@ -153,10 +169,16 @@ export default function SiteObservatoryPage({
   }, [siteId, period, router]);
 
   useEffect(() => {
-    apiFetch<{ items: BreakdownRow[] }>(`/v1/sites/${siteId}/breakdown?period=${period}&dim=${dim}&limit=30`)
+    apiFetch<{ items: BreakdownRow[] }>(`/v1/sites/${siteId}/breakdown?period=${period}&dim=${dim}&limit=15`)
       .then((res) => setBreakdown(res.items || []))
       .catch(() => {});
   }, [siteId, period, dim]);
+
+  useEffect(() => {
+    apiFetch<{ items: BreakdownRow[] }>(`/v1/sites/${siteId}/breakdown?period=${period}&dim=${techDim}&limit=8`)
+      .then((res) => setTechRows(res.items || []))
+      .catch(() => {});
+  }, [siteId, period, techDim]);
 
   const filteredPages = useMemo(() => {
     const q = pageFilter.trim().toLowerCase();
@@ -179,14 +201,20 @@ export default function SiteObservatoryPage({
     );
   };
 
-  const tabs: { key: TabKey; label: string }[] = [
-    { key: 'live', label: tr('Live Pulse', '实时脉冲') },
-    { key: 'dimensions', label: tr('Pages & Dimensions', '页面与多维分析') },
-    { key: 'funnels', label: tr('Funnels & Goals', '转化漏斗与目标') },
-    { key: 'ivt', label: tr('IVT Shield & AdGuard', '反爬与 AdGuard') },
-    { key: 'geo', label: tr('AI & GEO Radar', 'AI 与 GEO 雷达') },
-    { key: 'health', label: tr('Runtime Health', '崩溃与性能 Vitals') },
-    { key: 'integrate', label: tr('Integrate, Test & AI', '接码、自检与 AI') },
+  const siteSubNav: SiteSubNavItem[] = [
+    { key: 'overview', label: tr('Overview', '核心总览'), active: tab === 'overview', onClick: () => selectTab('overview') },
+    { key: 'geo', label: tr('Search & GEO', '搜索词与 GEO'), active: tab === 'geo', onClick: () => selectTab('geo') },
+    { key: 'ivt', label: tr('AdGuard & IVT', '广告防作弊'), active: tab === 'ivt', onClick: () => selectTab('ivt') },
+    { key: 'funnels', label: tr('Funnels & Goals', '转化漏斗与目标'), active: tab === 'funnels', onClick: () => selectTab('funnels') },
+    {
+      key: 'health',
+      label: tr('Errors & Vitals', '报错与性能'),
+      active: tab === 'health',
+      onClick: () => selectTab('health'),
+      badge: overview?.open_js_errors ? overview.open_js_errors : undefined,
+    },
+    { key: 'live', label: tr('Live Stream', '30m 实时流'), active: tab === 'live', onClick: () => selectTab('live') },
+    { key: 'integrate', label: tr('Install & Export', '接码与导出'), active: tab === 'integrate', onClick: () => selectTab('integrate') },
   ];
 
   const actions = (
@@ -218,202 +246,319 @@ export default function SiteObservatoryPage({
     </>
   );
 
+  const maxDimUv = Math.max(1, ...breakdown.map((r) => r.clean_uv));
+  const maxTechUv = Math.max(1, ...techRows.map((r) => r.clean_uv));
+  const totalTechUv = Math.max(1, techRows.reduce((acc, r) => acc + r.clean_uv, 0));
+
   return (
     <AppShell
       user={user}
       sites={sites}
       activeSiteId={siteId}
+      siteSubNav={siteSubNav}
       title={site?.name || siteId}
       subtitle={site ? `${site.domains.join(' · ')} · AdGuard: ${site.adguard_mode}` : tr('Loading telemetry...', '加载监控中...')}
       actions={actions}
     >
       <div className="space-y-6">
-        {/* Persistent Hairline KPI Strip */}
-        <div className="panel grid grid-cols-2 divide-y divide-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
-          <div className="p-4">
-            <div className="text-[12px] text-[var(--ink-muted)]">{tr('Verified Human UV', '真实人类 UV')}</div>
-            <div className="font-display mt-0.5 text-[1.55rem] font-bold text-[var(--spec-human)]">
-              <AnimatedNumber value={overview?.clean_uv ?? 0} />
-            </div>
-          </div>
-          <div className="p-4">
-            <div className="text-[12px] text-[var(--ink-muted)]">{tr('Optical Purity', '流量纯净度')}</div>
-            <div className="font-display mt-0.5 text-[1.55rem] font-bold">
-              <AnimatedNumber value={overview?.purity_pct ?? 100} format="percent" />
-            </div>
-          </div>
-          <div className="p-4">
-            <div className="text-[12px] text-[var(--ink-muted)]">{tr('Conversion Rate', '核心转化率')}</div>
-            <div className="font-display mt-0.5 text-[1.55rem] font-bold">
-              <AnimatedNumber value={overview?.conversion_rate ?? 0} format="percent" />
-            </div>
-          </div>
-          <div className="p-4">
-            <div className="text-[12px] text-[var(--ink-muted)]">{tr('Avg Dwell', '平均停留')}</div>
-            <div className="font-display tabular mt-0.5 text-[1.55rem] font-bold">
-              {formatDuration(overview?.avg_duration_ms ?? 0)}
-            </div>
-          </div>
-          <div className="p-4">
-            <div className="text-[12px] text-[var(--ink-muted)]">{tr('AI Edge Crawls', 'AI 边缘抓取')}</div>
-            <div className="font-display mt-0.5 text-[1.55rem] font-bold text-[var(--spec-crawler)]">
-              <AnimatedNumber value={overview?.edge_ai_crawls ?? 0} />
-            </div>
-          </div>
-          <div className="p-4">
-            <div className="text-[12px] text-[var(--ink-muted)]">{tr('Open JS Errors', '未解决报错')}</div>
-            <div
-              className="font-display mt-0.5 text-[1.55rem] font-bold"
-              style={{ color: (overview?.open_js_errors ?? 0) > 0 ? 'var(--spec-bot)' : 'var(--ink-primary)' }}
-            >
-              <AnimatedNumber value={overview?.open_js_errors ?? 0} format="raw" />
-            </div>
-          </div>
-        </div>
-
-        {/* Spectrum Timeseries Chart */}
-        <div className="panel p-5">
-          <DualTrackPrismChart buckets={timeseries} releases={releases} height={265} />
-        </div>
-
-        {/* 7-Tab Switcher */}
-        <div className="flex flex-wrap items-center gap-1.5 border-b border-[var(--border-hairline)] pb-3">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setTab(t.key)}
-              className={`rounded-lg px-3.5 py-2 text-[13px] font-semibold transition-colors ${
-                tab === t.key
-                  ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
-                  : 'border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-              }`}
-            >
-              {t.label}
-            </button>
-          ))}
-        </div>
-
-        {/* TAB 1: LIVE PULSE */}
-        {tab === 'live' && (
+        {/* VIEW 1: OVERVIEW (Default Plausible-Style Dashboard) */}
+        {tab === 'overview' && (
           <div className="space-y-6">
-            <LiveTrafficMonitor siteId={siteId} onSelectSession={setDrawerSession} />
-            <LiveWorldPulseMap countries={geo} compact />
-          </div>
-        )}
-
-        {/* TAB 2: PAGES & DIMENSIONS */}
-        {tab === 'dimensions' && (
-          <div className="space-y-6">
-            <div className="panel overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
-                <h2 className="text-[15.5px] font-semibold">{tr('Top Verified Pages', '热门页面真实转化榜')}</h2>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[12.5px]">
-                    <Search className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
-                    <input
-                      aria-label={tr('Filter page path', '筛选页面路径')}
-                      value={pageFilter}
-                      onChange={(e) => setPageFilter(e.target.value)}
-                      placeholder={tr('Filter path...', '筛选路径...')}
-                      className="w-36 bg-transparent outline-none"
-                    />
-                  </div>
-                  <a href={csvExportUrl(siteId, 'pages', period)} className="btn-secondary text-[12px]">
-                    <Download className="h-3.5 w-3.5" />
-                    {tr('Export Pages CSV', '导出页面 CSV')}
-                  </a>
+            {/* Compact 6-KPI Hairline Strip */}
+            <div className="panel grid grid-cols-2 divide-y divide-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
+              <div className="p-3.5">
+                <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Verified Human UV', '真实人类 UV')}</div>
+                <div className="font-display mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
+                  <AnimatedNumber value={overview?.clean_uv ?? 0} />
                 </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[13px]">
-                  <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-                    <tr>
-                      <th className="px-4 py-2.5">{tr('Path', '页面路径')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Human UV', '人类 UV')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Raw PV', '原始 PV')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Dwell', '平均停留')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Scroll', '深度')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Conv %', '转化率')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('JS Err', '报错')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-hairline)]">
-                    {filteredPages.map((p) => (
-                      <tr key={p.path}>
-                        <td className="max-w-[260px] truncate px-4 py-2.5 font-mono text-[12px]">{p.path}</td>
-                        <td className="tabular px-4 py-2.5 text-right font-semibold text-[var(--spec-human)]">{formatCompact(p.clean_uv)}</td>
-                        <td className="tabular px-4 py-2.5 text-right text-[var(--ink-secondary)]">{formatCompact(p.raw_pv)}</td>
-                        <td className="tabular px-4 py-2.5 text-right">{formatDuration(p.avg_duration_ms)}</td>
-                        <td className="tabular px-4 py-2.5 text-right">{p.avg_scroll}%</td>
-                        <td className="tabular px-4 py-2.5 text-right font-semibold">{p.conversion_rate}%</td>
-                        <td className="tabular px-4 py-2.5 text-right font-mono" style={{ color: p.open_js_errors > 0 ? 'var(--spec-bot)' : 'var(--ink-muted)' }}>
-                          {p.open_js_errors}
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+              <div className="p-3.5">
+                <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Optical Purity', '流量纯净度')}</div>
+                <div className="font-display mt-0.5 text-[1.45rem] font-bold">
+                  <AnimatedNumber value={overview?.purity_pct ?? 100} format="percent" />
+                </div>
+              </div>
+              <div className="p-3.5">
+                <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Conversion Rate', '核心转化率')}</div>
+                <div className="font-display mt-0.5 text-[1.45rem] font-bold">
+                  <AnimatedNumber value={overview?.conversion_rate ?? 0} format="percent" />
+                </div>
+              </div>
+              <div className="p-3.5">
+                <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Avg Dwell', '平均停留')}</div>
+                <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold">
+                  {formatDuration(overview?.avg_duration_ms ?? 0)}
+                </div>
+              </div>
+              <div className="p-3.5">
+                <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('AI Edge Crawls', 'AI 边缘抓取')}</div>
+                <div className="font-display mt-0.5 text-[1.45rem] font-bold text-[var(--spec-crawler)]">
+                  <AnimatedNumber value={overview?.edge_ai_crawls ?? 0} />
+                </div>
+              </div>
+              <div className="p-3.5">
+                <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Open JS Errors', '未解决报错')}</div>
+                <div
+                  className="font-display mt-0.5 text-[1.45rem] font-bold"
+                  style={{ color: (overview?.open_js_errors ?? 0) > 0 ? 'var(--spec-bot)' : 'var(--ink-primary)' }}
+                >
+                  <AnimatedNumber value={overview?.open_js_errors ?? 0} format="raw" />
+                </div>
               </div>
             </div>
 
-            <div className="panel overflow-hidden">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
-                <div className="flex flex-wrap gap-1.5">
-                  {DIMENSIONS.map((d) => (
-                    <button
-                      key={d.key}
-                      type="button"
-                      onClick={() => setDim(d.key)}
-                      className={`rounded-md px-2.5 py-1 text-[12px] font-medium ${
-                        dim === d.key
+            {/* Spectrum Timeseries Chart */}
+            <div className="panel p-4 sm:p-5">
+              <DualTrackPrismChart buckets={timeseries} releases={releases} height={215} />
+            </div>
+
+            {/* Plausible-Style 2x2 Analytics Grid */}
+            <div className="grid gap-6 lg:grid-cols-2">
+              {/* Top Left: Top Pages */}
+              <div className="panel flex flex-col overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-3.5">
+                  <h2 className="text-[15px] font-semibold">{tr('Top Verified Pages', '热门页面与转化率')}</h2>
+                  <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 text-[12px]">
+                      <Search className="h-3 w-3 text-[var(--ink-muted)]" />
+                      <input
+                        aria-label={tr('Filter page path', '筛选页面路径')}
+                        value={pageFilter}
+                        onChange={(e) => setPageFilter(e.target.value)}
+                        placeholder={tr('Filter...', '筛选...')}
+                        className="w-24 bg-transparent outline-none"
+                      />
+                    </div>
+                    <a href={csvExportUrl(siteId, 'pages', period)} className="btn-secondary text-[12px]">
+                      <Download className="h-3.5 w-3.5" />
+                      CSV
+                    </a>
+                  </div>
+                </div>
+                <div className="flex-1 overflow-x-auto">
+                  {filteredPages.length === 0 ? (
+                    <div className="p-8 text-center text-[13px] text-[var(--ink-muted)]">
+                      {tr('No verified page visits in this window yet.', '当前时间窗口暂无页面访问数据。')}
+                    </div>
+                  ) : (
+                    <table className="w-full text-left text-[13px]">
+                      <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                        <tr>
+                          <th className="px-4 py-2">{tr('Path', '页面路径')}</th>
+                          <th className="px-3 py-2 text-right">{tr('UV', '人类 UV')}</th>
+                          <th className="px-3 py-2 text-right">{tr('Conv', '转化')}</th>
+                          <th className="px-3 py-2 text-right">{tr('Dwell', '停留')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-[var(--border-hairline)]">
+                        {filteredPages.slice(0, 10).map((p) => (
+                          <tr key={p.path}>
+                            <td className="max-w-[220px] truncate px-4 py-2 font-mono text-[12px]">{p.path}</td>
+                            <td className="tabular px-3 py-2 text-right font-semibold text-[var(--spec-human)]">
+                              {formatCompact(p.clean_uv)}
+                            </td>
+                            <td className="tabular px-3 py-2 text-right font-semibold">{p.conversion_rate}%</td>
+                            <td className="tabular px-3 py-2 text-right text-[var(--ink-secondary)]">
+                              {formatDuration(p.avg_duration_ms)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  )}
+                </div>
+              </div>
+
+              {/* Top Right: Acquisition & Dimensions (4 quick pills + dropdown selector) */}
+              <div className="panel flex flex-col overflow-hidden">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
+                  <div className="flex flex-wrap items-center gap-1">
+                    {QUICK_DIMS.map((d) => (
+                      <button
+                        key={d.key}
+                        type="button"
+                        onClick={() => setDim(d.key)}
+                        className={`rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors ${
+                          dim === d.key
+                            ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                            : 'text-[var(--ink-secondary)] hover:bg-[var(--bg-inset)]'
+                        }`}
+                      >
+                        {tr(d.en, d.zh)}
+                      </button>
+                    ))}
+                    <select
+                      aria-label={tr('More dimensions', '更多维度')}
+                      value={MORE_DIMS.some((m) => m.key === dim) ? dim : ''}
+                      onChange={(e) => {
+                        if (e.target.value) setDim(e.target.value);
+                      }}
+                      className={`rounded-md border border-[var(--border-hairline)] px-2 py-1 text-[12px] font-medium outline-none ${
+                        MORE_DIMS.some((m) => m.key === dim)
                           ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
-                          : 'border border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
+                          : 'bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
                       }`}
                     >
-                      {tr(d.en, d.zh)}
-                    </button>
-                  ))}
+                      <option value="">{tr('More dims...', '更多维度...')}</option>
+                      {MORE_DIMS.map((d) => (
+                        <option key={d.key} value={d.key}>
+                          {tr(d.en, d.zh)}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <a href={csvExportUrl(siteId, 'sources', period)} className="btn-secondary shrink-0 text-[12px]">
+                    <Download className="h-3.5 w-3.5" />
+                    CSV
+                  </a>
                 </div>
-                <a href={csvExportUrl(siteId, 'sources', period)} className="btn-secondary shrink-0 text-[12px]">
-                  <Download className="h-3.5 w-3.5" />
-                  CSV
-                </a>
+                <div className="flex-1 overflow-x-auto">
+                  {breakdown.length === 0 ? (
+                    <div className="p-8 text-center text-[13px] text-[var(--ink-muted)]">
+                      {tr('No breakdown items recorded in this window.', '当前维度暂无流量数据。')}
+                    </div>
+                  ) : (
+                    <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
+                      {breakdown.slice(0, 10).map((row) => {
+                        const pct = Math.max(4, Math.round((row.clean_uv / maxDimUv) * 100));
+                        return (
+                          <div key={row.key} className="relative px-4 py-2.5">
+                            <div
+                              className="pointer-events-none absolute inset-y-1 left-2 rounded bg-[var(--spec-human-soft)] opacity-45"
+                              style={{ width: `calc(${pct}% - 16px)` }}
+                            />
+                            <div className="relative flex items-center justify-between gap-3">
+                              <span className="truncate font-mono text-[12px] font-medium text-[var(--ink-primary)]">
+                                {row.key}
+                              </span>
+                              <span className="tabular shrink-0 font-mono text-[12px]">
+                                <span className="font-semibold text-[var(--spec-human)]">{formatCompact(row.clean_uv)} UV</span>
+                                <span className="ml-2 text-[var(--ink-muted)]">{row.conversion_rate}%</span>
+                                {row.revenue_usd > 0 && (
+                                  <span className="ml-2 text-[var(--ink-primary)]">${row.revenue_usd.toFixed(0)}</span>
+                                )}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[13px]">
-                  <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-                    <tr>
-                      <th className="px-4 py-2.5">{tr('Dimension Value', '维度细分项')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Human UV', '人类 UV')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Raw PV', '原始 PV')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Conv %', '转化率')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Revenue', '归因收入')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-hairline)]">
-                    {breakdown.map((row) => (
-                      <tr key={row.key}>
-                        <td className="px-4 py-2.5 font-mono text-[12px] font-medium">{row.key}</td>
-                        <td className="tabular px-4 py-2.5 text-right font-semibold text-[var(--spec-human)]">{formatCompact(row.clean_uv)}</td>
-                        <td className="tabular px-4 py-2.5 text-right text-[var(--ink-secondary)]">{formatCompact(row.raw_pv)}</td>
-                        <td className="tabular px-4 py-2.5 text-right">{row.conversion_rate}%</td>
-                        <td className="tabular px-4 py-2.5 text-right font-mono">${row.revenue_usd.toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+
+              {/* Bottom Left: Global Pulse Map */}
+              <LiveWorldPulseMap countries={geo} compact />
+
+              {/* Bottom Right: Devices / Browser / OS & Quick Navigation */}
+              <div className="panel flex flex-col justify-between overflow-hidden">
+                <div>
+                  <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
+                    <h2 className="text-[15px] font-semibold">{tr('Devices & Client Stack', '设备、浏览器与系统环境')}</h2>
+                    <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[11.5px]">
+                      {(
+                        [
+                          ['device', tr('Device', '设备')],
+                          ['browser', tr('Browser', '浏览器')],
+                          ['os', tr('OS', '系统')],
+                        ] as const
+                      ).map(([k, lbl]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setTechDim(k)}
+                          className={`rounded px-2 py-0.5 font-medium ${
+                            techDim === k ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+                          }`}
+                        >
+                          {lbl}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
+                    {techRows.length === 0 ? (
+                      <div className="p-8 text-center text-[13px] text-[var(--ink-muted)]">
+                        {tr('No client telemetry captured yet.', '暂无客户端设备统计。')}
+                      </div>
+                    ) : (
+                      techRows.slice(0, 6).map((r) => {
+                        const share = Math.round((r.clean_uv / totalTechUv) * 100);
+                        const barW = Math.max(4, Math.round((r.clean_uv / maxTechUv) * 100));
+                        return (
+                          <div key={r.key} className="space-y-1 px-5 py-2.5">
+                            <div className="flex items-center justify-between text-[12.5px]">
+                              <span className="font-medium text-[var(--ink-primary)]">{r.key}</span>
+                              <span className="tabular font-mono text-[var(--ink-secondary)]">
+                                {formatCompact(r.clean_uv)} UV · {share}%
+                              </span>
+                            </div>
+                            <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-inset)]">
+                              <div className="h-full rounded-full bg-[var(--spec-crawler)]" style={{ width: `${barW}%` }} />
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-inset)] px-5 py-3 text-[12.5px]">
+                  <button
+                    type="button"
+                    onClick={() => selectTab('geo')}
+                    className="inline-flex items-center gap-1.5 font-semibold text-[var(--spec-human)] hover:underline"
+                  >
+                    {tr('Open Search Keywords, GSC & GEO Audit', '查看 Google 搜索词、CPC 与 GEO 体检')}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectTab('ivt')}
+                    className="font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                  >
+                    {tr('Inspect AdGuard Rules ->', '查看反爬拦截 ->')}
+                  </button>
+                </div>
               </div>
             </div>
           </div>
         )}
 
-        {/* TAB 3: FUNNELS & GOALS */}
-        {tab === 'funnels' && <SiteFunnelsTab siteId={siteId} period={period} />}
+        {/* VIEW 2: SEARCH & GEO (Directly Above the Fold!) */}
+        {tab === 'geo' && site && (
+          <SiteGeoTab site={site} period={period} crawlers={crawlers} />
+        )}
 
-        {/* TAB 4: IVT SHIELD & ADGUARD */}
+        {/* VIEW 3: ADGUARD & IVT SHIELD (Directly Above the Fold) */}
         {tab === 'ivt' && (
           <div className="space-y-6">
+            <div className="panel grid grid-cols-2 divide-y divide-[var(--border-hairline)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+              <div className="p-4">
+                <div className="text-[12px] text-[var(--ink-muted)]">{tr('Optical Purity', '流量纯净度')}</div>
+                <div className="font-display tabular mt-0.5 text-[1.5rem] font-bold text-[var(--spec-human)]">
+                  {overview?.purity_pct ?? 100}%
+                </div>
+              </div>
+              <div className="p-4">
+                <div className="text-[12px] text-[var(--ink-muted)]">{tr('Clean Human Hits', '干净人类 PV')}</div>
+                <div className="font-display tabular mt-0.5 text-[1.5rem] font-bold">
+                  {formatCompact(quality?.verdicts.clean ?? overview?.clean_pv ?? 0)}
+                </div>
+              </div>
+              <div className="p-4">
+                <div className="text-[12px] text-[var(--ink-muted)]">{tr('Suspect Proxies', '灰产可疑代理')}</div>
+                <div className="font-display tabular mt-0.5 text-[1.5rem] font-bold text-[var(--spec-suspect)]">
+                  {formatCompact(quality?.verdicts.suspect ?? overview?.suspect_pv ?? 0)}
+                </div>
+              </div>
+              <div className="p-4">
+                <div className="text-[12px] text-[var(--ink-muted)]">{tr('Confirmed Bots', '确认拦截机器')}</div>
+                <div className="font-display tabular mt-0.5 text-[1.5rem] font-bold text-[var(--spec-bot)]">
+                  {formatCompact(quality?.verdicts.bot ?? overview?.bot_pv ?? 0)}
+                </div>
+              </div>
+            </div>
+
             {site && sim && (
               <AdGuardSimulator
                 siteId={site.site_id}
@@ -498,12 +643,10 @@ export default function SiteObservatoryPage({
           </div>
         )}
 
-        {/* TAB 5: AI & GEO RADAR */}
-        {tab === 'geo' && site && (
-          <SiteGeoTab site={site} period={period} crawlers={crawlers} />
-        )}
+        {/* VIEW 4: FUNNELS & GOALS */}
+        {tab === 'funnels' && <SiteFunnelsTab siteId={siteId} period={period} />}
 
-        {/* TAB 6: RUNTIME HEALTH */}
+        {/* VIEW 5: ERRORS & WEB VITALS */}
         {tab === 'health' && (
           <div className="space-y-6">
             <div className="panel grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
@@ -577,7 +720,12 @@ export default function SiteObservatoryPage({
           </div>
         )}
 
-        {/* TAB 7: INTEGRATE, TEST & AI */}
+        {/* VIEW 6: LIVE 30M STREAM */}
+        {tab === 'live' && (
+          <LiveTrafficMonitor siteId={siteId} onSelectSession={setDrawerSession} />
+        )}
+
+        {/* VIEW 7: INSTALL & EXPORT */}
         {tab === 'integrate' && site && (
           <SiteIntegrateTab site={site} onSiteUpdated={(s) => setSite(s)} />
         )}

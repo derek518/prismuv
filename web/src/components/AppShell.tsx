@@ -24,10 +24,19 @@ import { useI18n } from '@/components/I18nProvider';
 import { apiFetch } from '@/lib/api';
 import type { SiteConfig, UserProfile } from '@/lib/types';
 
+export interface SiteSubNavItem {
+  key: string;
+  label: string;
+  active: boolean;
+  onClick: () => void;
+  badge?: string | number;
+}
+
 interface AppShellProps {
   user: UserProfile | null;
   sites: SiteConfig[];
   activeSiteId?: string;
+  siteSubNav?: SiteSubNavItem[];
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
@@ -38,6 +47,7 @@ export function AppShell({
   user,
   sites,
   activeSiteId,
+  siteSubNav,
   title,
   subtitle,
   actions,
@@ -122,29 +132,56 @@ export function AppShell({
             <span>{tr('Observatories', '监控站点列表')}</span>
             <span className="tabular font-mono">{sites.length}</span>
           </div>
-          <div className="max-h-56 space-y-1 overflow-y-auto pr-1">
+          <div className="max-h-[22rem] space-y-1 overflow-y-auto pr-1">
             {sites.map((s) => {
               const isAct = activeSiteId === s.site_id || pathname === `/app/sites/${s.site_id}`;
               return (
-                <Link
-                  key={s.site_id}
-                  href={`/app/sites/${s.site_id}`}
-                  className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-[12.5px] transition-colors ${
-                    isAct
-                      ? 'bg-[var(--rail-active)] font-semibold text-white'
-                      : 'text-[var(--rail-muted)] hover:bg-white/5 hover:text-white'
-                  }`}
-                >
-                  <span className="flex min-w-0 items-center gap-2">
-                    <span
-                      className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                        isAct ? 'bg-[#10B981]' : 'bg-[#4E6D76]'
-                      }`}
-                    />
-                    <span className="truncate">{s.name}</span>
-                  </span>
-                  <Globe className="h-3 w-3 shrink-0 opacity-60" />
-                </Link>
+                <div key={s.site_id}>
+                  <Link
+                    href={`/app/sites/${s.site_id}`}
+                    className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-[12.5px] transition-colors ${
+                      isAct
+                        ? 'bg-[var(--rail-active)] font-semibold text-white'
+                        : 'text-[var(--rail-muted)] hover:bg-white/5 hover:text-white'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          isAct ? 'bg-[#10B981]' : 'bg-[#4E6D76]'
+                        }`}
+                      />
+                      <span className="truncate">{s.name}</span>
+                    </span>
+                    <Globe className="h-3 w-3 shrink-0 opacity-60" />
+                  </Link>
+                  {isAct && siteSubNav && siteSubNav.length > 0 && (
+                    <div className="ml-3 mt-1 space-y-0.5 border-l border-[var(--rail-border)] pl-2.5">
+                      {siteSubNav.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => {
+                            item.onClick();
+                            setMobileOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[12px] transition-colors ${
+                            item.active
+                              ? 'bg-white/10 font-semibold text-[#34D399]'
+                              : 'text-[var(--rail-muted)] hover:bg-white/5 hover:text-white'
+                          }`}
+                        >
+                          <span className="truncate">{item.label}</span>
+                          {item.badge !== undefined && item.badge !== '' && Number(item.badge) !== 0 && (
+                            <span className="ml-1.5 rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FB7185]">
+                              {item.badge}
+                            </span>
+                          )}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               );
             })}
           </div>
@@ -252,6 +289,24 @@ export function AppShell({
 
             {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
           </div>
+          {siteSubNav && siteSubNav.length > 0 && (
+            <div className="flex items-center gap-1.5 overflow-x-auto border-t border-[var(--border-hairline)] px-4 py-2 lg:hidden">
+              {siteSubNav.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={item.onClick}
+                  className={`shrink-0 rounded-md px-2.5 py-1 text-[12px] font-semibold transition-colors ${
+                    item.active
+                      ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                      : 'border border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="prism-hairline opacity-65" />
         </header>
 
