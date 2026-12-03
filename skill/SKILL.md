@@ -78,7 +78,7 @@ const allowAds = window.__prismVerdict ? (window.__prismVerdict.shadow || window
 
 ---
 
-## 4. Open REST API & MCP Usage for AI Agents (26 MCP Tools)
+## 4. Open REST API & MCP Usage for AI Agents (30 MCP Tools)
 
 All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`) created under **Settings -> API Tokens**:
 
@@ -98,6 +98,8 @@ All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`)
 - `GET /v1/sites/{site_id}/errors?period=7d` — Release-grouped JS errors & P75 LCP/INP/CLS
 - `GET /v1/billing/status` & `POST /v1/billing/checkout` — Workspace plan quotas & Stripe billing
 - `POST /v1/sites/{site_id}/verify-install` — Live HTML tag & SDK bundle validator (detects Cloudflare Worker `fail_open` stubs; returns `sdk_live`, `sdk_fail_open`, `sdk_url`, `sdk_status_code`)
+- `GET /v1/sites/{site_id}/copilot/tasks`, `POST /v1/sites/{site_id}/copilot/generate`, `PATCH /v1/sites/{site_id}/copilot/tasks/{task_id}` — Growth Copilot P0–P2 action plan & Before/After impact tracking
+- `POST /v1/sites/{site_id}/copilot/generate-assets` — Generate deployable `llms.txt`, `FAQPage` JSON-LD & `SoftwareApplication` JSON-LD
 - `POST /v1/sites/{site_id}/self-test` — 6-point infrastructure & ingestion diagnostic check
 
 ### Connect PrismUV MCP (`prismuv-mcp`)

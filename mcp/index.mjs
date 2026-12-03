@@ -337,6 +337,55 @@ const TOOLS = [
       required: ['site_id'],
     },
   },
+  {
+    name: 'generate_growth_plan',
+    description: 'Scan live telemetry, SDK delivery (including fail_open detection), GEO audits, keywords, GSC quick wins & JS errors to generate prioritized optimization tasks (requires write token).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        include_install_check: { type: 'boolean', description: 'Verify live HTML & SDK bundle during scan (default false)' },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'list_growth_tasks',
+    description: 'List prioritized Growth Copilot optimization tasks, ready AI fix prompts, and Before/After impact metrics.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        status: { type: 'string', description: 'all | open | applied | dismissed' },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'update_growth_task',
+    description: 'Mark a Growth Copilot optimization task applied (capturing telemetry baseline) or dismissed/reopened (requires write token).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        task_id: { type: 'string' },
+        status: { type: 'string', description: 'open | applied | dismissed' },
+        applied_release_tag: { type: 'string' },
+      },
+      required: ['site_id', 'task_id', 'status'],
+    },
+  },
+  {
+    name: 'generate_geo_assets',
+    description: 'Generate ready-to-deploy llms.txt, FAQPage JSON-LD (from PAA/keywords), and SoftwareApplication JSON-LD for a site.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+      },
+      required: ['site_id'],
+    },
+  },
 ];
 
 function config() {
@@ -362,10 +411,10 @@ async function apiGet(path, params = {}) {
   return JSON.parse(txt);
 }
 
-async function apiPost(path, body = {}) {
+async function apiWrite(method, path, body = {}) {
   const { base, token } = config();
   const res = await fetch(new URL(base + path), {
-    method: 'POST',
+    method,
     headers: {
       authorization: `Bearer ${token}`,
       'content-type': 'application/json',
@@ -377,6 +426,9 @@ async function apiPost(path, body = {}) {
   if (!res.ok) throw new Error(`HTTP ${res.status}: ${txt.slice(0, 200)}`);
   return JSON.parse(txt);
 }
+
+const apiPost = (path, body = {}) => apiWrite('POST', path, body);
+const apiPatch = (path, body = {}) => apiWrite('PATCH', path, body);
 
 async function runTool(name, args = {}) {
   const period = args.period || '7d';
@@ -460,6 +512,20 @@ async function runTool(name, args = {}) {
       });
     case 'get_gsc_queries':
       return apiGet(`/v1/sites/${sid()}/gsc/queries`, { limit: args.limit || 100 });
+    case 'generate_growth_plan':
+      return apiPost(`/v1/sites/${sid()}/copilot/generate`, {
+        include_install_check: Boolean(args.include_install_check),
+      });
+    case 'list_growth_tasks':
+      return apiGet(`/v1/sites/${sid()}/copilot/tasks`, { status: args.status || 'all' });
+    case 'update_growth_task':
+      if (!args.task_id) throw new Error('task_id is required');
+      return apiPatch(`/v1/sites/${sid()}/copilot/tasks/${encodeURIComponent(args.task_id)}`, {
+        status: args.status || 'applied',
+        applied_release_tag: args.applied_release_tag,
+      });
+    case 'generate_geo_assets':
+      return apiPost(`/v1/sites/${sid()}/copilot/generate-assets`, {});
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

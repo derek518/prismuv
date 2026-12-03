@@ -118,6 +118,8 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `GET /v1/sites/{{site_id}}/export.csv?period=7d&kind=pages|sources|crawlers|errors`
 - `POST /v1/sites/{{site_id}}/self-test` — 6-point pipeline verification
 - `POST /v1/sites/{{site_id}}/verify-install` — Live HTML tag & SDK bundle validator (detects Worker `fail_open` stubs)
+- `GET /v1/sites/{{site_id}}/copilot/tasks` | `POST /v1/sites/{{site_id}}/copilot/generate` | `PATCH /v1/sites/{{site_id}}/copilot/tasks/{{task_id}}` — Growth Copilot optimization backlog & Before/After impact tracking
+- `POST /v1/sites/{{site_id}}/copilot/generate-assets` — Generate deployable `llms.txt`, `FAQPage` JSON-LD, and `SoftwareApplication` JSON-LD
 - `GET /v1/billing/status` | `POST /v1/billing/checkout` | `POST /v1/billing/portal`
 - `GET / POST / PATCH / DELETE /v1/webhooks`
 """
@@ -155,8 +157,8 @@ Works natively with Claude Code, Cursor, Windsurf, and OpenAI Codex CLI:
 }}
 ```
 
-## 3. Available MCP Tools (26 Tools)
-- `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`, `run_geo_audit`, `get_geo_audits`, `list_keywords`, `add_keywords`, `check_keywords`, `pull_ranked_keywords`, `enrich_keywords_serp`, `get_gsc_queries`.
+## 3. Available MCP Tools (30 Tools)
+- `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`, `run_geo_audit`, `get_geo_audits`, `list_keywords`, `add_keywords`, `check_keywords`, `pull_ranked_keywords`, `enrich_keywords_serp`, `get_gsc_queries`, `generate_growth_plan`, `list_growth_tasks`, `update_growth_task`, `generate_geo_assets`.
 
 ## 4. One-Shot AI Coding Prompt
 Paste this prompt into Cursor / Claude Code / Codex:

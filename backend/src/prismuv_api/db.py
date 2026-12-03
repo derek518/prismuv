@@ -5,6 +5,7 @@ import json
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
+from uuid import UUID
 
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -3440,6 +3441,214 @@ class PrismRepository:
             return int(
                 conn.execute("SELECT COUNT(*)::int AS c FROM gsc_query_metrics WHERE site_id = %s", (site_id,)).fetchone()["c"]
             )
+
+    def list_all_active_sites(self) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT site_id, name, domains, adguard_mode
+                FROM sites
+                WHERE status = 'active'
+                ORDER BY created_at ASC
+                """
+            ).fetchall()
+
+    @staticmethod
+    def _normalize_growth_row(r: dict[str, Any]) -> dict[str, Any]:
+        return {
+            "id": str(r["id"]),
+            "site_id": r["site_id"],
+            "fingerprint": r["fingerprint"],
+            "category": r["category"],
+            "priority": r["priority"],
+            "status": r["status"],
+            "target_path": r["target_path"],
+            "title": r["title"],
+            "summary": r["summary"],
+            "expected_impact": r["expected_impact"],
+            "evidence": r.get("evidence") or {},
+            "action_steps": r.get("action_steps") or [],
+            "ai_prompt": r.get("ai_prompt") or "",
+            "code_snippet": r.get("code_snippet") or "",
+            "applied_release_tag": r.get("applied_release_tag"),
+            "applied_at": r["applied_at"].isoformat() if r.get("applied_at") else None,
+            "baseline_metrics": r.get("baseline_metrics") or {},
+            "created_at": r["created_at"].isoformat() if r.get("created_at") else None,
+            "updated_at": r["updated_at"].isoformat() if r.get("updated_at") else None,
+        }
+
+    def upsert_growth_recommendations(self, site_id: str, items: list[dict[str, Any]]) -> int:
+        if not items:
+            return 0
+        count = 0
+        with self.pool.connection() as conn:
+            for item in items:
+                fp = str(item.get("fingerprint") or "").strip()[:160]
+                if not fp:
+                    continue
+                conn.execute(
+                    """
+                    INSERT INTO growth_recommendations (
+                        site_id, fingerprint, category, priority, status,
+                        target_path, title, summary, expected_impact,
+                        evidence, action_steps, ai_prompt, code_snippet
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb, %s::jsonb, %s, %s)
+                    ON CONFLICT (site_id, fingerprint) DO UPDATE SET
+                        category = EXCLUDED.category,
+                        priority = EXCLUDED.priority,
+                        status = growth_recommendations.status,
+                        target_path = EXCLUDED.target_path,
+                        title = EXCLUDED.title,
+                        summary = EXCLUDED.summary,
+                        expected_impact = EXCLUDED.expected_impact,
+                        evidence = EXCLUDED.evidence,
+                        action_steps = EXCLUDED.action_steps,
+                        ai_prompt = EXCLUDED.ai_prompt,
+                        code_snippet = EXCLUDED.code_snippet,
+                        updated_at = NOW()
+                    """,
+                    (
+                        site_id,
+                        fp,
+                        str(item.get("category") or "content_gap")[:40],
+                        str(item.get("priority") or "P1")[:8],
+                        str(item.get("status") or "open")[:16],
+                        str(item.get("target_path") or "/")[:256],
+                        str(item.get("title") or "")[:240],
+                        str(item.get("summary") or "")[:2000],
+                        str(item.get("expected_impact") or "")[:300],
+                        json.dumps(item.get("evidence") or {}),
+                        json.dumps(item.get("action_steps") or []),
+                        str(item.get("ai_prompt") or "")[:6000],
+                        str(item.get("code_snippet") or "")[:12000],
+                    ),
+                )
+                count += 1
+            conn.commit()
+        return count
+
+    def list_growth_recommendations(
+        self,
+        site_id: str,
+        *,
+        status: str | None = None,
+        limit: int = 100,
+    ) -> list[dict[str, Any]]:
+        status_filter = status if status in {"open", "applied", "dismissed"} else None
+        with self.pool.connection() as conn:
+            if status_filter:
+                rows = conn.execute(
+                    """
+                    SELECT id::text AS id, site_id, fingerprint, category, priority, status,
+                           target_path, title, summary, expected_impact, evidence, action_steps,
+                           ai_prompt, code_snippet, applied_release_tag, applied_at,
+                           baseline_metrics, created_at, updated_at
+                    FROM growth_recommendations
+                    WHERE site_id = %s AND status = %s
+                    ORDER BY
+                        CASE priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 ELSE 2 END,
+                        updated_at DESC
+                    LIMIT %s
+                    """,
+                    (site_id, status_filter, limit),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    """
+                    SELECT id::text AS id, site_id, fingerprint, category, priority, status,
+                           target_path, title, summary, expected_impact, evidence, action_steps,
+                           ai_prompt, code_snippet, applied_release_tag, applied_at,
+                           baseline_metrics, created_at, updated_at
+                    FROM growth_recommendations
+                    WHERE site_id = %s
+                    ORDER BY
+                        CASE status WHEN 'open' THEN 0 WHEN 'applied' THEN 1 ELSE 2 END,
+                        CASE priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 ELSE 2 END,
+                        updated_at DESC
+                    LIMIT %s
+                    """,
+                    (site_id, limit),
+                ).fetchall()
+        return [self._normalize_growth_row(r) for r in rows]
+
+    def update_growth_recommendation(
+        self,
+        site_id: str,
+        task_id: str,
+        *,
+        status: str,
+        applied_release_tag: str | None = None,
+        baseline_metrics: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        try:
+            UUID(task_id)
+        except ValueError:
+            return None
+        rel_val = str(applied_release_tag).strip()[:64] if applied_release_tag else None
+        base_json = json.dumps(baseline_metrics) if baseline_metrics is not None else None
+        with self.pool.connection() as conn:
+            if status == "applied":
+                row = conn.execute(
+                    """
+                    UPDATE growth_recommendations
+                    SET status = 'applied',
+                        applied_at = NOW(),
+                        applied_release_tag = COALESCE(%s, applied_release_tag),
+                        baseline_metrics = COALESCE(%s::jsonb, baseline_metrics),
+                        updated_at = NOW()
+                    WHERE site_id = %s AND id = %s::uuid
+                    RETURNING id::text AS id, site_id, fingerprint, category, priority, status,
+                              target_path, title, summary, expected_impact, evidence, action_steps,
+                              ai_prompt, code_snippet, applied_release_tag, applied_at,
+                              baseline_metrics, created_at, updated_at
+                    """,
+                    (rel_val, base_json, site_id, task_id),
+                ).fetchone()
+            elif status == "open":
+                row = conn.execute(
+                    """
+                    UPDATE growth_recommendations
+                    SET status = 'open',
+                        applied_at = NULL,
+                        updated_at = NOW()
+                    WHERE site_id = %s AND id = %s::uuid
+                    RETURNING id::text AS id, site_id, fingerprint, category, priority, status,
+                              target_path, title, summary, expected_impact, evidence, action_steps,
+                              ai_prompt, code_snippet, applied_release_tag, applied_at,
+                              baseline_metrics, created_at, updated_at
+                    """,
+                    (site_id, task_id),
+                ).fetchone()
+            else:
+                row = conn.execute(
+                    """
+                    UPDATE growth_recommendations
+                    SET status = 'dismissed',
+                        updated_at = NOW()
+                    WHERE site_id = %s AND id = %s::uuid
+                    RETURNING id::text AS id, site_id, fingerprint, category, priority, status,
+                              target_path, title, summary, expected_impact, evidence, action_steps,
+                              ai_prompt, code_snippet, applied_release_tag, applied_at,
+                              baseline_metrics, created_at, updated_at
+                    """,
+                    (site_id, task_id),
+                ).fetchone()
+            conn.commit()
+        return self._normalize_growth_row(row) if row else None
+
+    def delete_growth_recommendation(self, site_id: str, task_id: str) -> bool:
+        try:
+            UUID(task_id)
+        except ValueError:
+            return False
+        with self.pool.connection() as conn:
+            cur = conn.execute(
+                "DELETE FROM growth_recommendations WHERE site_id = %s AND id = %s::uuid",
+                (site_id, task_id),
+            )
+            conn.commit()
+            return cur.rowcount > 0
 
     def list_all_gsc_connections(self) -> list[dict[str, Any]]:
         with self.pool.connection() as conn:

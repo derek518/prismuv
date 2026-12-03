@@ -45,6 +45,7 @@ class FakeRepo:
         self.provider_usage: dict[tuple[str, str], dict[str, Any]] = {}
         self.gsc_connections: dict[str, dict[str, Any]] = {}
         self.gsc_queries: dict[str, list[dict[str, Any]]] = {}
+        self.growth_recs: dict[str, dict[str, dict[str, Any]]] = {}
 
     def close(self) -> None:
         pass
@@ -238,6 +239,31 @@ class FakeRepo:
 
     def get_site_geo_map(self, site_id: str, period: str = "7d") -> list[dict[str, Any]]:
         return [{"country": "US", "clean_uv": 12, "raw_pv": 18, "bot_pv": 1, "edge_crawls": 3}]
+
+    def get_site_overview(self, site_id: str, period: str = "7d") -> dict[str, Any]:
+        open_errs = len([e for e in self.js_errors if e.get("site_id") == site_id and e.get("status", "open") == "open"])
+        return {
+            "clean_uv": 42,
+            "clean_pv": 60,
+            "raw_pv": 85,
+            "purity_pct": 70.6,
+            "conversion_rate": 45.0,
+            "avg_duration_ms": 34000,
+            "edge_ai_crawls": 12,
+            "open_js_errors": open_errs,
+        }
+
+    def get_site_pages(self, site_id: str, period: str = "7d", limit: int = 30) -> list[dict[str, Any]]:
+        return [
+            {"path": "/tools/merge-pdf", "clean_uv": 24, "clean_pv": 30, "raw_pv": 34, "avg_duration_ms": 38000, "avg_scroll": 78, "goal_conversions": 10, "conversion_rate": 41.7, "open_js_errors": 0},
+            {"path": "/tools/heic-to-jpg", "clean_uv": 14, "clean_pv": 18, "raw_pv": 20, "avg_duration_ms": 19000, "avg_scroll": 52, "goal_conversions": 1, "conversion_rate": 7.1, "open_js_errors": 1},
+        ][:limit]
+
+    def get_site_errors(self, site_id: str, period: str = "7d") -> dict[str, Any]:
+        return {
+            "errors": [e for e in self.js_errors if e.get("site_id") == site_id],
+            "vitals": {"lcp_p75": 980, "inp_p75": 42, "cls_p75": 0.02},
+        }
 
     def get_session_timeline(self, site_id: str, session_id: str) -> dict[str, Any] | None:
         if session_id != "s1":
@@ -658,6 +684,93 @@ class FakeRepo:
 
     def count_gsc_queries(self, site_id: str) -> int:
         return len(self.gsc_queries.get(site_id) or [])
+
+    def list_all_active_sites(self) -> list[dict[str, Any]]:
+        return [s for s in self.sites.values() if s.get("status", "active") == "active"]
+
+    def upsert_growth_recommendations(self, site_id: str, items: list[dict[str, Any]]) -> int:
+        bucket = self.growth_recs.setdefault(site_id, {})
+        cnt = 0
+        for item in items:
+            fp = str(item.get("fingerprint") or "").strip()
+            if not fp:
+                continue
+            existing = next((v for v in bucket.values() if v["fingerprint"] == fp), None)
+            if existing:
+                existing.update({
+                    "category": item.get("category") or existing["category"],
+                    "priority": item.get("priority") or existing["priority"],
+                    "target_path": item.get("target_path") or existing["target_path"],
+                    "title": item.get("title") or existing["title"],
+                    "summary": item.get("summary") or "",
+                    "expected_impact": item.get("expected_impact") or "",
+                    "evidence": item.get("evidence") or {},
+                    "action_steps": item.get("action_steps") or [],
+                    "ai_prompt": item.get("ai_prompt") or "",
+                    "code_snippet": item.get("code_snippet") or "",
+                    "updated_at": "2026-12-03T09:30:00+00:00",
+                })
+            else:
+                tid = f"00000000-0000-0000-0000-{len(bucket) + 1:012d}"
+                bucket[tid] = {
+                    "id": tid,
+                    "site_id": site_id,
+                    "fingerprint": fp,
+                    "category": item.get("category") or "content_gap",
+                    "priority": item.get("priority") or "P1",
+                    "status": item.get("status") or "open",
+                    "target_path": item.get("target_path") or "/",
+                    "title": item.get("title") or "",
+                    "summary": item.get("summary") or "",
+                    "expected_impact": item.get("expected_impact") or "",
+                    "evidence": item.get("evidence") or {},
+                    "action_steps": item.get("action_steps") or [],
+                    "ai_prompt": item.get("ai_prompt") or "",
+                    "code_snippet": item.get("code_snippet") or "",
+                    "applied_release_tag": None,
+                    "applied_at": None,
+                    "baseline_metrics": {},
+                    "created_at": "2026-12-03T09:30:00+00:00",
+                    "updated_at": "2026-12-03T09:30:00+00:00",
+                }
+            cnt += 1
+        return cnt
+
+    def list_growth_recommendations(self, site_id: str, *, status: str | None = None, limit: int = 100) -> list[dict[str, Any]]:
+        rows = list((self.growth_recs.get(site_id) or {}).values())
+        if status in {"open", "applied", "dismissed"}:
+            rows = [r for r in rows if r["status"] == status]
+        status_rank = {"open": 0, "applied": 1, "dismissed": 2}
+        prio_rank = {"P0": 0, "P1": 1, "P2": 2}
+        rows.sort(key=lambda r: (status_rank.get(r["status"], 9), prio_rank.get(r["priority"], 9)))
+        return [dict(r) for r in rows[:limit]]
+
+    def update_growth_recommendation(
+        self,
+        site_id: str,
+        task_id: str,
+        *,
+        status: str,
+        applied_release_tag: str | None = None,
+        baseline_metrics: dict[str, Any] | None = None,
+    ) -> dict[str, Any] | None:
+        row = (self.growth_recs.get(site_id) or {}).get(task_id)
+        if not row:
+            return None
+        row["status"] = status
+        row["updated_at"] = "2026-12-03T09:35:00+00:00"
+        if status == "applied":
+            row["applied_at"] = "2026-12-03T09:35:00+00:00"
+            if applied_release_tag:
+                row["applied_release_tag"] = applied_release_tag
+            if baseline_metrics is not None:
+                row["baseline_metrics"] = baseline_metrics
+        elif status == "open":
+            row["applied_at"] = None
+        return dict(row)
+
+    def delete_growth_recommendation(self, site_id: str, task_id: str) -> bool:
+        return (self.growth_recs.get(site_id) or {}).pop(task_id, None) is not None
 
 
 def test_scoring_layers_and_crawlers() -> None:
@@ -1497,3 +1610,150 @@ def test_verify_install_rejects_fail_open_stub_and_accepts_live_sdk() -> None:
             assert d_next["sdk_live"] is True
             assert d_next["sdk_url"] == "https://lokadrop.com/s/lokadrop/prismuv.js"
             assert d_next["verified"] is True
+
+
+def test_growth_copilot_generate_apply_and_assets() -> None:
+    from unittest.mock import MagicMock, patch
+    from prismuv_api.scheduler import check_active_sites_sdk_health
+
+    repo = FakeRepo()
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+    )
+    app = create_app(cfg, repo=repo)
+    with TestClient(app) as client:
+        assert client.post(
+            "/auth/login",
+            json={"email": "admin@prismuv.com", "password": "AdminPassword!123"},
+        ).status_code == 200
+
+        # Seed diverse signals: GEO audit issue, keyword gap + PAA, GSC Quick Win, open JS error
+        repo.save_geo_audit("lokadrop", {
+            "url": "https://lokadrop.com/",
+            "path": "/",
+            "overall_score": 62,
+            "access_score": 15,
+            "schema_score": 0,
+            "citability_score": 25,
+            "signal_score": 22,
+            "http_status": 200,
+            "title": "LokaDrop Tools",
+            "meta_description": "Browser-local PDF & image tools.",
+            "word_count": 210,
+            "schema_types": [],
+            "bot_access": {"GPTBot": "allowed", "ClaudeBot": "blocked"},
+            "checks": [
+                {"id": "llms_txt", "passed": False, "detail": "HTTP 404"},
+                {"id": "json_ld", "passed": False, "detail": "No structured schema"},
+                {"id": "meta_description", "passed": True, "detail": "OK"},
+                {"id": "ssr_words", "passed": False, "detail": "210 words"},
+            ],
+            "recommendations": [],
+            "metrics": {},
+        })
+        added = repo.upsert_site_keywords("lokadrop", [{
+            "keyword": "merge pdf free",
+            "target_path": "/tools/merge-pdf",
+            "search_volume": 18100,
+            "cpc_usd": 2.35,
+        }])
+        repo.update_keyword_serp_enrichment(
+            "lokadrop",
+            added[0]["id"],
+            google_rank=8,
+            top_competitors=[{"domain": "ilovepdf.com"}],
+            paa_questions=[
+                {"question": "How to merge PDF files privately without uploading?", "snippet": "Run locally in your browser."},
+                {"question": "Is LokaDrop merge PDF free?", "snippet": "Yes, 100% client-side and free."},
+            ],
+            update_rank=True,
+        )
+        repo.replace_gsc_query_metrics("lokadrop", [{
+            "query": "merge pdf offline",
+            "page": "/tools/merge-pdf",
+            "clicks": 35,
+            "impressions": 420,
+            "ctr": 0.083,
+            "position": 6.4,
+        }])
+        repo.js_errors.append({
+            "id": 9,
+            "site_id": "lokadrop",
+            "release_tag": "lokadrop-v1",
+            "path": "/tools/heic-to-jpg",
+            "fingerprint": "heic-cap-err",
+            "message": "RangeError: Buffer size exceeded",
+            "filename": "chunk.js",
+            "lineno": 42,
+            "occurrences": 7,
+            "browser": "Chrome",
+            "os": "macOS",
+            "first_seen_at": "2026-12-03T08:00:00+00:00",
+            "last_seen_at": "2026-12-03T08:30:00+00:00",
+            "status": "open",
+        })
+
+        # Mock live install returning fail_open stub during generate
+        html_doc = '<html><head><script defer src="/_t/f.js" data-site="lokadrop"></script></head></html>'
+        stub_js = "window.pvuv=window.pvuv||function(){};window.pvuv.track=function(){};window.__prismVerdict={verdict:'clean',allow_ads:true,mode:'fail_open'};"
+
+        def make_resp(text: str) -> MagicMock:
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.text = text
+            return resp
+
+        with (
+            patch("prismuv_api.routes.sites.validate_public_http_url", side_effect=lambda u: u),
+            patch("prismuv_api.routes.sites.safe_http_request", side_effect=[make_resp(html_doc), make_resp(stub_js)]),
+        ):
+            gen = client.post("/v1/sites/lokadrop/copilot/generate", json={"include_install_check": True})
+        assert gen.status_code == 200
+        gjson = gen.json()
+        cats = {t["category"] for t in gjson["tasks"]}
+        assert {"sdk_health", "geo_citability", "seo_quick_win", "content_gap", "technical_error"} <= cats
+        assert gjson["summary"]["p0_open"] >= 2
+
+        # Mark first task applied and confirm status persists on re-generate
+        first_id = gjson["tasks"][0]["id"]
+        upd = client.patch(
+            f"/v1/sites/lokadrop/copilot/tasks/{first_id}",
+            json={"status": "applied", "applied_release_tag": "lokadrop-v2"},
+        )
+        assert upd.status_code == 200
+        utask = upd.json()["task"]
+        assert utask["status"] == "applied"
+        assert utask["applied_release_tag"] == "lokadrop-v2"
+        assert utask["baseline_metrics"]["geo_score"] == 62
+        assert utask["impact_delta"] is not None
+
+        regen = client.post("/v1/sites/lokadrop/copilot/generate", json={"include_install_check": False})
+        assert regen.status_code == 200
+        reloaded = next(t for t in regen.json()["tasks"] if t["id"] == first_id)
+        assert reloaded["status"] == "applied"
+
+        # Generate llms.txt & JSON-LD assets
+        assets_res = client.post("/v1/sites/lokadrop/copilot/generate-assets")
+        assert assets_res.status_code == 200
+        assets = assets_res.json()
+        assert "# LokaDrop" in assets["llms_txt"]
+        assert "merge pdf free" in assets["llms_txt"]
+        assert assets["source_counts"]["paa_questions"] == 2
+        faq_json = assets["json_ld_faq"].split("\n", 1)[1].rsplit("\n", 1)[0]
+        app_json = assets["json_ld_app"].split("\n", 1)[1].rsplit("\n", 1)[0]
+        assert json.loads(faq_json)["@type"] == "FAQPage"
+        assert json.loads(app_json)["@type"] == "SoftwareApplication"
+
+        # Daily scheduler check_active_sites_sdk_health flags fail_open sites
+        with (
+            patch("prismuv_api.routes.sites.validate_public_http_url", side_effect=lambda u: u),
+            patch(
+                "prismuv_api.routes.sites.safe_http_request",
+                side_effect=[make_resp(html_doc), make_resp(stub_js), make_resp(html_doc), make_resp(stub_js)],
+            ),
+        ):
+            assert check_active_sites_sdk_health(repo) >= 1

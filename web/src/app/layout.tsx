@@ -45,14 +45,14 @@ export const metadata: Metadata = {
     siteName: 'PrismUV',
     title: 'PrismUV — Split Noisy Traffic into Pure Human Truth',
     description:
-      '1-line single-JS telemetry (<4KB gzip), 3-layer IVT bot separation, Fail-Open AdGuard, AI crawler GEO radar, conversion funnels, and 26-tool MCP server.',
+      '1-line single-JS telemetry (<4KB gzip), 3-layer IVT bot separation, Fail-Open AdGuard, AI crawler GEO radar, conversion funnels, and 30-tool MCP server.',
     url: siteBase,
   },
   twitter: {
     card: 'summary_large_image',
     title: 'PrismUV — Optical Web Analytics & AdSense Guard',
     description:
-      '1-line JS installation, real human UV filtering, ChatGPT/Perplexity GEO attribution, and 26 MCP tools.',
+      '1-line JS installation, real human UV filtering, ChatGPT/Perplexity GEO attribution, and 30 MCP tools.',
   },
 };
 

@@ -542,3 +542,73 @@ export interface BillingStatusResponse {
   };
   plans: PlanTierInfo[];
 }
+
+export interface GrowthTaskImpactDelta {
+  clean_uv_delta: number;
+  conversion_rate_delta: number;
+  geo_score_delta: number | null;
+  open_js_errors_delta: number;
+}
+
+export interface GrowthTaskRow {
+  id: string;
+  site_id: string;
+  fingerprint: string;
+  category: string;
+  priority: 'P0' | 'P1' | 'P2' | string;
+  status: 'open' | 'applied' | 'dismissed' | string;
+  target_path: string;
+  title: string;
+  summary: string;
+  expected_impact: string;
+  evidence: Record<string, unknown>;
+  action_steps: string[];
+  ai_prompt: string;
+  code_snippet: string;
+  applied_release_tag: string | null;
+  applied_at: string | null;
+  baseline_metrics: {
+    clean_uv?: number;
+    conversion_rate?: number;
+    open_js_errors?: number;
+    geo_score?: number | null;
+  };
+  impact_delta: GrowthTaskImpactDelta | null;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface CopilotCurrentMetrics {
+  clean_uv: number;
+  conversion_rate: number;
+  open_js_errors: number;
+  geo_score: number | null;
+}
+
+export interface CopilotTasksResponse {
+  site_id: string;
+  tasks: GrowthTaskRow[];
+  summary: {
+    total: number;
+    open: number;
+    p0_open: number;
+    applied: number;
+    dismissed: number;
+  };
+  current_metrics: CopilotCurrentMetrics;
+}
+
+export interface CopilotAssetsResponse {
+  site_id: string;
+  domain: string;
+  llms_txt: string;
+  json_ld_faq: string;
+  json_ld_app: string;
+  ai_apply_prompt: string;
+  source_counts: {
+    keywords: number;
+    paa_questions: number;
+    pages: number;
+    has_geo_audit: boolean;
+  };
+}

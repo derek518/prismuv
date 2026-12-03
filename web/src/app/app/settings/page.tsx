@@ -120,7 +120,7 @@ export default function WorkspaceSettingsPage() {
           url: whUrl.trim(),
           channel_type: whChannel,
           site_id: whSite || null,
-          events: ['ivt_spike', 'js_error_new', 'daily_digest'],
+          events: ['ivt_spike', 'js_error_new', 'sdk_fail_open', 'daily_digest'],
         }),
       });
       setWebhooks((prev) => [res.webhook, ...prev]);

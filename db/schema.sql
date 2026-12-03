@@ -478,3 +478,29 @@ CREATE TABLE IF NOT EXISTS gsc_query_metrics (
 );
 
 CREATE INDEX IF NOT EXISTS idx_gsc_query_metrics_site ON gsc_query_metrics(site_id, clicks DESC, impressions DESC);
+
+-- 15. Phase 3B Growth Copilot & Autonomous GEO/SEO Optimization Work Orders
+CREATE TABLE IF NOT EXISTS growth_recommendations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    fingerprint TEXT NOT NULL,
+    category TEXT NOT NULL,
+    priority TEXT NOT NULL DEFAULT 'P1',
+    status TEXT NOT NULL DEFAULT 'open',
+    target_path TEXT NOT NULL DEFAULT '/',
+    title TEXT NOT NULL,
+    summary TEXT NOT NULL DEFAULT '',
+    expected_impact TEXT NOT NULL DEFAULT '',
+    evidence JSONB NOT NULL DEFAULT '{}'::jsonb,
+    action_steps JSONB NOT NULL DEFAULT '[]'::jsonb,
+    ai_prompt TEXT NOT NULL DEFAULT '',
+    code_snippet TEXT NOT NULL DEFAULT '',
+    applied_release_tag TEXT,
+    applied_at TIMESTAMPTZ,
+    baseline_metrics JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (site_id, fingerprint)
+);
+
+CREATE INDEX IF NOT EXISTS idx_growth_recs_site ON growth_recommendations(site_id, status, priority, updated_at DESC);

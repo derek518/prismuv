@@ -265,9 +265,9 @@ export function LiveWorldPulseMap({
         {/* Ranked Country List */}
         <div className="flex flex-col justify-between bg-[#040B14]/60 p-3.5 lg:col-span-4">
           <div className="space-y-1">
-            <div className="flex items-center justify-between border-b border-white/10 pb-2 text-[12px] font-semibold uppercase tracking-wider text-[#A4C1CA]">
-              <span>{tr('Region', '地区')}</span>
-              <span>{tr('Clean UV / AI / Bot', '真访客 / AI / 机器')}</span>
+            <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2 text-[12px] font-semibold uppercase tracking-wider text-[#A4C1CA]">
+              <span className="whitespace-nowrap">{tr('Region', '地区')}</span>
+              <span className="whitespace-nowrap">{tr('Clean UV / AI / Bot', '真访客 / AI / 机器')}</span>
             </div>
             {mapped.length === 0 ? (
               <div className="py-8 text-center text-[13px] text-[#A4C1CA]">

@@ -12,6 +12,7 @@ import { LiveWorldPulseMap } from '@/components/LiveWorldPulseMap';
 import { AdGuardSimulator } from '@/components/AdGuardSimulator';
 import { SessionTimelineDrawer } from '@/components/SessionTimelineDrawer';
 import { SocialProofCardModal } from '@/components/SocialProofCardModal';
+import { SiteCopilotTab } from '@/components/site/SiteCopilotTab';
 import { SiteFunnelsTab } from '@/components/site/SiteFunnelsTab';
 import { SiteGeoTab } from '@/components/site/SiteGeoTab';
 import { SiteIntegrateTab } from '@/components/site/SiteIntegrateTab';
@@ -32,7 +33,7 @@ import type {
   UserProfile,
 } from '@/lib/types';
 
-type TabKey = 'overview' | 'geo' | 'ivt' | 'funnels' | 'health' | 'live' | 'integrate';
+type TabKey = 'overview' | 'geo' | 'copilot' | 'ivt' | 'funnels' | 'health' | 'live' | 'integrate';
 
 const PERIODS: PeriodKey[] = ['24h', 'today', '7d', '30d', '90d'];
 
@@ -89,6 +90,7 @@ export default function SiteObservatoryPage({
   const [sim, setSim] = useState<AdGuardSimulation | null>(null);
   const [crawlers, setCrawlers] = useState<CrawlersResponse | null>(null);
   const [errors, setErrors] = useState<ErrorsResponse | null>(null);
+  const [copilotOpenCount, setCopilotOpenCount] = useState<number>(0);
 
   const [proofOpen, setProofOpen] = useState(false);
   const [drawerSession, setDrawerSession] = useState<string | null>(null);
@@ -98,7 +100,7 @@ export default function SiteObservatoryPage({
       const qTab = new URLSearchParams(window.location.search).get('tab');
       if (qTab === 'dimensions') {
         setTab('overview');
-      } else if (qTab && ['overview', 'geo', 'ivt', 'funnels', 'health', 'live', 'integrate'].includes(qTab)) {
+      } else if (qTab && ['overview', 'geo', 'copilot', 'ivt', 'funnels', 'health', 'live', 'integrate'].includes(qTab)) {
         setTab(qTab as TabKey);
       }
     } catch {}
@@ -129,6 +131,7 @@ export default function SiteObservatoryPage({
       apiFetch<AdGuardSimulation>(`/v1/sites/${siteId}/adguard/simulate?period=${period}`),
       apiFetch<CrawlersResponse>(`/v1/sites/${siteId}/crawlers?period=${period}`),
       apiFetch<ErrorsResponse>(`/v1/sites/${siteId}/errors?period=${period}`),
+      apiFetch<{ summary?: { open?: number } }>(`/v1/sites/${siteId}/copilot/tasks?status=open`).catch(() => ({ summary: { open: 0 } })),
     ])
       .then(
         ([
@@ -143,6 +146,7 @@ export default function SiteObservatoryPage({
           simRes,
           crRes,
           errRes,
+          copRes,
         ]) => {
           if (!active) return;
           setUser(meRes.user);
@@ -157,6 +161,7 @@ export default function SiteObservatoryPage({
           setSim(simRes);
           setCrawlers(crRes);
           setErrors(errRes);
+          setCopilotOpenCount(Number(copRes?.summary?.open || 0));
         }
       )
       .catch((e: Error) => {
@@ -204,6 +209,13 @@ export default function SiteObservatoryPage({
   const siteSubNav: SiteSubNavItem[] = [
     { key: 'overview', label: tr('Overview', '核心总览'), active: tab === 'overview', onClick: () => selectTab('overview') },
     { key: 'geo', label: tr('Search & GEO', '搜索词与 GEO'), active: tab === 'geo', onClick: () => selectTab('geo') },
+    {
+      key: 'copilot',
+      label: tr('Growth Copilot', '增长副驾'),
+      active: tab === 'copilot',
+      onClick: () => selectTab('copilot'),
+      badge: copilotOpenCount > 0 ? copilotOpenCount : undefined,
+    },
     { key: 'ivt', label: tr('AdGuard & IVT', '广告防作弊'), active: tab === 'ivt', onClick: () => selectTab('ivt') },
     { key: 'funnels', label: tr('Funnels & Goals', '转化漏斗与目标'), active: tab === 'funnels', onClick: () => selectTab('funnels') },
     {
@@ -527,6 +539,11 @@ export default function SiteObservatoryPage({
         {/* VIEW 2: SEARCH & GEO (Directly Above the Fold!) */}
         {tab === 'geo' && site && (
           <SiteGeoTab site={site} period={period} crawlers={crawlers} />
+        )}
+
+        {/* VIEW 3: GROWTH COPILOT */}
+        {tab === 'copilot' && site && (
+          <SiteCopilotTab site={site} onTasksChanged={setCopilotOpenCount} />
         )}
 
         {/* VIEW 3: ADGUARD & IVT SHIELD (Directly Above the Fold) */}

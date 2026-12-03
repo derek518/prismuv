@@ -1,0 +1,577 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Any
+
+
+def _fp(prefix: str, key: str) -> str:
+    digest = hashlib.sha256(f"{prefix}:{key}".encode("utf-8")).hexdigest()[:20]
+    return f"{prefix}:{digest}"
+
+
+def _primary_host(site: dict[str, Any]) -> str:
+    domains = site.get("domains") or []
+    raw = str(domains[0] if domains else f"{site['site_id']}.com").strip()
+    return raw.removeprefix("https://").removeprefix("http://").split("/")[0] or f"{site['site_id']}.com"
+
+
+def build_sdk_health_task(site: dict[str, Any], install_check: dict[str, Any]) -> dict[str, Any] | None:
+    """Create a P0 sdk_health recommendation when live SDK verification fails or hits fail_open."""
+    if install_check.get("verified"):
+        return None
+    site_id = site["site_id"]
+    host = _primary_host(site)
+    sdk_url = str(install_check.get("sdk_url") or f"https://{host}/_t/f.js")
+    is_stub = bool(install_check.get("sdk_fail_open"))
+
+    if is_stub:
+        return {
+            "fingerprint": _fp("sdk_health", "fail_open_stub"),
+            "category": "sdk_health",
+            "priority": "P0",
+            "status": "open",
+            "target_path": "/",
+            "title": "Worker telemetry fell back to fail_open stub — real traffic is being dropped",
+            "summary": (
+                f"Checking {install_check.get('url')} detected the PrismUV tag pointing to {sdk_url}, "
+                "but the endpoint returned the empty fail_open stub. Live visitors and bots are not recorded."
+            ),
+            "expected_impact": "Restores 100% live human analytics, conversions & AdGuard protection",
+            "evidence": {
+                "url": install_check.get("url"),
+                "sdk_url": sdk_url,
+                "sdk_status_code": install_check.get("sdk_status_code"),
+                "sdk_fail_open": True,
+            },
+            "action_steps": [
+                'Set "vars": { "PRISMUV_UPSTREAM": "https://prismuv.com" } in wrangler.jsonc.',
+                "Sync PRISMUV_EDGE_SECRET via `npx wrangler secret put PRISMUV_EDGE_SECRET` and deploy the Worker.",
+                f"Verify `{sdk_url}` returns ~8KB live JS (not mode:'fail_open') using Verify Tag.",
+            ],
+            "ai_prompt": (
+                f"In this Cloudflare Worker repo for {host} (site_id={site_id}), ensure wrangler.jsonc defines "
+                '"vars": { "PRISMUV_UPSTREAM": "https://prismuv.com" }, verify /_t/f.js proxies to ${PRISMUV_UPSTREAM}/f.js, '
+                "redeploy with wrangler, and confirm POST /v1/sites/{site_id}/verify-install returns sdk_live=true."
+            ).replace("{site_id}", site_id),
+            "code_snippet": json.dumps(
+                {"vars": {"PRISMUV_UPSTREAM": "https://prismuv.com"}},
+                indent=2,
+            ),
+        }
+
+    return {
+        "fingerprint": _fp("sdk_health", "tag_or_sdk_missing"),
+        "category": "sdk_health",
+        "priority": "P0",
+        "status": "open",
+        "target_path": "/",
+        "title": "PrismUV tracking script missing or unreachable on homepage",
+        "summary": str(install_check.get("message") or f"Could not verify live SDK bundle on https://{host}/."),
+        "expected_impact": "Enables visitor, conversion, and JS crash collection",
+        "evidence": {
+            "url": install_check.get("url"),
+            "status_code": install_check.get("status_code"),
+            "has_script": install_check.get("has_script"),
+            "has_site_attr": install_check.get("has_site_attr"),
+            "sdk_live": install_check.get("sdk_live"),
+        },
+        "action_steps": [
+            f"Add `<script defer src=\"https://prismuv.com/s/{site_id}/prismuv.js\"></script>` to the root `<head>` or layout.",
+            "Deploy the frontend bundle and verify HTTP 200 on the script URL.",
+            "Run Verify Tag in PrismUV Install & Export to confirm `sdk_live: true`.",
+        ],
+        "ai_prompt": (
+            f"Add PrismUV tracking `<script defer src=\"https://prismuv.com/s/{site_id}/prismuv.js\"></script>` to "
+            f"the root layout of {host}, rebuild, and confirm POST /v1/sites/{site_id}/verify-install returns verified=true."
+        ),
+        "code_snippet": f'<script defer src="https://prismuv.com/s/{site_id}/prismuv.js"></script>',
+    }
+
+
+def _build_llms_txt(
+    site: dict[str, Any],
+    *,
+    geo_audit: dict[str, Any] | None,
+    keywords: list[dict[str, Any]],
+    pages: list[dict[str, Any]],
+) -> str:
+    host = _primary_host(site)
+    name = site.get("name") or host
+    desc = (
+        (geo_audit or {}).get("meta_description")
+        or (geo_audit or {}).get("title")
+        or f"{name} web utilities and interactive resources."
+    )
+    top_pages = [p.get("path") for p in pages[:8] if p.get("path")] or ["/"]
+    kw_paths = [k.get("target_path") for k in keywords[:8] if k.get("target_path")]
+    merged_paths: list[str] = []
+    for p in [*top_pages, *kw_paths]:
+        if p and p not in merged_paths:
+            merged_paths.append(str(p))
+
+    lines = [
+        f"# {name}",
+        "",
+        f"> {desc}",
+        "",
+        "## Primary Pages",
+    ]
+    for p in merged_paths[:10]:
+        lines.append(f"- https://{host}{p}")
+    if keywords:
+        lines.extend(["", "## Core Capabilities & Topics"])
+        for kw in keywords[:10]:
+            lines.append(f"- {kw['keyword']} (`https://{host}{kw.get('target_path') or '/'}`)")
+    lines.extend([
+        "",
+        "## AI Search & Indexing Policy",
+        "- OAI-SearchBot, ChatGPT-User, ClaudeBot, PerplexityBot, and Googlebot are permitted for public landing and tool pages.",
+    ])
+    return "\n".join(lines) + "\n"
+
+
+def _build_faq_jsonld(site: dict[str, Any], keywords: list[dict[str, Any]]) -> tuple[str, list[dict[str, str]]]:
+    host = _primary_host(site)
+    name = site.get("name") or host
+    seen_q: set[str] = set()
+    qa_pairs: list[dict[str, str]] = []
+
+    for kw in keywords:
+        for item in kw.get("paa_questions") or []:
+            q = str(item.get("question") or "").strip()
+            if not q or q.lower() in seen_q:
+                continue
+            seen_q.add(q.lower())
+            ans = str(item.get("snippet") or "").strip() or (
+                f"{name} helps visitors complete {kw['keyword']} directly in the browser on https://{host}{kw.get('target_path') or '/'}."
+            )
+            qa_pairs.append({"question": q, "answer": ans})
+            if len(qa_pairs) >= 6:
+                break
+        if len(qa_pairs) >= 6:
+            break
+
+    if not qa_pairs:
+        for kw in keywords[:3]:
+            topic = str(kw.get("keyword") or "").strip()
+            if not topic:
+                continue
+            qa_pairs.append({
+                "question": f"How does {name} handle {topic}?",
+                "answer": f"Visit https://{host}{kw.get('target_path') or '/'} to run {topic} cleanly without heavyweight setup.",
+            })
+
+    if not qa_pairs:
+        qa_pairs.append({
+            "question": f"What does {name} offer?",
+            "answer": f"{name} provides fast, privacy-respecting web tools accessible directly at https://{host}/.",
+        })
+
+    payload = {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+            {
+                "@type": "Question",
+                "name": item["question"],
+                "acceptedAnswer": {"@type": "Answer", "text": item["answer"]},
+            }
+            for item in qa_pairs
+        ],
+    }
+    snippet = '<script type="application/ld+json">\n' + json.dumps(payload, indent=2, ensure_ascii=False) + "\n</script>"
+    return snippet, qa_pairs
+
+
+def _build_app_jsonld(
+    site: dict[str, Any],
+    *,
+    geo_audit: dict[str, Any] | None,
+    keywords: list[dict[str, Any]],
+) -> str:
+    host = _primary_host(site)
+    name = site.get("name") or host
+    desc = (
+        (geo_audit or {}).get("meta_description")
+        or f"{name} online web application available at https://{host}/."
+    )
+    payload: dict[str, Any] = {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": name,
+        "url": f"https://{host}/",
+        "applicationCategory": "WebApplication",
+        "operatingSystem": "Web Browser",
+        "description": desc,
+        "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+    }
+    if keywords:
+        payload["keywords"] = ", ".join(str(k["keyword"]) for k in keywords[:8] if k.get("keyword"))
+    return '<script type="application/ld+json">\n' + json.dumps(payload, indent=2, ensure_ascii=False) + "\n</script>"
+
+
+def generate_geo_assets(
+    site: dict[str, Any],
+    *,
+    geo_audit: dict[str, Any] | None = None,
+    keywords: list[dict[str, Any]] | None = None,
+    pages: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Generate ready-to-deploy llms.txt and JSON-LD assets grounded in live keywords & pages."""
+    kws = keywords or []
+    pgs = pages or []
+    llms_txt = _build_llms_txt(site, geo_audit=geo_audit, keywords=kws, pages=pgs)
+    json_ld_faq, qa_pairs = _build_faq_jsonld(site, kws)
+    json_ld_app = _build_app_jsonld(site, geo_audit=geo_audit, keywords=kws)
+    host = _primary_host(site)
+    ai_apply_prompt = (
+        f"Update {host} SEO & AI Search readiness using these generated assets:\n"
+        "1. Write `public/llms.txt` (or static root `/llms.txt`) using the llms.txt block below.\n"
+        "2. Add the SoftwareApplication and FAQPage `<script type=\"application/ld+json\">` tags to the root/landing SSR HTML and mirror the FAQ questions as visible H2/Q&A sections so AI engines and users see identical answers.\n"
+        "3. Rebuild, deploy, and re-run POST /v1/sites/{site_id}/geo/audit to verify score improvement."
+    ).replace("{site_id}", site["site_id"])
+
+    return {
+        "site_id": site["site_id"],
+        "domain": host,
+        "llms_txt": llms_txt,
+        "json_ld_faq": json_ld_faq,
+        "json_ld_app": json_ld_app,
+        "ai_apply_prompt": ai_apply_prompt,
+        "source_counts": {
+            "keywords": len(kws),
+            "paa_questions": len(qa_pairs),
+            "pages": len(pgs),
+            "has_geo_audit": geo_audit is not None,
+        },
+    }
+
+
+def synthesize_growth_recommendations(
+    site: dict[str, Any],
+    *,
+    overview: dict[str, Any],
+    pages: list[dict[str, Any]],
+    geo_audits: list[dict[str, Any]],
+    keywords: list[dict[str, Any]],
+    gsc_queries: list[dict[str, Any]],
+    errors: list[dict[str, Any]],
+    install_check: dict[str, Any] | None = None,
+) -> list[dict[str, Any]]:
+    """Convert telemetry, GEO audits, SERP/CPC, GSC quick wins & JS crashes into actionable work orders."""
+    site_id = site["site_id"]
+    host = _primary_host(site)
+    tasks: list[dict[str, Any]] = []
+    latest_audit = geo_audits[0] if geo_audits else None
+
+    if install_check is not None:
+        sdk_task = build_sdk_health_task(site, install_check)
+        if sdk_task:
+            tasks.append(sdk_task)
+
+    # 2. GEO Citability & robots.txt / Schema / llms.txt
+    if latest_audit is None:
+        tasks.append({
+            "fingerprint": _fp("geo", "run_initial_audit"),
+            "category": "geo_citability",
+            "priority": "P2",
+            "status": "open",
+            "target_path": "/",
+            "title": "Run initial 100-pt Live GEO Audit for AI crawler & schema baseline",
+            "summary": f"No live GEO audit has been stored yet for {host}. Running one checks GPTBot/ClaudeBot access, llms.txt, JSON-LD, and SSR word density.",
+            "expected_impact": "Establishes AI Search citation baseline",
+            "evidence": {"url": f"https://{host}/"},
+            "action_steps": [
+                "Open Search & GEO and click Run Live GEO Audit (100-pt Check).",
+                "Re-scan Growth Copilot once the audit completes to unpack page fixes.",
+            ],
+            "ai_prompt": f"Run POST /v1/sites/{site_id}/geo/audit for https://{host}/ and address every failed check.",
+            "code_snippet": "",
+        })
+    else:
+        bot_access = latest_audit.get("bot_access") or {}
+        blocked_bots = [bot for bot, status in bot_access.items() if str(status).lower() == "blocked"]
+        if blocked_bots:
+            bot_rules = "\n".join(f"User-agent: {b}\nAllow: /" for b in blocked_bots)
+            tasks.append({
+                "fingerprint": _fp("geo", "blocked_bots"),
+                "category": "geo_citability",
+                "priority": "P0",
+                "status": "open",
+                "target_path": latest_audit.get("path") or "/robots.txt",
+                "title": f"Unblock {len(blocked_bots)} AI & search crawler(s) in robots.txt",
+                "summary": f"robots.txt is currently blocking: {', '.join(blocked_bots)}. Blocked crawlers cannot index your pages for ChatGPT, Claude, or Perplexity answers.",
+                "expected_impact": "Unlocks AI Search crawling and referrals",
+                "evidence": {"blocked_bots": blocked_bots, "audit_url": latest_audit.get("url")},
+                "action_steps": [
+                    "Update `robots.txt` to allow public tool and landing paths for blocked bots.",
+                    "Deploy and re-run Live GEO Audit to verify `allowed` status.",
+                ],
+                "ai_prompt": f"Update robots.txt on {host} so {', '.join(blocked_bots)} are explicitly allowed on `/` and public pages.",
+                "code_snippet": bot_rules,
+            })
+
+        checks = {str(c.get("id") or ""): c for c in (latest_audit.get("checks") or []) if isinstance(c, dict)}
+        assets = generate_geo_assets(site, geo_audit=latest_audit, keywords=keywords, pages=pages)
+        llms_check = checks.get("llms_txt")
+        if llms_check and not llms_check.get("passed"):
+            tasks.append({
+                "fingerprint": _fp("geo", "missing_llms_txt"),
+                "category": "geo_citability",
+                "priority": "P1",
+                "status": "open",
+                "target_path": "/llms.txt",
+                "title": "Publish /llms.txt so AI assistants can discover your site pages accurately",
+                "summary": "Live GEO Audit did not find a valid `/llms.txt` index on this domain.",
+                "expected_impact": "+10 GEO points & clearer AI answer links",
+                "evidence": {"detail": llms_check.get("detail", ""), "audit_score": latest_audit.get("overall_score")},
+                "action_steps": [
+                    "Save the generated `llms.txt` snippet at `/public/llms.txt` (or static root).",
+                    "Verify `https://" + host + "/llms.txt` returns HTTP 200.",
+                ],
+                "ai_prompt": f"Create `public/llms.txt` on {host} with the Markdown index below so AI search engines accurately summarize all core pages.",
+                "code_snippet": assets["llms_txt"],
+            })
+
+        schema_check = checks.get("json_ld")
+        if (schema_check and not schema_check.get("passed")) or not (latest_audit.get("schema_types") or []):
+            tasks.append({
+                "fingerprint": _fp("geo", "missing_schema"),
+                "category": "geo_citability",
+                "priority": "P1",
+                "status": "open",
+                "target_path": latest_audit.get("path") or "/",
+                "title": "Add SoftwareApplication + FAQPage JSON-LD structured data",
+                "summary": f"Rich structured schema was missing on {latest_audit.get('path') or '/'}. Search engines and LLMs rely on JSON-LD to parse product capabilities and FAQs.",
+                "expected_impact": "+15 GEO points & rich Google snippets",
+                "evidence": {"schema_types": latest_audit.get("schema_types") or [], "audit_score": latest_audit.get("overall_score")},
+                "action_steps": [
+                    "Inject the SoftwareApplication JSON-LD block into your root/page `<head>` SSR output.",
+                    "Re-run Live GEO Audit to confirm JSON-LD detection.",
+                ],
+                "ai_prompt": f"Inject the SoftwareApplication JSON-LD script below into SSR `<head>` on {host} (`{latest_audit.get('path') or '/'}`).",
+                "code_snippet": assets["json_ld_app"],
+            })
+
+        for check_id, prio, title, msg in [
+            ("meta_description", "P1", "Add a compelling SSR meta description (~140–160 chars)", "Missing or thin meta description reduces search click-through rate."),
+            ("ssr_words", "P1", "Expand SSR above-the-fold prose & FAQ copy (350+ words)", "Current HTML word count is thin for AI summarization and Google relevance."),
+            ("h1_tag", "P2", "Add a single descriptive H1 heading in SSR HTML", "Landing HTML is missing a clear semantic `<h1>` heading."),
+        ]:
+            chk = checks.get(check_id)
+            if chk and not chk.get("passed"):
+                tasks.append({
+                    "fingerprint": _fp("geo", f"check_{check_id}"),
+                    "category": "geo_citability",
+                    "priority": prio,
+                    "status": "open",
+                    "target_path": latest_audit.get("path") or "/",
+                    "title": title,
+                    "summary": f"{msg} Audit detail: {chk.get('detail') or 'failed'}.",
+                    "expected_impact": "Higher search CTR & GEO citability score",
+                    "evidence": {"check": check_id, "detail": chk.get("detail"), "word_count": latest_audit.get("word_count")},
+                    "action_steps": [
+                        f"Update `{latest_audit.get('path') or '/'}` SSR template metadata / semantic content.",
+                        "Deploy and re-run Live GEO Audit to confirm pass.",
+                    ],
+                    "ai_prompt": f"Update SSR HTML on `{host}{latest_audit.get('path') or '/'}` to resolve `{check_id}` ({chk.get('detail')}).",
+                    "code_snippet": "",
+                })
+
+    # 3. GSC Quick Wins (#4–#20 positions with impressions)
+    quick_wins = [q for q in gsc_queries if q.get("quick_win")]
+    quick_wins.sort(key=lambda q: int(q.get("impressions") or 0), reverse=True)
+    for qw in quick_wins[:3]:
+        q_text = str(qw.get("query") or "")
+        q_path = str(qw.get("page") or "/")
+        pos = qw.get("position")
+        imps = qw.get("impressions")
+        ctr = qw.get("ctr_pct")
+        conv_rate = qw.get("conversion_rate")
+        tasks.append({
+            "fingerprint": _fp("seo_quick_win", f"{q_path}:{q_text.lower()}"),
+            "category": "seo_quick_win",
+            "priority": "P0" if int(imps or 0) >= 300 else "P1",
+            "status": "open",
+            "target_path": q_path,
+            "title": f'Push Quick Win query "{q_text}" from #{pos} into Top 3',
+            "summary": (
+                f'Google Search Console shows "{q_text}" already receives {imps} impressions at position #{pos} '
+                f"({ctr}% CTR) with {conv_rate}% PrismUV conversion rate on `{q_path}`."
+            ),
+            "expected_impact": f"Est. 2x–3x clicks on {imps} monthly search impressions",
+            "evidence": {
+                "query": q_text,
+                "position": pos,
+                "impressions": imps,
+                "clicks": qw.get("clicks"),
+                "ctr_pct": ctr,
+                "conversion_rate": conv_rate,
+            },
+            "action_steps": [
+                f'Put the exact phrase "{q_text}" cleanly in `<title>`, `<h1>`/`<h2>`, and opening paragraph of `{q_path}`.',
+                f"Add 2 concise FAQ questions answering common follow-up intents around `{q_text}`.",
+                "Add internal links from the homepage or category page using natural descriptive anchor text.",
+            ],
+            "ai_prompt": (
+                f'Optimize `{q_path}` on {host} for the Quick Win query "{q_text}" (currently position #{pos} with {imps} impressions): '
+                "refine `<title>`, meta description, H2 structure, and add 2 concise FAQs matching search intent without keyword stuffing."
+            ),
+            "code_snippet": "",
+        })
+
+    # 4. Tracked Keyword Coverage Gaps & Google PAA FAQ Opportunity
+    high_val_kws = [
+        k for k in keywords
+        if ((k.get("search_volume") or 0) >= 50 or (k.get("cpc_usd") or 0) >= 1.0)
+        and (k.get("last_match_score") is None or int(k.get("last_match_score") or 0) < 75)
+    ]
+    high_val_kws.sort(key=lambda k: (int(k.get("search_volume") or 0), float(k.get("cpc_usd") or 0)), reverse=True)
+    for kw in high_val_kws[:3]:
+        kw_str = str(kw.get("keyword") or "")
+        kw_path = str(kw.get("target_path") or "/")
+        vol = kw.get("search_volume") or 0
+        cpc = kw.get("cpc_usd")
+        score = kw.get("last_match_score")
+        comps = [str(c.get("domain") or "") for c in (kw.get("top_competitors") or [])[:3] if isinstance(c, dict)]
+        cpc_label = f"${cpc:.2f} CPC" if cpc is not None else "Commercial keyword"
+        tasks.append({
+            "fingerprint": _fp("content_gap", f"kw:{kw_path}:{kw_str.lower()}"),
+            "category": "content_gap",
+            "priority": "P1",
+            "status": "open",
+            "target_path": kw_path,
+            "title": f'Close on-page content gap for "{kw_str}" ({vol:,}/mo · {cpc_label})',
+            "summary": (
+                f'Target page `{kw_path}` scored {score if score is not None else "unmeasured"}/100 for "{kw_str}". '
+                + (f"Top ranking competitors include {', '.join(comps)}." if comps else "Strengthen title/H2/body coverage.")
+            ),
+            "expected_impact": f"Captures {vol:,}/mo high-intent search demand ({cpc_label})",
+            "evidence": {
+                "keyword": kw_str,
+                "search_volume": vol,
+                "cpc_usd": cpc,
+                "google_rank": kw.get("google_rank"),
+                "match_score": score,
+                "competitors": comps,
+            },
+            "action_steps": [
+                f'Include "{kw_str}" naturally in the `<title>`, `<h1>`, and visible copy on `{kw_path}`.',
+                "Study how top competitors structure steps/presets and mirror clearer user benefits in SSR HTML.",
+                "Run Check On-Page in Search & GEO to verify match score >= 75/100.",
+            ],
+            "ai_prompt": (
+                f'Improve on-page SEO/GEO copy on `{kw_path}` in {host} for target keyword "{kw_str}" ({vol}/mo, {cpc_label}): '
+                "ensure title, H1/H2, benefit bullets, and visible FAQ sections cover the user task clearly."
+            ),
+            "code_snippet": "",
+        })
+
+    # Aggregate People Also Ask questions into 1 high-impact FAQ work order
+    paa_snippet, paa_pairs = _build_faq_jsonld(site, keywords)
+    raw_paa_count = sum(len(k.get("paa_questions") or []) for k in keywords)
+    if raw_paa_count >= 2:
+        tasks.append({
+            "fingerprint": _fp("content_gap", "paa_faq_bundle"),
+            "category": "content_gap",
+            "priority": "P1",
+            "status": "open",
+            "target_path": keywords[0].get("target_path") or "/",
+            "title": f"Turn {len(paa_pairs)} real Google 'People Also Ask' questions into visible FAQ + Schema",
+            "summary": "Serper SERP data extracted real questions searchers ask around your tracked keywords. Answering them in HTML + FAQPage JSON-LD helps Google featured snippets and AI answers cite your site.",
+            "expected_impact": "Boosts AI citations & long-tail search clicks",
+            "evidence": {"questions": [q["question"] for q in paa_pairs]},
+            "action_steps": [
+                "Render these Q&A items cleanly in a visible FAQ accordion/list on the target landing/tool page.",
+                "Paste the generated `FAQPage` JSON-LD script into `<head>` so search crawlers parse the exact Q&A pairs.",
+            ],
+            "ai_prompt": (
+                f"Add a visible FAQ section plus the matching FAQPage JSON-LD script below onto `{host}{keywords[0].get('target_path') or '/'}`."
+            ),
+            "code_snippet": paa_snippet,
+        })
+
+    # 5. Open JS Runtime Errors
+    open_errs = [e for e in errors if (e.get("status") or "open") == "open"]
+    open_errs.sort(key=lambda e: int(e.get("occurrences") or 0), reverse=True)
+    for err in open_errs[:3]:
+        occ = int(err.get("occurrences") or 1)
+        epath = str(err.get("path") or "/")
+        emsg = str(err.get("message") or "Unknown JS error")
+        rel = str(err.get("release_tag") or "unknown")
+        tasks.append({
+            "fingerprint": _fp("technical_error", f"{epath}:{err.get('fingerprint') or emsg[:80]}"),
+            "category": "technical_error",
+            "priority": "P0" if occ >= 5 else "P1",
+            "status": "open",
+            "target_path": epath,
+            "title": f"Fix {occ}x JS crash on {epath}: {emsg[:72]}",
+            "summary": f"Observed `{emsg}` ({occ} occurrences, release `{rel}`, browser `{err.get('browser') or 'unknown'}`). Client crashes destroy tool completion & conversion rate.",
+            "expected_impact": "Recovers broken tool sessions & conversion rate",
+            "evidence": {
+                "error_id": err.get("id"),
+                "occurrences": occ,
+                "release_tag": rel,
+                "filename": err.get("filename"),
+                "lineno": err.get("lineno"),
+            },
+            "action_steps": [
+                f"Reproduce and guard against `{emsg[:120]}` inside code handling `{epath}`.",
+                "Deploy a new release tag and mark the JS error resolved in Errors & Vitals.",
+            ],
+            "ai_prompt": (
+                f"Investigate and fix client JS error `{emsg}` on route `{epath}` (release `{rel}`, "
+                f"file `{err.get('filename') or 'unknown'}:{err.get('lineno') or 0}`), add defensive error handling & a regression test."
+            ),
+            "code_snippet": "",
+        })
+
+    # 6. AdGuard IVT Shield upgrade when heavy noise detected in shadow/off
+    raw_pv = int(overview.get("raw_pv") or 0)
+    purity = float(overview.get("purity_pct") or 100.0)
+    if raw_pv >= 20 and purity < 80.0 and (site.get("adguard_mode") in ("off", "shadow")):
+        tasks.append({
+            "fingerprint": _fp("adguard_ivt", "enable_balanced_shield"),
+            "category": "adguard_ivt",
+            "priority": "P1",
+            "status": "open",
+            "target_path": "/",
+            "title": f"Raise AdGuard from '{site.get('adguard_mode')}' to 'balanced' ({purity:.1f}% purity)",
+            "summary": f"Optical Purity is {purity:.1f}% across {raw_pv} raw hits over 30d. Switching AdGuard from `{site.get('adguard_mode')}` to `balanced` suppresses ads on confirmed bot sessions while staying Fail-Open.",
+            "expected_impact": "Protects AdSense RPM & account standing against IVT",
+            "evidence": {"purity_pct": purity, "raw_pv": raw_pv, "adguard_mode": site.get("adguard_mode")},
+            "action_steps": [
+                "Open AdGuard & IVT and preview the Balanced vs Strict simulation.",
+                "Apply Balanced policy on confirmed automated sessions before enabling high-density AdSense slots.",
+            ],
+            "ai_prompt": f"Review `/v1/sites/{site_id}/adguard/simulate` on {host} and switch AdGuard policy to `balanced` when ready.",
+            "code_snippet": "",
+        })
+
+    # 7. High-traffic, low-conversion page funnel leak
+    for p in pages[:10]:
+        uv = int(p.get("clean_uv") or 0)
+        conv = float(p.get("conversion_rate") or 0.0)
+        ppath = str(p.get("path") or "/")
+        if uv >= 10 and conv < 15.0:
+            tasks.append({
+                "fingerprint": _fp("content_gap", f"conv_leak:{ppath}"),
+                "category": "content_gap",
+                "priority": "P2",
+                "status": "open",
+                "target_path": ppath,
+                "title": f"Improve primary CTA & sample flow on {ppath} ({uv} UV · {conv}% conv)",
+                "summary": f"`{ppath}` attracted {uv} verified humans over 30d, but only {conv}% completed `{site.get('primary_goal_event') or 'primary goal'}`.",
+                "expected_impact": "Turns existing human visits into goal completions",
+                "evidence": {"clean_uv": uv, "conversion_rate": conv, "avg_duration_ms": p.get("avg_duration_ms")},
+                "action_steps": [
+                    f"Add a 1-click sample file or clearer above-the-fold CTA on `{ppath}`.",
+                    "Confirm `window.pvuv?.('event', ...)` fires reliably on tool completion.",
+                ],
+                "ai_prompt": f"Audit UX conversion friction on `{host}{ppath}` (currently {conv}% conversion across {uv} clean humans): tighten above-the-fold CTA and ensure conversion event fires on success.",
+                "code_snippet": "",
+            })
+            break
+
+    return tasks

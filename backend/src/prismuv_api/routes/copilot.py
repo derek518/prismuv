@@ -1,0 +1,190 @@
+from __future__ import annotations
+
+from typing import Any, Literal
+
+from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from pydantic import BaseModel
+
+from prismuv_api.config import Settings
+from prismuv_api.copilot import generate_geo_assets, synthesize_growth_recommendations
+from prismuv_api.db import PrismRepository
+from prismuv_api.routes.sites import inspect_site_install
+
+
+class GeneratePlanRequest(BaseModel):
+    include_install_check: bool = False
+
+
+class UpdateTaskRequest(BaseModel):
+    status: Literal["open", "applied", "dismissed"]
+    applied_release_tag: str | None = None
+
+
+def _summarize_tasks(tasks: list[dict[str, Any]]) -> dict[str, int]:
+    return {
+        "total": len(tasks),
+        "open": sum(1 for t in tasks if t.get("status") == "open"),
+        "p0_open": sum(1 for t in tasks if t.get("status") == "open" and t.get("priority") == "P0"),
+        "applied": sum(1 for t in tasks if t.get("status") == "applied"),
+        "dismissed": sum(1 for t in tasks if t.get("status") == "dismissed"),
+    }
+
+
+def _attach_impact(
+    tasks: list[dict[str, Any]],
+    current_metrics: dict[str, Any],
+) -> list[dict[str, Any]]:
+    out: list[dict[str, Any]] = []
+    for t in tasks:
+        item = dict(t)
+        base = item.get("baseline_metrics") or {}
+        if item.get("status") == "applied" and isinstance(base, dict) and base:
+            item["impact_delta"] = {
+                "clean_uv_delta": int(current_metrics.get("clean_uv") or 0) - int(base.get("clean_uv") or 0),
+                "conversion_rate_delta": round(
+                    float(current_metrics.get("conversion_rate") or 0.0) - float(base.get("conversion_rate") or 0.0),
+                    2,
+                ),
+                "geo_score_delta": (
+                    int(current_metrics["geo_score"]) - int(base["geo_score"])
+                    if current_metrics.get("geo_score") is not None and base.get("geo_score") is not None
+                    else None
+                ),
+                "open_js_errors_delta": int(current_metrics.get("open_js_errors") or 0)
+                - int(base.get("open_js_errors") or 0),
+            }
+        else:
+            item["impact_delta"] = None
+        out.append(item)
+    return out
+
+
+def _current_snapshot(repo: PrismRepository, site_id: str) -> dict[str, Any]:
+    ov = repo.get_site_overview(site_id, period="7d")
+    audits = repo.list_geo_audits(site_id, limit=1)
+    return {
+        "clean_uv": int(ov.get("clean_uv") or 0),
+        "conversion_rate": float(ov.get("conversion_rate") or 0.0),
+        "open_js_errors": int(ov.get("open_js_errors") or 0),
+        "geo_score": audits[0].get("overall_score") if audits else None,
+    }
+
+
+def create_copilot_router(
+    repo: PrismRepository,
+    settings: Settings,
+    require_user,
+    require_site_access,
+) -> APIRouter:
+    router = APIRouter(prefix="/v1", tags=["copilot"])
+
+    @router.get("/sites/{site_id}/copilot/tasks")
+    def list_copilot_tasks(
+        site_id: str,
+        status: Literal["all", "open", "applied", "dismissed"] = Query(default="all"),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=False)
+        all_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
+        summary = _summarize_tasks(all_tasks)
+        current = _current_snapshot(repo, site_id)
+        filtered = all_tasks if status == "all" else [t for t in all_tasks if t.get("status") == status]
+        return {
+            "site_id": site_id,
+            "tasks": _attach_impact(filtered, current),
+            "summary": summary,
+            "current_metrics": current,
+        }
+
+    @router.post("/sites/{site_id}/copilot/generate")
+    def generate_copilot_tasks(
+        site_id: str,
+        body: GeneratePlanRequest | None = Body(default=None),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=True)
+        overview = repo.get_site_overview(site_id, period="30d")
+        pages = repo.get_site_pages(site_id, period="30d", limit=30)
+        geo_audits = repo.list_geo_audits(site_id, limit=5)
+        keywords = repo.list_site_keywords(site_id, period="30d")
+        gsc_queries = repo.list_gsc_queries(site_id, limit=50)
+        errors_payload = repo.get_site_errors(site_id, period="30d")
+
+        install_check: dict[str, Any] | None = None
+        if body and body.include_install_check and (site.get("domains") or []):
+            try:
+                install_check = inspect_site_install(site_id, f"https://{site['domains'][0]}/")
+            except Exception:
+                install_check = None
+
+        items = synthesize_growth_recommendations(
+            site,
+            overview=overview,
+            pages=pages,
+            geo_audits=geo_audits,
+            keywords=keywords,
+            gsc_queries=gsc_queries,
+            errors=errors_payload.get("errors") or [],
+            install_check=install_check,
+        )
+        generated_count = repo.upsert_growth_recommendations(site_id, items)
+        all_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
+        current = _current_snapshot(repo, site_id)
+        return {
+            "site_id": site_id,
+            "generated_count": generated_count,
+            "install_check": install_check,
+            "tasks": _attach_impact(all_tasks, current),
+            "summary": _summarize_tasks(all_tasks),
+            "current_metrics": current,
+        }
+
+    @router.patch("/sites/{site_id}/copilot/tasks/{task_id}")
+    def patch_copilot_task(
+        site_id: str,
+        task_id: str,
+        body: UpdateTaskRequest,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=True)
+        baseline = _current_snapshot(repo, site_id) if body.status == "applied" else None
+        updated = repo.update_growth_recommendation(
+            site_id,
+            task_id,
+            status=body.status,
+            applied_release_tag=body.applied_release_tag,
+            baseline_metrics=baseline,
+        )
+        if not updated:
+            raise HTTPException(status_code=404, detail="Growth task not found")
+        current = _current_snapshot(repo, site_id)
+        return {"task": _attach_impact([updated], current)[0], "current_metrics": current}
+
+    @router.delete("/sites/{site_id}/copilot/tasks/{task_id}")
+    def remove_copilot_task(
+        site_id: str,
+        task_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=True)
+        if not repo.delete_growth_recommendation(site_id, task_id):
+            raise HTTPException(status_code=404, detail="Growth task not found")
+        return {"deleted": True}
+
+    @router.post("/sites/{site_id}/copilot/generate-assets")
+    def build_copilot_geo_assets(
+        site_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=False)
+        audits = repo.list_geo_audits(site_id, limit=1)
+        keywords = repo.list_site_keywords(site_id, period="30d")
+        pages = repo.get_site_pages(site_id, period="30d", limit=15)
+        return generate_geo_assets(
+            site,
+            geo_audit=audits[0] if audits else None,
+            keywords=keywords,
+            pages=pages,
+        )
+
+    return router

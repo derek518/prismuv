@@ -8,6 +8,7 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from prismuv_api.config import Settings
+from prismuv_api.copilot import build_sdk_health_task
 from prismuv_api.db import PrismRepository
 from prismuv_api.geo_audit import evaluate_keyword_on_page, parse_html_for_geo
 from prismuv_api.plans import decrypt_secret
@@ -117,6 +118,41 @@ def sync_telemetry_to_autosite_hub(repo: PrismRepository, settings: Settings) ->
         return 0
 
 
+def check_active_sites_sdk_health(repo: PrismRepository) -> int:
+    from prismuv_api.routes.sites import inspect_site_install
+
+    list_fn = getattr(repo, "list_all_active_sites", None)
+    if not list_fn:
+        return 0
+    flagged = 0
+    for site in list_fn()[:50]:
+        domains = site.get("domains") or []
+        if not domains:
+            continue
+        site_id = site["site_id"]
+        try:
+            check = inspect_site_install(site_id, f"https://{domains[0]}/")
+            if check.get("sdk_fail_open"):
+                flagged += 1
+                task = build_sdk_health_task(site, check)
+                upsert_fn = getattr(repo, "upsert_growth_recommendations", None)
+                if task and upsert_fn:
+                    upsert_fn(site_id, [task])
+                dispatch_webhooks_for_event(
+                    repo,
+                    site_id=site_id,
+                    event_type="sdk_fail_open",
+                    message=(
+                        f"[{site_id}] Alert: {check.get('sdk_url') or domains[0]} returned a fail_open stub. "
+                        "Check Worker PRISMUV_UPSTREAM."
+                    ),
+                    extra=check,
+                )
+        except Exception:
+            logger.warning("Daily SDK health check failed for site=%s", site_id)
+    return flagged
+
+
 def run_hourly_maintenance(repo: PrismRepository, settings: Settings) -> None:
     try:
         repo.refresh_rollups(days_back=2)
@@ -143,6 +179,7 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
         synced = sync_telemetry_to_autosite_hub(repo, settings)
         kw_checked = refresh_daily_keyword_snapshots(repo)
         gsc_synced = sync_all_gsc_connections(repo, settings)
+        sdk_alerts = check_active_sites_sdk_health(repo)
         for item in repo.get_daily_digest_summaries():
             dispatch_webhooks_for_event(
                 repo,
@@ -156,11 +193,12 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
                 extra=item,
             )
         logger.info(
-            "Daily maintenance completed: clusters=%s autosite_synced=%s keywords=%s gsc=%s",
+            "Daily maintenance completed: clusters=%s autosite_synced=%s keywords=%s gsc=%s sdk_alerts=%s",
             clusters,
             synced,
             kw_checked,
             gsc_synced,
+            sdk_alerts,
         )
     except Exception:
         logger.exception("Daily maintenance failed")
