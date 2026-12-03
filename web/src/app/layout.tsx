@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { IBM_Plex_Sans, JetBrains_Mono, Sora } from 'next/font/google';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { I18nProvider } from '@/components/I18nProvider';
+import { PrismSelfTracker } from '@/components/PrismSelfTracker';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 import './globals.css';
 
@@ -55,7 +56,7 @@ export const metadata: Metadata = {
   },
 };
 
-const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('prismuv_theme');document.documentElement.setAttribute('data-theme',t==='darkroom'?'darkroom':'daylight');}catch(e){document.documentElement.setAttribute('data-theme','daylight');}})();`;
+const THEME_INIT_SCRIPT = `(function(){try{var t=localStorage.getItem('prismuv_theme');document.documentElement.setAttribute('data-theme',t==='daylight'?'daylight':'darkroom');}catch(e){document.documentElement.setAttribute('data-theme','darkroom');}})();`;
 
 export default function RootLayout({
   children,
@@ -65,7 +66,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      data-theme="daylight"
+      data-theme="darkroom"
       className={`${ibmPlexSans.variable} ${sora.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
@@ -74,7 +75,10 @@ export default function RootLayout({
       </head>
       <body>
         <ThemeProvider>
-          <I18nProvider>{children}</I18nProvider>
+          <I18nProvider>
+            {children}
+            <PrismSelfTracker />
+          </I18nProvider>
         </ThemeProvider>
       </body>
     </html>

@@ -75,8 +75,7 @@ async def _parse_json_body(request: Request) -> dict[str, Any]:
 def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings: Settings) -> APIRouter:
     router = APIRouter(tags=["ingest"])
 
-    @router.get("/f.js")
-    def serve_sdk():
+    def _serve_raw_sdk() -> FileResponse:
         sdk_file = settings.prismuv_sdk_path
         if not sdk_file.exists():
             raise HTTPException(status_code=404, detail="SDK bundle missing")
@@ -89,8 +88,7 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
             },
         )
 
-    @router.get("/p/{site_id}.js")
-    def serve_preconfigured_sdk(site_id: str, request: Request) -> Response:
+    def _build_preconfigured_sdk_response(site_id: str, request: Request) -> Response:
         if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", site_id):
             raise HTTPException(status_code=400, detail="Invalid site_id")
         sdk_file = settings.prismuv_sdk_path
@@ -120,6 +118,25 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
                 "Access-Control-Allow-Origin": "*",
             },
         )
+
+    @router.get("/f.js")
+    def serve_sdk():
+        return _serve_raw_sdk()
+
+    @router.get("/prismuv.js")
+    def serve_branded_sdk(request: Request) -> Response:
+        site_id = (request.query_params.get("site") or "").strip()
+        if site_id:
+            return _build_preconfigured_sdk_response(site_id, request)
+        return _serve_raw_sdk()
+
+    @router.get("/s/{site_id}/prismuv.js")
+    def serve_canonical_site_sdk(site_id: str, request: Request) -> Response:
+        return _build_preconfigured_sdk_response(site_id, request)
+
+    @router.get("/p/{site_id}.js")
+    def serve_preconfigured_sdk(site_id: str, request: Request) -> Response:
+        return _build_preconfigured_sdk_response(site_id, request)
 
     @router.post("/t/in", status_code=204)
     async def ingest_event(request: Request) -> Response:

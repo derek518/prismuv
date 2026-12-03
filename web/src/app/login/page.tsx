@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Languages, Lock, ShieldCheck } from 'lucide-react';
+import { ArrowRight, Check, Copy, Languages, Lock, ShieldCheck } from 'lucide-react';
 import { PrismMark } from '@/components/PrismMark';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch } from '@/lib/api';
@@ -11,44 +11,144 @@ import { apiFetch } from '@/lib/api';
 interface ProvidersResponse {
   google_oauth: boolean;
   admin_login: boolean;
+  email_signup?: boolean;
+  google_redirect_uri?: string;
+}
+
+type AuthMode = 'signin' | 'signup';
+
+function GoogleLogoIcon() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0">
+      <path
+        fill="#4285F4"
+        d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+      />
+      <path
+        fill="#34A853"
+        d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+      />
+      <path
+        fill="#FBBC05"
+        d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+      />
+      <path
+        fill="#EA4335"
+        d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+      />
+    </svg>
+  );
 }
 
 export default function LoginPage() {
   const router = useRouter();
   const { lang, toggleLang, tr } = useI18n();
-  const [providers, setProviders] = useState<ProvidersResponse>({ google_oauth: false, admin_login: true });
+  const [providers, setProviders] = useState<ProvidersResponse>({
+    google_oauth: false,
+    admin_login: true,
+    email_signup: true,
+  });
+  const [authMode, setAuthMode] = useState<AuthMode>('signin');
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('owner@prismuv.com');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
+  const [showGoogleGuide, setShowGoogleGuide] = useState(false);
+  const [copiedCallback, setCopiedCallback] = useState(false);
 
   useEffect(() => {
     apiFetch<ProvidersResponse>('/auth/providers')
       .then((res) => setProviders(res))
       .catch(() => {});
-  }, []);
+
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('mode') === 'signup') {
+        setAuthMode('signup');
+        setEmail('');
+      }
+      const qErr = qs.get('error');
+      if (qErr === 'google_oauth_not_configured') {
+        setShowGoogleGuide(true);
+        setErr(
+          lang === 'zh'
+            ? 'Google OAuth 尚未配置完成，请绑定域名后补充 Client ID/Secret。'
+            : 'Google OAuth requires domain Client ID & Secret configuration below.'
+        );
+      } else if (qErr) {
+        setErr(
+          lang === 'zh'
+            ? `Google 登录回调异常 (${qErr})，请重试。`
+            : `Google sign-in returned an error (${qErr}). Please try again.`
+        );
+      }
+    } catch {}
+  }, [lang]);
+
+  const switchMode = (nextMode: AuthMode) => {
+    setAuthMode(nextMode);
+    setErr('');
+    if (nextMode === 'signup' && email === 'owner@prismuv.com') {
+      setEmail('');
+    }
+    if (nextMode === 'signin' && email === '') {
+      setEmail('owner@prismuv.com');
+    }
+  };
+
+  const callbackUri = providers.google_redirect_uri || 'https://YOUR_DOMAIN/auth/google/callback';
+
+  const copyCallback = () => {
+    navigator.clipboard?.writeText(callbackUri);
+    setCopiedCallback(true);
+    setTimeout(() => setCopiedCallback(false), 1800);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setLoading(true);
     setErr('');
+    if (authMode === 'signup' && password.length < 8) {
+      setErr(tr('Password must be at least 8 characters.', '注册密码长度至少需要 8 位字符。'));
+      return;
+    }
+
+    setLoading(true);
     try {
-      await apiFetch('/auth/login', {
-        method: 'POST',
-        body: JSON.stringify({ email, password }),
-      });
+      if (authMode === 'signup') {
+        await apiFetch('/auth/register', {
+          method: 'POST',
+          body: JSON.stringify({ email, password, name }),
+        });
+        try {
+          (window as unknown as { pvuv?: (...a: unknown[]) => void }).pvuv?.('event', 'signup_completed', {
+            method: 'email',
+          });
+        } catch {}
+      } else {
+        await apiFetch('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+      }
       router.push('/app');
     } catch (e: unknown) {
-      setErr(e instanceof Error ? e.message : tr('Sign in failed', '登录失败'));
+      setErr(
+        e instanceof Error
+          ? e.message
+          : authMode === 'signup'
+          ? tr('Sign up failed', '注册失败')
+          : tr('Sign in failed', '登录失败')
+      );
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <div className="grid min-h-screen lg:grid-cols-12">
+    <div data-theme="darkroom" className="grid min-h-screen bg-[#060E1B] text-[var(--ink-primary)] lg:grid-cols-12">
       {/* Left Marine Optical Brand Chamber */}
-      <div className="abyssal-chamber hidden flex-col justify-between p-10 lg:col-span-5 lg:flex">
+      <div className="abyssal-chamber hidden flex-col justify-between border-r border-[#12243A] p-10 lg:col-span-5 lg:flex">
         <div className="flex items-center justify-between">
           <Link href="/" className="hover:opacity-90">
             <PrismMark size={28} variant="dark" />
@@ -88,11 +188,11 @@ export default function LoginPage() {
       </div>
 
       {/* Right Auth Form Canvas */}
-      <main className="flex flex-col justify-center bg-[var(--bg-canvas)] px-4 py-12 sm:px-8 lg:col-span-7">
+      <main className="flex flex-col justify-center bg-[#060E1B] px-4 py-12 sm:px-8 lg:col-span-7">
         <div className="mx-auto w-full max-w-md">
           <div className="mb-8 flex items-center justify-between">
             <Link href="/" className="lg:hidden">
-              <PrismMark size={24} />
+              <PrismMark size={24} variant="dark" />
             </Link>
             <button
               type="button"
@@ -104,40 +204,137 @@ export default function LoginPage() {
             </button>
           </div>
 
-          <div className="panel p-6 sm:p-8">
-            <h1 className="font-display text-[1.65rem] font-bold text-[var(--ink-primary)]">
-              {tr('Sign in to PrismUV', '登录 PrismUV 观测台')}
+          <div className="panel border border-[#1B2F48] bg-[#0B1526] p-6 sm:p-8">
+            <h1 className="font-display text-[1.6rem] font-bold text-white">
+              {authMode === 'signup'
+                ? tr('Create your PrismUV Account', '免费创建 PrismUV 观测台账户')
+                : tr('Sign in to PrismUV', '登录 PrismUV 观测台')}
             </h1>
             <p className="mt-1.5 text-[13.5px] text-[var(--ink-secondary)]">
-              {tr('Use Google SSO or your administrator workspace credentials.', '使用 Google 账号或管理员邮箱密钥进入控制台。')}
+              {authMode === 'signup'
+                ? tr('Launch your own site telemetry & Fail-Open AdGuard workspace.', '立即开通个人或矩阵站点监测与 Fail-Open AdSense 护盾。')
+                : tr('Use Google OAuth or your email credentials to access the Observatory.', '使用 Google 账号一键登录或邮箱密码进入控制台。')}
             </p>
 
-            {providers.google_oauth && (
-              <div className="mt-6">
+            {/* Always-Visible Primary Google OAuth Entry */}
+            <div className="mt-6">
+              {providers.google_oauth ? (
                 <a
                   href="/auth/google/start"
-                  className="btn-secondary flex w-full justify-center py-2.5 text-[13.5px] font-semibold"
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-lg border border-white/15 bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#0F172A] shadow-sm transition-colors hover:bg-slate-100"
                 >
-                  {tr('Continue with Google OAuth', '使用 Google 账号一键登录')}
+                  <GoogleLogoIcon />
+                  <span>{tr('Continue with Google', '使用 Google 账号一键登录 / 注册')}</span>
                 </a>
-                <div className="my-5 flex items-center gap-3 text-[12px] text-[var(--ink-muted)]">
-                  <div className="h-px flex-1 bg-[var(--border-hairline)]" />
-                  <span>{tr('or email', '或邮箱登录')}</span>
-                  <div className="h-px flex-1 bg-[var(--border-hairline)]" />
-                </div>
-              </div>
-            )}
+              ) : (
+                <div className="space-y-2.5">
+                  <button
+                    type="button"
+                    onClick={() => setShowGoogleGuide((v) => !v)}
+                    aria-expanded={showGoogleGuide}
+                    className="inline-flex min-h-[44px] w-full items-center justify-center gap-2.5 rounded-lg border border-white/20 bg-white px-4 py-2.5 text-[13.5px] font-semibold text-[#0F172A] shadow-sm transition-colors hover:bg-slate-100"
+                  >
+                    <GoogleLogoIcon />
+                    <span>{tr('Continue with Google', '使用 Google 账号一键登录 / 注册')}</span>
+                    <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
+                      {tr('Callback Setup', '待绑域名')}
+                    </span>
+                  </button>
 
-            <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+                  {showGoogleGuide && (
+                    <div className="rounded-lg border border-cyan-400/30 bg-[#071120] p-3.5 text-[12.5px] leading-relaxed text-[#C8DDE0]">
+                      <div className="font-semibold text-[#22D3EE]">
+                        {tr('Google OAuth Ready After Domain Binding', '域名绑定后 1 分钟即可激活 Google 登录')}
+                      </div>
+                      <p className="mt-1 text-[var(--ink-secondary)]">
+                        {tr(
+                          'Once your custom domain points to this server, add its Authorized Redirect URI in Google Cloud Console and set PRISMUV_GOOGLE_CLIENT_ID / PRISMUV_GOOGLE_CLIENT_SECRET.',
+                          '绑定正式域名并配置 HTTPS 后，只需在 Google Cloud 控制台填入回调地址并设置 PRISMUV_GOOGLE_CLIENT_ID 与 SECRET 即可启用：'
+                        )}
+                      </p>
+                      <div className="mt-2 flex items-center justify-between gap-2 rounded border border-[#1B314C] bg-[#040812] px-2.5 py-1.5 font-mono text-[11.5px] text-emerald-300">
+                        <span className="truncate">{callbackUri}</span>
+                        <button
+                          type="button"
+                          onClick={copyCallback}
+                          aria-label={tr('Copy OAuth callback URL', '复制回调地址')}
+                          className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded border border-white/15 bg-white/5 text-white hover:bg-white/10"
+                        >
+                          {copiedCallback ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="my-5 flex items-center gap-3 text-[12px] text-[var(--ink-muted)]">
+                <div className="h-px flex-1 bg-[var(--border-hairline)]" />
+                <span>{tr('or continue with email', '或使用邮箱账号')}</span>
+                <div className="h-px flex-1 bg-[var(--border-hairline)]" />
+              </div>
+            </div>
+
+            {/* Sign In / Create Account Mode Switcher */}
+            <div
+              role="tablist"
+              aria-label={tr('Authentication mode', '认证方式切换')}
+              className="grid grid-cols-2 rounded-lg border border-[var(--border-hairline)] bg-[#060E1B] p-1 text-[13px]"
+            >
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authMode === 'signin'}
+                onClick={() => switchMode('signin')}
+                className={`min-h-[38px] rounded-md font-semibold transition-colors ${
+                  authMode === 'signin'
+                    ? 'bg-[#10F5A0] text-[#041310]'
+                    : 'text-[var(--ink-secondary)] hover:text-white'
+                }`}
+              >
+                {tr('Sign In', '账号登录')}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={authMode === 'signup'}
+                onClick={() => switchMode('signup')}
+                className={`min-h-[38px] rounded-md font-semibold transition-colors ${
+                  authMode === 'signup'
+                    ? 'bg-[#10F5A0] text-[#041310]'
+                    : 'text-[var(--ink-secondary)] hover:text-white'
+                }`}
+              >
+                {tr('Create Account', '免费注册')}
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
               {err && (
                 <div className="rounded-md border border-rose-500/40 bg-[var(--spec-bot-soft)] px-3.5 py-2.5 text-[13px] text-[var(--spec-bot)]">
                   {err}
                 </div>
               )}
 
+              {authMode === 'signup' && (
+                <div>
+                  <label htmlFor="signup-name" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+                    {tr('Display Name / Workspace', '称呼或工作区名称')}
+                  </label>
+                  <input
+                    id="signup-name"
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder={tr('e.g. Derek / SaaS Fleet', '例如：Derek / 工具站矩阵')}
+                    className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--spec-human)]"
+                  />
+                </div>
+              )}
+
               <div>
                 <label htmlFor="login-email" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
-                  {tr('Workspace Email', '管理员邮箱')}
+                  {authMode === 'signup' ? tr('Work Email', '常用邮箱') : tr('Workspace Email', '管理员或账户邮箱')}
                 </label>
                 <input
                   id="login-email"
@@ -145,6 +342,7 @@ export default function LoginPage() {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@domain.com"
                   className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--spec-human)]"
                 />
               </div>
@@ -159,13 +357,19 @@ export default function LoginPage() {
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••••••"
+                  placeholder={authMode === 'signup' ? tr('At least 8 characters', '至少 8 位密码字符') : '••••••••••••'}
                   className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--spec-human)]"
                 />
               </div>
 
               <button type="submit" disabled={loading} className="btn-primary min-h-[44px] w-full py-2.5">
-                {loading ? tr('Authenticating...', '验证中...') : tr('Enter Observatory', '进入观测台')}
+                {authMode === 'signup'
+                  ? loading
+                    ? tr('Creating Account...', '创建账号中...')
+                    : tr('Create Free Account', '免费创建账户')
+                  : loading
+                  ? tr('Authenticating...', '验证中...')
+                  : tr('Enter Observatory', '进入观测台')}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>

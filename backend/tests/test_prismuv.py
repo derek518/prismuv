@@ -59,7 +59,19 @@ class FakeRepo:
         self.users[email.lower()] = u
         return u
 
-    def bootstrap_default_site(self, *, owner_user_id: str, site_id: str, name: str, domains: list[str], public_share_slug: str) -> None:
+    def bootstrap_default_site(
+        self,
+        *,
+        owner_user_id: str,
+        site_id: str,
+        name: str,
+        domains: list[str],
+        public_share_slug: str,
+        group_tag: str = "Tools",
+        primary_goal_event: str = "tool_run_success",
+        default_funnel: tuple[str, list[str]] | None = None,
+        default_goals: list[tuple[str, str, float]] | None = None,
+    ) -> None:
         if site_id not in self.sites:
             self.sites[site_id] = {
                 "site_id": site_id,
@@ -67,16 +79,33 @@ class FakeRepo:
                 "name": name,
                 "domains": domains,
                 "timezone": "UTC",
-                "group_tag": "Tools",
+                "group_tag": group_tag,
                 "adguard_mode": "shadow",
                 "adguard_config": {},
                 "adclient": "",
                 "public_share_slug": public_share_slug,
                 "public_share_enabled": True,
-                "primary_goal_event": "tool_run_success",
+                "primary_goal_event": primary_goal_event,
                 "autosite_sync_enabled": True,
                 "status": "active",
             }
+
+    def register_email_user(self, *, email: str, name: str, password: str) -> dict[str, Any] | None:
+        clean_email = email.strip().lower()
+        if clean_email in self.users:
+            return None
+        uid = f"00000000-0000-0000-0000-{len(self.users) + 2:012d}"
+        u = {
+            "id": uid,
+            "email": clean_email,
+            "name": name.strip() or clean_email.split("@")[0],
+            "avatar_url": None,
+            "password_hash": hash_password(password),
+            "plan": "free",
+            "role": "user",
+        }
+        self.users[clean_email] = u
+        return u
 
     def get_user_by_email(self, email: str) -> dict[str, Any] | None:
         return self.users.get(email.lower())
@@ -448,9 +477,21 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
 
     with TestClient(app) as client:
         assert client.get("/health").json()["status"] == "ok"
-        assert client.get("/auth/providers").json()["admin_login"] is True
+        providers_json = client.get("/auth/providers").json()
+        assert providers_json["admin_login"] is True
+        assert providers_json["email_signup"] is True
         assert client.get("/v1/public/demo").status_code == 200
         assert "prism" in client.get("/f.js").text
+        assert "prism" in client.get("/prismuv.js").text
+        q_ok = client.get("/prismuv.js?site=prismuv")
+        assert q_ok.status_code == 200
+        assert '"s":"prismuv"' in q_ok.text
+        s_ok = client.get("/s/prismuv/prismuv.js")
+        assert s_ok.status_code == 200
+        assert "application/javascript" in s_ok.headers["content-type"]
+        assert "window.__prismSite=" in s_ok.text
+        assert '"s":"prismuv"' in s_ok.text
+        assert client.get("/s/BAD..ID/prismuv.js").status_code == 400
         p_ok = client.get("/p/lokadrop.js")
         assert p_ok.status_code == 200
         assert "application/javascript" in p_ok.headers["content-type"]
@@ -464,6 +505,9 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
         assert bad.status_code == 401
         ok = client.post("/auth/login", json={"email": "owner@prismuv.com", "password": "dev-password-123"})
         assert ok.status_code == 200
+        boot_sites = [s["site_id"] for s in client.get("/v1/sites").json()["sites"]]
+        assert "lokadrop" in boot_sites
+        assert "prismuv" in boot_sites
 
         # AdGuard verdict text/plain
         v_resp = client.post(
@@ -568,3 +612,21 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
             csv_res = client.get(f"/v1/sites/lokadrop/export.csv?kind={kind}", headers=wh_hdr)
             assert csv_res.status_code == 200
             assert csv_res.text.startswith(expected_hdr)
+
+        # Self-serve email registration & duplicate guard
+        assert client.post("/auth/register", json={"email": "bad-email", "password": "password123"}).status_code == 400
+        assert client.post("/auth/register", json={"email": "maker@prismuv.com", "password": "short"}).status_code == 400
+        reg_ok = client.post(
+            "/auth/register",
+            json={"email": "maker@prismuv.com", "password": "strong-password-1", "name": "Maker"},
+        )
+        assert reg_ok.status_code == 201
+        assert reg_ok.json()["user"]["role"] == "user"
+        assert client.get("/auth/me").json()["user"]["email"] == "maker@prismuv.com"
+        assert (
+            client.post(
+                "/auth/register",
+                json={"email": "maker@prismuv.com", "password": "strong-password-1"},
+            ).status_code
+            == 409
+        )

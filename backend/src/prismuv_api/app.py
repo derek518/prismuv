@@ -41,6 +41,30 @@ def create_app(
                     domains=["lokadrop.com", "www.lokadrop.com"],
                     public_share_slug="lokadrop",
                 )
+                from urllib.parse import urlparse
+
+                raw_host = (urlparse(cfg.public_base_url).hostname or "").strip().lower()
+                self_domains = ["prismuv.com", "www.prismuv.com", "127.0.0.1", "localhost"]
+                if raw_host and raw_host not in self_domains:
+                    self_domains.insert(0, raw_host)
+                db_repo.bootstrap_default_site(
+                    owner_user_id=admin["id"],
+                    site_id="prismuv",
+                    name="PrismUV Official",
+                    domains=self_domains,
+                    public_share_slug="prismuv",
+                    group_tag="Self-Monitoring",
+                    primary_goal_event="copy_1line_js",
+                    default_funnel=(
+                        "Self-Acquisition Pipeline",
+                        ["pageview", "copy_1line_js", "pricing_cta_clicked", "signup_completed"],
+                    ),
+                    default_goals=[
+                        ("Copy 1-Line JS", "copy_1line_js", 0.0),
+                        ("Pricing CTA Clicked", "pricing_cta_clicked", 19.0),
+                        ("Signup Completed", "signup_completed", 29.0),
+                    ],
+                )
         batcher.start()
         if scheduler is not None:
             scheduler.start()

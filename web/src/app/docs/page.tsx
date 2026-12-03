@@ -7,7 +7,7 @@ const base = getSiteBaseUrl();
 export const metadata: Metadata = {
   title: 'Docs — 1-Line Single-JS Integration, REST API & AI MCP Guide',
   description:
-    'Integrate PrismUV analytics in 1 line (<script defer src="/p/SITE_ID.js">) across HTML, Next.js, Cloudflare Workers, Vite, Astro, and WordPress. Explore /llms.txt, SKILL.md, and 18 MCP tools.',
+    'Integrate PrismUV analytics in 1 line (<script defer src="/s/SITE_ID/prismuv.js">) across HTML, Next.js, Cloudflare Workers, Vite, Astro, and WordPress. Explore /llms.txt, SKILL.md, and 18 MCP tools.',
   alternates: {
     canonical: '/docs',
   },
@@ -28,7 +28,7 @@ export default function DocsPortalPage() {
     url: `${base}/docs`,
     author: { '@type': 'Organization', name: 'PrismUV' },
     description:
-      'Step-by-step developer and AI agent documentation for installing PrismUV via /p/{site_id}.js, querying /v1 REST API, and attaching the 18-tool prismuv-mcp server.',
+      'Step-by-step developer and AI agent documentation for installing PrismUV via /s/{site_id}/prismuv.js, querying /v1 REST API, and attaching the 18-tool prismuv-mcp server.',
   };
 
   return (

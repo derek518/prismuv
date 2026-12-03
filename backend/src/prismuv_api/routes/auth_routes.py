@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import re
 import secrets
 import time
 from typing import Any
@@ -28,6 +29,12 @@ PKCE_COOKIE = "prismuv_oauth_pkce"
 class LoginRequest(BaseModel):
     email: str
     password: str
+
+
+class RegisterRequest(BaseModel):
+    email: str
+    password: str
+    name: str = ""
 
 
 def build_auth_dependencies(repo: PrismRepository, settings: Settings):
@@ -91,6 +98,7 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
         return {
             "google_oauth": settings.google_oauth_enabled,
             "admin_login": bool(settings.admin_password.strip()),
+            "email_signup": True,
             "google_redirect_uri": settings.effective_google_redirect_uri,
         }
 
@@ -197,6 +205,34 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
         resp.delete_cookie(PKCE_COOKIE, path="/auth/google")
         _set_session_cookie(resp, raw_session)
         return resp
+
+    @router.post("/register", status_code=201)
+    def register_user(body: RegisterRequest, response: Response) -> dict[str, Any]:
+        clean_email = body.email.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", clean_email):
+            raise HTTPException(status_code=400, detail="Please enter a valid email address")
+        if len(body.password) < 8:
+            raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+        if len(body.password) > 128:
+            raise HTTPException(status_code=400, detail="Password must be 128 characters or fewer")
+        clean_name = body.name.strip()[:80]
+        user = repo.register_email_user(email=clean_email, name=clean_name, password=body.password)
+        if not user:
+            raise HTTPException(status_code=409, detail="An account with this email already exists")
+
+        raw_session, _ = generate_session_token()
+        repo.create_user_session(user["id"], raw_session)
+        _set_session_cookie(response, raw_session)
+        return {
+            "user": {
+                "id": user["id"],
+                "email": user["email"],
+                "name": user["name"],
+                "avatar_url": user.get("avatar_url"),
+                "plan": user["plan"],
+                "role": user["role"],
+            }
+        }
 
     @router.post("/login")
     def admin_login(body: LoginRequest, response: Response) -> dict[str, Any]:

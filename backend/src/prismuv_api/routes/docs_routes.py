@@ -28,9 +28,9 @@ def create_docs_router(settings: Settings) -> APIRouter:
 
 ## Fastest 1-Line Drop-In Integration (`<head>`)
 ```html
-<script defer src="{b}/p/YOUR_SITE_ID.js"></script>
+<script defer src="{b}/s/YOUR_SITE_ID/prismuv.js"></script>
 ```
-Zero manual `data-site`, `data-api`, or inline stub required: `/p/{{site_id}}.js` pre-injects your live AdGuard & site config alongside the <4KB tracking + JS error + Web Vitals SDK.
+Zero manual `data-site`, `data-api`, or inline stub required: `/s/{{site_id}}/prismuv.js` (or legacy `/p/{{site_id}}.js`, or `/prismuv.js?site={{site_id}}`) pre-injects your live AdGuard & site config alongside the <4KB tracking + JS error + Web Vitals SDK.
 
 ## Optional First-Party Cloudflare Proxy (`/_t/*`) or Explicit Attributes
 If running behind a custom `/_t/*` Worker proxy, pass `<script defer src="/_t/f.js" data-site="YOUR_SITE_ID" data-api="/_t"></script>`.
@@ -54,8 +54,8 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 ```
 
 ## Public Ingest Endpoints
-- `GET {b}/p/{{site_id}}.js` — Zero-config 1-line site-specific JS bundle (auto-configures `site_id`, `/t` endpoint, AdGuard mode, and AdSense client).
-- `GET {b}/f.js` — Generic SDK bundle (<4KB gzip) configured via `data-*` attributes or query params.
+- `GET {b}/s/{{site_id}}/prismuv.js` — Canonical zero-config 1-line site-specific JS bundle (auto-configures `site_id`, `/t` endpoint, AdGuard mode, and AdSense client). Legacy `/p/{{site_id}}.js` and `/prismuv.js?site={{site_id}}` remain supported.
+- `GET {b}/prismuv.js` (alias `/f.js`) — Generic SDK bundle (<4KB gzip) configured via `?site=YOUR_SITE_ID` or `data-*` attributes.
 - `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`).
 - `POST {b}/t/v` — Sub-50ms Fail-Open AdGuard check returning `{{ verdict, score, allow_ads, mode, shadow }}`.
 - `POST {b}/t/err` — Deduplicated frontend JS exception ingest tagged by `release`.
@@ -121,7 +121,7 @@ Works natively with Claude Code, Cursor, Windsurf, and OpenAI Codex CLI:
 
 ## 4. One-Shot AI Coding Prompt
 Paste this prompt into Cursor / Claude Code / Codex:
-> "Read {b}/docs/prismuv-skill.md and add `<script defer src=\"{b}/p/YOUR_SITE_ID.js\"></script>` to our root layout, emit `window.pvuv?.('event', 'tool_run_success')` on core actions, keep AdGuard Fail-Open, and verify build."
+> "Read {b}/docs/prismuv-skill.md and add `<script defer src=\"{b}/s/YOUR_SITE_ID/prismuv.js\"></script>` to our root layout, emit `window.pvuv?.('event', 'tool_run_success')` on core actions, keep AdGuard Fail-Open, and verify build."
 """
         return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
 

@@ -94,7 +94,7 @@ function CodeSlab({
 export function DocsClient() {
   const { theme, toggleTheme } = useTheme();
   const { lang, toggleLang, tr } = useI18n();
-  const [siteId, setSiteId] = useState('lokadrop');
+  const [siteId, setSiteId] = useState('your-site');
   const [origin, setOrigin] = useState('https://prismuv.com');
   const [tab, setTab] = useState<FrameworkTab>('html');
   const [copied, setCopied] = useState('');
@@ -204,7 +204,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
             <div className="mb-1 px-2 font-semibold uppercase tracking-wider text-[var(--rail-muted)]">
               {tr('Machine-Readable', 'AI 机器直读端点')}
             </div>
-            <a href={`/p/${cleanSiteId}.js`} className="block truncate rounded px-2.5 py-1.5 font-mono text-amber-300 hover:bg-white/5">/p/{cleanSiteId}.js</a>
+            <a href={`/s/${cleanSiteId}/prismuv.js`} className="block truncate rounded px-2.5 py-1.5 font-mono text-amber-300 hover:bg-white/5">/s/{cleanSiteId}/prismuv.js</a>
             <a href="/llms.txt" className="block rounded px-2.5 py-1.5 font-mono text-emerald-300 hover:bg-white/5">/llms.txt</a>
             <a href="/docs/prismuv-skill.md" className="block rounded px-2.5 py-1.5 font-mono text-sky-300 hover:bg-white/5">/docs/prismuv-skill.md</a>
             <a href="/docs/ai-integration.md" className="block rounded px-2.5 py-1.5 font-mono text-[#C8DDE0] hover:bg-white/5">/docs/ai-integration.md</a>
@@ -274,7 +274,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
                 id="docs-site-id"
                 value={siteId}
                 onChange={(e) => setSiteId(e.target.value)}
-                placeholder="lokadrop"
+                placeholder="your-site"
                 className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[13.5px] text-[var(--ink-primary)] outline-none focus:border-[var(--spec-human)]"
               />
             </div>
@@ -323,8 +323,8 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
 
               <p className="text-[13.5px] text-[#9DB5BC]">
                 {tr(
-                  '/p/{site_id}.js embeds your site ID, endpoint URL, AdGuard mode, and <4KB tracker inside one standalone script — works even behind async script loaders.',
-                  '/p/{site_id}.js 已自动内置站号、API 上报路径、AdGuard 策略与不到 4KB 的探针代码，直接粘贴进网页即可运行，无需配置任何繁琐 data-* 属性。'
+                  '/s/{site_id}/prismuv.js embeds your site ID, endpoint URL, AdGuard mode, and <4KB tracker inside one standalone script (legacy /p/{site_id}.js also supported).',
+                  '/s/{site_id}/prismuv.js 已自动内置站号、API 上报路径、AdGuard 策略与不到 4KB 的探针代码（兼容旧路径 /p/{site_id}.js），直接粘贴进网页即可运行。'
                 )}
               </p>
 
@@ -475,8 +475,8 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
                 <span className="font-semibold text-[var(--ink-primary)]">2. {tr('Live HTML Tag Detector', '在线实时 HTML 标签扫描器')}</span>
                 <p className="mt-1 text-[var(--ink-secondary)]">
                   {tr(
-                    'Enter any production URL and click Verify Tag to inspect whether `/p/{site_id}.js` or `/f.js` with your site ID is live on the served HTML.',
-                    '填入正式环境网址点击扫描，服务端将自动验证网页是否已成功上线 `/p/{site_id}.js` 或 `/f.js` 脚本标签。'
+                    'Enter any production URL and click Verify Tag to inspect whether `/s/{site_id}/prismuv.js`, `/prismuv.js`, or legacy `/p/{site_id}.js` with your site ID is live on the served HTML.',
+                    '填入正式环境网址点击扫描，服务端将自动验证网页是否已成功上线 `/s/{site_id}/prismuv.js`、`/prismuv.js` 或旧版 `/p/{site_id}.js` 脚本标签。'
                   )}
                 </p>
               </div>

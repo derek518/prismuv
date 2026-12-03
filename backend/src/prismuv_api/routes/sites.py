@@ -485,8 +485,8 @@ def create_sites_router(
         except httpx.HTTPError as exc:
             error_msg = str(exc)
 
-        has_single_js = f"/p/{site_id}.js" in html
-        has_script = has_single_js or "/f.js" in html or "pvuv.js" in html
+        has_single_js = f"/s/{site_id}/prismuv.js" in html or f"/p/{site_id}.js" in html
+        has_script = has_single_js or "/prismuv.js" in html or "/f.js" in html or "pvuv.js" in html
         has_site_attr = (
             has_single_js
             or f'data-site="{site_id}"' in html

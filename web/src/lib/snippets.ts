@@ -12,7 +12,7 @@ export interface SnippetOptions {
 
 export function buildSingleJsLine(opts: { siteId: string; origin: string; useProxy?: boolean }): string {
   const base = opts.origin.replace(/\/+$/, '');
-  const src = opts.useProxy ? '/_t/f.js' : `${base}/p/${opts.siteId}.js`;
+  const src = opts.useProxy ? '/_t/f.js' : `${base}/s/${opts.siteId}/prismuv.js`;
   return opts.useProxy
     ? `<script defer src="/_t/f.js" data-site="${opts.siteId}" data-api="/_t" data-adguard="shadow"></script>`
     : `<script defer src="${src}"></script>`;
@@ -26,7 +26,7 @@ export function buildFrameworkSnippet(tab: FrameworkTab, opts: SnippetOptions): 
   const base = opts.origin.replace(/\/+$/, '');
   const rel = opts.releaseTag || 'v1.0.0';
   const mode = opts.adguardMode || 'shadow';
-  const singleSrc = `${base}/p/${opts.siteId}.js`;
+  const singleSrc = `${base}/s/${opts.siteId}/prismuv.js`;
 
   switch (tab) {
     case 'html':
@@ -59,7 +59,7 @@ export default {
     const upstream = (env.PRISMUV_ORIGIN || '${base}').replace(/\\/+$/, '');
 
     if (url.pathname.startsWith('/_t/')) {
-      const target = url.pathname === '/_t/f.js' ? \`\${upstream}/p/${opts.siteId}.js\` : \`\${upstream}/t/\${url.pathname.slice(4)}\`;
+      const target = url.pathname === '/_t/f.js' ? \`\${upstream}/s/${opts.siteId}/prismuv.js\` : \`\${upstream}/t/\${url.pathname.slice(4)}\`;
       const hdrs = new Headers(request.headers);
       hdrs.set('X-Prism-Real-Country', (request.cf?.country as string) || '');
       hdrs.set('X-Prism-ASN', String(request.cf?.asn || ''));
@@ -123,7 +123,7 @@ add_action('wp_head', function () {
 
 export function buildAiIntegrationPrompt(opts: { siteId: string; origin: string; lang: PrismLang }): string {
   const base = opts.origin.replace(/\/+$/, '');
-  const jsUrl = `${base}/p/${opts.siteId}.js`;
+  const jsUrl = `${base}/s/${opts.siteId}/prismuv.js`;
   if (opts.lang === 'zh') {
     return `只需一行 JS 即可接入 PrismUV（完整文档与规则见 ${base}/docs/prismuv-skill.md）：
 1. 在项目根布局（HTML <head> 或 Next.js RootLayout）中加入这一行单文件脚本：

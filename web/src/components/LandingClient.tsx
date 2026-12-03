@@ -12,13 +12,11 @@ import {
   Copy,
   Globe2,
   Languages,
-  Moon,
   Pause,
   Play,
   Radar,
   ShieldCheck,
   Sparkles,
-  Sun,
   Terminal,
   Zap,
 } from 'lucide-react';
@@ -28,7 +26,6 @@ import { OpticalBeamCanvas } from '@/components/OpticalBeamCanvas';
 import { DualTrackPrismChart } from '@/components/DualTrackPrismChart';
 import { LiveWorldPulseMap } from '@/components/LiveWorldPulseMap';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
-import { useTheme } from '@/components/ThemeProvider';
 import { useI18n } from '@/components/I18nProvider';
 import { buildFrameworkSnippet, buildSingleJsLine, type FrameworkTab } from '@/lib/snippets';
 import type { DemoPayload, GeoCountryRow } from '@/lib/types';
@@ -52,7 +49,6 @@ const FALLBACK_GEO: GeoCountryRow[] = [
 ];
 
 export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
-  const { theme, toggleTheme } = useTheme();
   const { lang, toggleLang, tr } = useI18n();
   const [demo, setDemo] = useState<DemoPayload | null>(null);
   const [prismSplit, setPrismSplit] = useState(true);
@@ -90,18 +86,25 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     return () => clearInterval(timer);
   }, [tickerPaused, tickerHovered]);
 
+  const emitSelfEvent = (eventName: string, props?: Record<string, unknown>) => {
+    try {
+      (window as unknown as { pvuv?: (...a: unknown[]) => void }).pvuv?.('event', eventName, props || {});
+    } catch {}
+  };
+
   const copyText = (key: string, value: string) => {
     navigator.clipboard?.writeText(value);
     setCopiedKey(key);
+    emitSelfEvent('copy_1line_js', { surface: key });
     setTimeout(() => setCopiedKey(''), 1800);
   };
 
-  const singleLine = buildSingleJsLine({ siteId: 'lokadrop', origin });
+  const singleLine = buildSingleJsLine({ siteId: 'your-site', origin });
   const snippet = buildFrameworkSnippet(fwTab, {
-    siteId: 'lokadrop',
+    siteId: 'your-site',
     origin,
     adguardMode: 'shadow',
-    releaseTag: 'v2.0.0',
+    releaseTag: 'v3.1.0',
   });
 
   const liveEvents = [
@@ -149,7 +152,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
   const comparisonRows = [
     {
-      label: tr('1-Line Single JS Install (/p/{site}.js)', '单文件一行 JS 极速接入'),
+      label: tr('1-Line Single JS Install (/s/{site}/prismuv.js)', '单文件一行 JS 极速接入'),
       prism: tr('Built-in (3.9 KB gzip, auto-config)', '原生内置（3.9 KB gzip，零配置）'),
       ga4: tr('Complex container + tag setup', '需配置复杂 GTM / gtag'),
       lite: tr('Manual data-domain + script path', '需手填域名与多参数属性'),
@@ -185,7 +188,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
   );
 
   return (
-    <div className="relative min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+    <div data-theme="darkroom" className="relative min-h-screen bg-[#050914] text-[var(--ink-primary)]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[var(--chamber-bg)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
@@ -229,14 +232,6 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               >
                 <Languages className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" />
                 <span>{lang === 'en' ? '中文' : 'EN'}</span>
-              </button>
-              <button
-                type="button"
-                onClick={toggleTheme}
-                aria-label="Toggle theme"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[var(--chamber-ink)] hover:bg-white/10"
-              >
-                {theme === 'daylight' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
               </button>
               <Link
                 href="/login"
@@ -375,7 +370,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
         </section>
 
         {/* 2. DUAL-TRACK SPECTRUM BAND */}
-        <section id="spectrum" className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16">
+        <section id="spectrum" className="border-b border-[#14253B] bg-[#070F1E] py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
               <div>
@@ -419,7 +414,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <div className="panel p-5 sm:p-6">
               <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-4">
                 <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--ink-secondary)]">
-                  <span className="inline-flex rounded border border-emerald-700/25 bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono text-[12px] font-semibold text-[var(--spec-human)]">
+                  <span className="inline-flex rounded border border-emerald-400/25 bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono text-[12px] font-semibold text-[var(--spec-human)]">
                     SAMPLE TELEMETRY
                   </span>
                   <span>{demo ? `${demo.site.name} · ${demo.site.domain}` : 'LokaDrop Matrix · lokadrop.com'}</span>
@@ -535,7 +530,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
               <div className="bento-aurora border-t-2 border-t-[#FB7185] p-6 md:col-span-7">
                 <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[var(--chamber-coral)]">
-                  <span>{tr('1-Line /p/SITE.js · 18 MCP Tools · Webhooks', '一行极简 JS · 18 项 MCP 工具 · 告警推送')}</span>
+                  <span>{tr('1-Line /s/SITE/prismuv.js · 18 MCP Tools · Webhooks', '一行极简 JS · 18 项 MCP 工具 · 告警推送')}</span>
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
@@ -543,8 +538,8 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 </h3>
                 <p className="mt-2 max-w-[64ch] text-[14px] leading-relaxed text-[#ADC4CC]">
                   {tr(
-                    'One pre-configured /p/{site_id}.js tag carries SDK + error queue + AdGuard settings. Exposes /llms.txt, /docs/prismuv-skill.md, 18 MCP tools, CSV export, and webhooks.',
-                    '仅凭 /p/{site_id}.js 即可零配置完成接入，同时提供 /llms.txt、Agent Skill、18 项 MCP 查询诊断工具、CSV 导出与 Discord/飞书推送。'
+                    'One pre-configured /s/{site_id}/prismuv.js tag carries SDK + error queue + AdGuard settings. Exposes /llms.txt, /docs/prismuv-skill.md, 18 MCP tools, CSV export, and webhooks.',
+                    '仅凭 /s/{site_id}/prismuv.js 即可零配置完成接入，同时提供 /llms.txt、Agent Skill、18 项 MCP 查询诊断工具、CSV 导出与 Discord/飞书推送。'
                   )}
                 </p>
               </div>
@@ -633,7 +628,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
         </section>
 
         {/* 5. 1-LINE JS SNIPPET & AI ECOSYSTEM */}
-        <section id="ai-docs" className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16">
+        <section id="ai-docs" className="border-b border-[#14253B] bg-[#070E1A] py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
               <div>
@@ -642,8 +637,8 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 </h2>
                 <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
                   {tr(
-                    'Drop one pre-configured `/p/YOUR_SITE_ID.js` tag into your HTML, Next.js, Vite, Astro, or WordPress root layout — zero manual script wiring.',
-                    '只需把 `/p/你的站点ID.js` 放进网页 `<head>` 或根布局，无需手动填复杂参数；也可让 Claude Code / Cursor 直接读取 Agent Skill 完成部署。'
+                    'Drop one pre-configured `/s/YOUR_SITE_ID/prismuv.js` tag into your HTML, Next.js, Vite, Astro, or WordPress root layout — zero manual script wiring.',
+                    '只需把 `/s/你的站点ID/prismuv.js` 放进网页 `<head>` 或根布局，无需手动填复杂参数；也可让 Claude Code / Cursor 直接读取 Agent Skill 完成部署。'
                   )}
                 </p>
               </div>
@@ -687,7 +682,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                     {copiedKey === 'hero-snip' ? tr('Copied', '已复制') : tr('Copy', '复制代码')}
                   </button>
                 </div>
-                <pre className="overflow-x-auto bg-[var(--chamber-bg)] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
+                <pre className="overflow-x-auto bg-[#040812] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
                   {snippet}
                 </pre>
               </div>
@@ -726,7 +721,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 <div className="pt-4 text-[12.5px] text-[var(--ink-secondary)]">
                   <span className="inline-flex items-center gap-2 font-medium">
                     <Terminal className="h-4 w-4 text-[var(--spec-crawler)]" />
-                    {tr('Pre-configured single-file SDK bundle: /p/{site_id}.js', '每站点专属预配置脚本：/p/{site_id}.js')}
+                    {tr('Pre-configured single-file SDK bundle: /s/{site_id}/prismuv.js', '每站点专属预配置脚本：/s/{site_id}/prismuv.js')}
                   </span>
                 </div>
               </div>
@@ -735,7 +730,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
         </section>
 
         {/* 6. EVIDENCE-BASED COMPARISON TABLE */}
-        <section id="compare" className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] py-16">
+        <section id="compare" className="border-b border-[#14253B] bg-[#091322] py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-8">
               <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
@@ -751,22 +746,22 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
             <div className="panel overflow-hidden">
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-[13.5px]">
+                <table className="w-full text-left text-[13px] sm:text-[13.5px]">
                   <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[12px] uppercase tracking-wider text-[var(--ink-muted)]">
                     <tr>
-                      <th className="px-4 py-3">{tr('Capability', '核心维度')}</th>
-                      <th className="px-4 py-3 font-bold text-[var(--spec-human)]">PrismUV 3.0</th>
-                      <th className="px-4 py-3">Google Analytics 4</th>
-                      <th className="px-4 py-3">Plausible / Umami</th>
+                      <th className="px-3 py-3 sm:px-4">{tr('Capability', '核心维度')}</th>
+                      <th className="px-3 py-3 font-bold text-[var(--spec-human)] sm:px-4">PrismUV 3.1</th>
+                      <th className="px-3 py-3 sm:px-4">Google Analytics 4</th>
+                      <th className="px-3 py-3 sm:px-4">Plausible / Umami</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-hairline)]">
                     {comparisonRows.map((row) => (
                       <tr key={row.label}>
-                        <td className="px-4 py-3 font-semibold text-[var(--ink-primary)]">{row.label}</td>
-                        <td className="px-4 py-3 font-medium text-[var(--spec-human)]">{row.prism}</td>
-                        <td className="px-4 py-3 text-[var(--ink-secondary)]">{row.ga4}</td>
-                        <td className="px-4 py-3 text-[var(--ink-secondary)]">{row.lite}</td>
+                        <td className="px-3 py-3 font-semibold text-[var(--ink-primary)] sm:px-4">{row.label}</td>
+                        <td className="px-3 py-3 font-medium text-[var(--spec-human)] sm:px-4">{row.prism}</td>
+                        <td className="px-3 py-3 text-[var(--ink-secondary)] sm:px-4">{row.ga4}</td>
+                        <td className="px-3 py-3 text-[var(--ink-secondary)] sm:px-4">{row.lite}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -777,7 +772,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
         </section>
 
         {/* FAQ SECTION (BACKED BY JSON-LD FAQPage) */}
-        <section id="faq" className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16">
+        <section id="faq" className="border-b border-[#14253B] bg-[#060D18] py-16">
           <div className="mx-auto max-w-4xl px-4 sm:px-6">
             <h2 className="font-display mb-8 text-[clamp(1.65rem,2.6vw,2.15rem)] font-bold text-[var(--ink-primary)]">
               {tr('Frequently Asked Technical Questions', '常见技术与架构问题 (FAQ)')}
@@ -811,7 +806,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
         </section>
 
         {/* 7. PRICING / DEPLOYMENT TIERS */}
-        <section id="pricing" className="bg-[var(--bg-surface)] py-16">
+        <section id="pricing" className="bg-[#081221] py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-9">
               <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
@@ -819,26 +814,30 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               </h2>
             </div>
 
-            <div className="panel grid divide-y divide-[var(--border-hairline)] overflow-hidden md:grid-cols-3 md:divide-x md:divide-y-0">
+            <div className="panel grid divide-y divide-[#16273E] overflow-hidden bg-[#0A1526] md:grid-cols-3 md:divide-x md:divide-y-0">
               <div className="flex flex-col justify-between p-6">
                 <div>
-                  <h3 className="text-[17px] font-bold">{tr('Self-Hosted Core', '开源自部署版')}</h3>
-                  <div className="font-display tabular mt-2 text-[2.2rem] font-bold">$0</div>
+                  <h3 className="text-[17px] font-bold text-white">{tr('Self-Hosted Core', '开源自部署版')}</h3>
+                  <div className="font-display tabular mt-2 text-[2.2rem] font-bold text-white">$0</div>
                   <p className="mt-1 max-w-[34ch] text-[13.5px] text-[var(--ink-secondary)]">
                     {tr('Unlimited events on an owned PostgreSQL 17 cluster.', '私有部署，事件吞吐与接入站点数无上限。')}
                   </p>
                   <ul className="mt-5 space-y-2 text-[13.5px] text-[var(--ink-secondary)]">
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('1-Line /p/{site}.js + AdGuard Simulator', '单行极简接入与 AdGuard 沙盒模拟器')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('1-Line /s/{site}/prismuv.js + AdGuard Simulator', '单行极简接入与 AdGuard 沙盒模拟器')}</li>
                     <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('Cloudflare /_t Proxy + GEO Radar', '第一方代理与 AI 爬虫雷达')}</li>
                     <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('18-Tool MCP + Webhooks + Funnels', '18 工具 MCP + Webhook + 漏斗分析')}</li>
                   </ul>
                 </div>
-                <Link href="/app/sites/new" className="btn-primary mt-6 w-full">
-                  {tr('Open Workspace', '进入控制台')}
+                <Link
+                  href="/login?mode=signup"
+                  onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'free' })}
+                  className="btn-primary mt-6 w-full"
+                >
+                  {tr('Start Free Workspace', '免费创建账户')}
                 </Link>
               </div>
 
-              <div className="flex flex-col justify-between bg-[var(--chamber-bg)] p-6 text-[var(--chamber-ink)]">
+              <div className="flex flex-col justify-between bg-[#0E1C31] p-6 text-[var(--chamber-ink)] ring-1 ring-inset ring-emerald-400/25">
                 <div>
                   <h3 className="text-[17px] font-bold text-white">{tr('Fleet Pro Studio', '工具站矩阵商业版')}</h3>
                   <div className="font-display tabular mt-2 text-[2.2rem] font-bold text-[var(--chamber-emerald)]">
@@ -853,15 +852,19 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                     <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--chamber-emerald)]" />{tr('Release-Linked JS Sentry + P75 Vitals', '绑定版本的 JS 报错与性能监测')}</li>
                   </ul>
                 </div>
-                <Link href="/login" className="btn-emerald mt-6 w-full">
-                  {tr('Sign In & Configure', '登录配置站点')}
+                <Link
+                  href="/login?mode=signup"
+                  onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'pro' })}
+                  className="btn-emerald mt-6 w-full"
+                >
+                  {tr('Start Pro Workspace', '登录或注册开通')}
                 </Link>
               </div>
 
               <div className="flex flex-col justify-between p-6">
                 <div>
-                  <h3 className="text-[17px] font-bold">{tr('AutoSite Network', '自动化站群闭环版')}</h3>
-                  <div className="font-display tabular mt-2 text-[2.2rem] font-bold">
+                  <h3 className="text-[17px] font-bold text-white">{tr('AutoSite Network', '自动化站群闭环版')}</h3>
+                  <div className="font-display tabular mt-2 text-[2.2rem] font-bold text-white">
                     $79<span className="text-[14px] font-normal text-[var(--ink-muted)]">/mo</span>
                   </div>
                   <p className="mt-1 max-w-[34ch] text-[13.5px] text-[var(--ink-secondary)]">
@@ -873,7 +876,11 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                     <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-crawler)]" />{tr('Public Share Boards (/live)', '内置可审计公开增长证明看板')}</li>
                   </ul>
                 </div>
-                <Link href="/docs" className="btn-secondary mt-6 w-full">
+                <Link
+                  href="/docs"
+                  onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'enterprise' })}
+                  className="btn-secondary mt-6 w-full"
+                >
                   {tr('Explore Full Architecture', '查看技术文档')}
                 </Link>
               </div>

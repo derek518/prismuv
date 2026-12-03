@@ -16,7 +16,7 @@ export const metadata: Metadata = {
     type: 'website',
     title: 'PrismUV — Optical Web Analytics, IVT Shield & GEO Search Radar',
     description:
-      'Deploy with 1 line (/p/YOUR_SITE.js), strip automated noise from funnels, protect AdSense revenue Fail-Open, and track AI search referrals.',
+      'Deploy with 1 line (/s/YOUR_SITE/prismuv.js), strip automated noise from funnels, protect AdSense revenue Fail-Open, and track AI search referrals.',
   },
 };
 
@@ -24,13 +24,13 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     qEn: 'How simple is the installation? Do I only need a single JS file?',
     qZh: '接入是否足够简单？真的只需要引入一个 JS 文件吗？',
-    aEn: 'Yes. Every registered site exposes a pre-configured `/p/{site_id}.js` bundle (under 4KB gzip). Paste `<script defer src="https://YOUR_HOST/p/SITE_ID.js"></script>` into your `<head>` or root layout with zero extra config attributes required.',
-    aZh: '是的。每个注册站点会自动生成预配置好站点 ID、上报路径与防护策略的单文件脚本 `/p/{site_id}.js`（gzip 不足 4KB），只需把 `<script defer src=".../p/站点ID.js"></script>` 放入网页即可自动开始采集。',
+    aEn: 'Yes. Every registered site exposes a pre-configured `/s/{site_id}/prismuv.js` bundle (under 4KB gzip, with legacy `/p/{site_id}.js` compatibility). Paste `<script defer src="https://YOUR_HOST/s/SITE_ID/prismuv.js"></script>` into your `<head>` or root layout with zero extra config attributes required.',
+    aZh: '是的。每个注册站点会自动生成预配置好站点 ID、上报路径与防护策略的单文件脚本 `/s/{site_id}/prismuv.js`（gzip 不足 4KB），只需把 `<script defer src=".../s/站点ID/prismuv.js"></script>` 放入网页即可自动开始采集。',
   },
   {
     qEn: 'How does Fail-Open AdGuard protect Google AdSense accounts?',
     qZh: 'Fail-Open AdGuard 如何在不误伤收益的前提下保护 Google AdSense 账号？',
-    aEn: 'Before AdSense units render, `/p/{site_id}.js` checks `/t/v` within a strict 300ms timeout. Confirmed bots in Loose/Balanced/Strict modes are gated from loading ads, while real humans or any network timeout fall back open so legitimate revenue is never dropped.',
+    aEn: 'Before AdSense units render, `/s/{site_id}/prismuv.js` checks `/t/v` within a strict 300ms timeout. Confirmed bots in Loose/Balanced/Strict modes are gated from loading ads, while real humans or any network timeout fall back open so legitimate revenue is never dropped.',
     aZh: '在广告代码渲染前，SDK 会以 300ms 严格超时请求判定接口。Shadow 模式仅观察不拦截；切换到 Balanced 或 Strict 后仅屏蔽高危机器脚本，若发生任何网络超时会强制 Fail-Open 放行人类展示。',
   },
   {

@@ -11,18 +11,20 @@ interface ThemeCtx {
 }
 
 const ThemeContext = createContext<ThemeCtx>({
-  theme: 'daylight',
+  theme: 'darkroom',
   toggleTheme: () => {},
   setTheme: () => {},
 });
 
 export function ThemeProvider({ children }: { children: React.ReactNode }) {
-  const [theme, setThemeState] = useState<PrismTheme>('daylight');
+  const [theme, setThemeState] = useState<PrismTheme>('darkroom');
 
   useEffect(() => {
     try {
       const current = document.documentElement.getAttribute('data-theme');
-      if (current === 'darkroom') {
+      if (current === 'daylight') {
+        setThemeState('daylight');
+      } else {
         setThemeState('darkroom');
       }
     } catch {}

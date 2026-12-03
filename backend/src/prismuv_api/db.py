@@ -140,6 +140,23 @@ class PrismRepository:
         assert row is not None
         return row
 
+    def register_email_user(self, *, email: str, name: str, password: str) -> dict[str, Any] | None:
+        clean_email = email.strip().lower()
+        display_name = (name or "").strip() or clean_email.split("@")[0]
+        pw_hash = hash_password(password)
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO users (email, name, password_hash, plan, role, last_login_at)
+                VALUES (%s, %s, %s, 'free', 'user', NOW())
+                ON CONFLICT (email) DO NOTHING
+                RETURNING id::text AS id, email, name, avatar_url, plan, role, created_at
+                """,
+                (clean_email, display_name, pw_hash),
+            ).fetchone()
+            conn.commit()
+        return row
+
     def create_user_session(self, user_id: str, raw_token: str, ttl_days: int = 30) -> None:
         token_hash = sha256_hex(raw_token)
         expires_at = datetime.now(timezone.utc) + timedelta(days=ttl_days)
@@ -395,7 +412,24 @@ class PrismRepository:
         name: str,
         domains: list[str],
         public_share_slug: str,
+        group_tag: str = "Tools Matrix",
+        primary_goal_event: str = "tool_run_success",
+        default_funnel: tuple[str, list[str]] | None = None,
+        default_goals: list[tuple[str, str, float]] | None = None,
     ) -> None:
+        funnel_name, funnel_steps = default_funnel or (
+            "Tool Usage Pipeline",
+            ["pageview", "tool_sample_loaded", "tool_run_success", "tool_download_clicked"],
+        )
+        goals_list = (
+            default_goals
+            if default_goals is not None
+            else [
+                ("Tool Execution", "tool_run_success", 0.0),
+                ("File Exported", "tool_download_clicked", 0.0),
+                ("Pro Upgrade CTA", "pro_cta_clicked", 19.0),
+            ]
+        )
         with self.pool.connection() as conn:
             conn.execute(
                 """
@@ -404,24 +438,20 @@ class PrismRepository:
                     adguard_mode, primary_goal_event, public_share_slug,
                     public_share_enabled, autosite_sync_enabled
                 )
-                VALUES (%s, %s::uuid, %s, %s::jsonb, 'UTC', 'Tools Matrix', 'shadow', 'tool_run_success', %s, TRUE, TRUE)
+                VALUES (%s, %s::uuid, %s, %s::jsonb, 'UTC', %s, 'shadow', %s, %s, TRUE, TRUE)
                 ON CONFLICT (site_id) DO NOTHING
                 """,
-                (site_id, owner_user_id, name, json.dumps(domains), public_share_slug),
+                (site_id, owner_user_id, name, json.dumps(domains), group_tag, primary_goal_event, public_share_slug),
             )
             conn.execute(
                 """
                 INSERT INTO funnels (site_id, name, steps)
-                VALUES (%s, 'Tool Usage Pipeline', %s::jsonb)
+                VALUES (%s, %s, %s::jsonb)
                 ON CONFLICT (site_id, name) DO NOTHING
                 """,
-                (site_id, json.dumps(["pageview", "tool_sample_loaded", "tool_run_success", "tool_download_clicked"])),
+                (site_id, funnel_name, json.dumps(funnel_steps)),
             )
-            for g_name, g_ev, g_val in [
-                ("Tool Execution", "tool_run_success", 0.0),
-                ("File Exported", "tool_download_clicked", 0.0),
-                ("Pro Upgrade CTA", "pro_cta_clicked", 19.0),
-            ]:
+            for g_name, g_ev, g_val in goals_list:
                 conn.execute(
                     """
                     INSERT INTO goals (site_id, name, event_name, default_value_usd)

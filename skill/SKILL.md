@@ -15,15 +15,15 @@ Use this skill whenever an AI coding agent or operator wants to:
 
 ## 1. Fastest 1-Line Integration (`<head>`)
 
-Every site registered in PrismUV automatically exposes a pre-configured single-file bundle at `/p/SITE_ID.js` (no extra inline stub or `data-*` attributes needed for standard installs):
+Every site registered in PrismUV automatically exposes a canonical pre-configured single-file bundle at `/s/SITE_ID/prismuv.js` (legacy `/p/SITE_ID.js` and `/prismuv.js?site=SITE_ID` also work; no extra inline stub or `data-*` attributes needed for standard installs):
 
 ```html
-<script defer src="https://PRISMUV_HOST/p/SITE_ID.js"></script>
+<script defer src="https://PRISMUV_HOST/s/SITE_ID/prismuv.js"></script>
 ```
 
 That single line automatically sets `site_id`, the beacon API endpoint, live Fail-Open AdGuard mode, optional AdSense auto-loader, SPA route listeners, Core Web Vitals (LCP/INP/CLS), and runtime JS error capture.
 
-### Optional Override `data-*` Attributes (or Raw `/f.js` Usage)
+### Optional Override `data-*` Attributes (or Generic `/prismuv.js` / `/f.js` Usage)
 When overriding defaults or routing via a custom domain:
 - `data-release`: Git SHA or version string (e.g. `v2.4.1`) used to pinpoint JS regressions and chart release markers.
 - `data-adguard`: `off` | `shadow` (observe without blocking) | `loose` | `balanced` | `strict`. Fail-Open at 300ms timeout.

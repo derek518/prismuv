@@ -117,39 +117,39 @@ export function PrismaticAuroraBackdrop({
 
     const orbs: AuroraOrb[] = isHero
       ? [
-          { x: 0.16, y: 0.2, r: 0.36, rgb: '16, 245, 160', alpha: 0.28, sx: 0.65, sy: 0.45 },
-          { x: 0.84, y: 0.16, r: 0.38, rgb: '34, 211, 238', alpha: 0.27, sx: -0.52, sy: 0.62 },
-          { x: 0.52, y: 0.44, r: 0.34, rgb: '59, 130, 246', alpha: 0.23, sx: 0.44, sy: -0.55 },
-          { x: 0.18, y: 0.52, r: 0.29, rgb: '251, 191, 36', alpha: 0.22, sx: 0.58, sy: 0.42 },
-          { x: 0.85, y: 0.54, r: 0.31, rgb: '251, 113, 133', alpha: 0.24, sx: -0.46, sy: -0.5 },
+          { x: 0.16, y: 0.2, r: 0.36, rgb: '16, 245, 160', alpha: 0.15, sx: 0.65, sy: 0.45 },
+          { x: 0.84, y: 0.16, r: 0.38, rgb: '34, 211, 238', alpha: 0.14, sx: -0.52, sy: 0.62 },
+          { x: 0.52, y: 0.44, r: 0.34, rgb: '59, 130, 246', alpha: 0.12, sx: 0.44, sy: -0.55 },
+          { x: 0.18, y: 0.52, r: 0.29, rgb: '251, 191, 36', alpha: 0.11, sx: 0.58, sy: 0.42 },
+          { x: 0.85, y: 0.54, r: 0.31, rgb: '251, 113, 133', alpha: 0.12, sx: -0.46, sy: -0.5 },
         ]
       : [
-          { x: 0.18, y: 0.24, r: 0.36, rgb: '16, 245, 160', alpha: 0.25, sx: 0.55, sy: 0.4 },
-          { x: 0.82, y: 0.26, r: 0.38, rgb: '34, 211, 238', alpha: 0.25, sx: -0.48, sy: 0.52 },
-          { x: 0.5, y: 0.52, r: 0.34, rgb: '59, 130, 246', alpha: 0.22, sx: 0.38, sy: -0.45 },
-          { x: 0.24, y: 0.76, r: 0.32, rgb: '251, 191, 36', alpha: 0.22, sx: 0.46, sy: 0.34 },
-          { x: 0.8, y: 0.78, r: 0.34, rgb: '251, 113, 133', alpha: 0.23, sx: -0.4, sy: -0.42 },
+          { x: 0.18, y: 0.24, r: 0.36, rgb: '16, 245, 160', alpha: 0.13, sx: 0.55, sy: 0.4 },
+          { x: 0.82, y: 0.26, r: 0.38, rgb: '34, 211, 238', alpha: 0.13, sx: -0.48, sy: 0.52 },
+          { x: 0.5, y: 0.52, r: 0.34, rgb: '59, 130, 246', alpha: 0.11, sx: 0.38, sy: -0.45 },
+          { x: 0.24, y: 0.76, r: 0.32, rgb: '251, 191, 36', alpha: 0.11, sx: 0.46, sy: 0.34 },
+          { x: 0.8, y: 0.78, r: 0.34, rgb: '251, 113, 133', alpha: 0.12, sx: -0.4, sy: -0.42 },
         ];
 
     const curtains: SilkCurtain[] = isHero
       ? [
-          { yRatio: 0.15, ampRatio: 0.032, heightRatio: 0.13, freq: 2.1, speed: 1.05, rgb: '16, 245, 160', alpha: 0.2, phaseOffset: 0 },
-          { yRatio: 0.26, ampRatio: 0.038, heightRatio: 0.15, freq: 1.7, speed: -0.88, rgb: '34, 211, 238', alpha: 0.19, phaseOffset: 1.6 },
-          { yRatio: 0.39, ampRatio: 0.034, heightRatio: 0.14, freq: 2.4, speed: 0.76, rgb: '251, 191, 36', alpha: 0.15, phaseOffset: 3.1 },
-          { yRatio: 0.52, ampRatio: 0.036, heightRatio: 0.15, freq: 1.9, speed: -0.96, rgb: '251, 113, 133', alpha: 0.17, phaseOffset: 4.5 },
+          { yRatio: 0.15, ampRatio: 0.032, heightRatio: 0.13, freq: 2.1, speed: 1.05, rgb: '16, 245, 160', alpha: 0.105, phaseOffset: 0 },
+          { yRatio: 0.26, ampRatio: 0.038, heightRatio: 0.15, freq: 1.7, speed: -0.88, rgb: '34, 211, 238', alpha: 0.095, phaseOffset: 1.6 },
+          { yRatio: 0.39, ampRatio: 0.034, heightRatio: 0.14, freq: 2.4, speed: 0.76, rgb: '251, 191, 36', alpha: 0.075, phaseOffset: 3.1 },
+          { yRatio: 0.52, ampRatio: 0.036, heightRatio: 0.15, freq: 1.9, speed: -0.96, rgb: '251, 113, 133', alpha: 0.085, phaseOffset: 4.5 },
         ]
       : [
-          { yRatio: 0.22, ampRatio: 0.04, heightRatio: 0.16, freq: 2.0, speed: 0.9, rgb: '16, 245, 160', alpha: 0.18, phaseOffset: 0.4 },
-          { yRatio: 0.42, ampRatio: 0.045, heightRatio: 0.18, freq: 1.6, speed: -0.8, rgb: '34, 211, 238', alpha: 0.18, phaseOffset: 2.0 },
-          { yRatio: 0.62, ampRatio: 0.04, heightRatio: 0.16, freq: 2.2, speed: 0.72, rgb: '251, 191, 36', alpha: 0.15, phaseOffset: 3.7 },
-          { yRatio: 0.78, ampRatio: 0.038, heightRatio: 0.16, freq: 1.8, speed: -0.84, rgb: '251, 113, 133', alpha: 0.16, phaseOffset: 5.1 },
+          { yRatio: 0.22, ampRatio: 0.04, heightRatio: 0.16, freq: 2.0, speed: 0.9, rgb: '16, 245, 160', alpha: 0.09, phaseOffset: 0.4 },
+          { yRatio: 0.42, ampRatio: 0.045, heightRatio: 0.18, freq: 1.6, speed: -0.8, rgb: '34, 211, 238', alpha: 0.09, phaseOffset: 2.0 },
+          { yRatio: 0.62, ampRatio: 0.04, heightRatio: 0.16, freq: 2.2, speed: 0.72, rgb: '251, 191, 36', alpha: 0.075, phaseOffset: 3.7 },
+          { yRatio: 0.78, ampRatio: 0.038, heightRatio: 0.16, freq: 1.8, speed: -0.84, rgb: '251, 113, 133', alpha: 0.08, phaseOffset: 5.1 },
         ];
 
     const shafts: PrismShaft[] = [
-      { base: 0.1, speed: 0.032, width: 145, rgb: '16, 245, 160', alpha: 0.13 },
-      { base: 0.48, speed: 0.025, width: 170, rgb: '34, 211, 238', alpha: 0.14 },
-      { base: 0.84, speed: 0.028, width: 120, rgb: '251, 191, 36', alpha: 0.1 },
-      { base: 1.18, speed: 0.022, width: 135, rgb: '251, 113, 133', alpha: 0.11 },
+      { base: 0.1, speed: 0.032, width: 145, rgb: '16, 245, 160', alpha: 0.068 },
+      { base: 0.48, speed: 0.025, width: 170, rgb: '34, 211, 238', alpha: 0.07 },
+      { base: 0.84, speed: 0.028, width: 120, rgb: '251, 191, 36', alpha: 0.05 },
+      { base: 1.18, speed: 0.022, width: 135, rgb: '251, 113, 133', alpha: 0.056 },
     ];
 
     // Thematic incoming web request conduits sweeping around Hero margins into prism observatory
@@ -169,17 +169,17 @@ export function PrismaticAuroraBackdrop({
         c,
         ci,
         t: (pi / 3 + ci * 0.11) % 1,
-        speed: 0.0046 + ((ci + pi) % 4) * 0.0009,
+        speed: 0.0034 + ((ci + pi) % 4) * 0.0007,
       }))
     );
 
     const motePalette = ['235, 248, 245', '16, 245, 160', '34, 211, 238', '251, 191, 36'];
-    const motes = Array.from({ length: 55 }, (_, idx) => ({
+    const motes = Array.from({ length: 38 }, (_, idx) => ({
       x: (idx * 0.0618 + Math.random() * 0.04) % 1,
       y: Math.random(),
-      s: 0.00075 + Math.random() * 0.00085,
-      r: 1.0 + Math.random() * 1.6,
-      a: 0.32 + Math.random() * 0.48,
+      s: 0.00055 + Math.random() * 0.00065,
+      r: 0.9 + Math.random() * 1.4,
+      a: 0.16 + Math.random() * 0.24,
       twinkleOffset: idx * 0.7,
       rgb: motePalette[idx % motePalette.length],
     }));
@@ -254,7 +254,7 @@ export function PrismaticAuroraBackdrop({
         ctx.closePath();
         ctx.fill();
 
-        ctx.strokeStyle = `rgba(${c.rgb}, ${(c.alpha * 1.15).toFixed(3)})`;
+        ctx.strokeStyle = `rgba(${c.rgb}, ${(c.alpha * 0.72).toFixed(3)})`;
         ctx.lineWidth = 1.2;
         ctx.beginPath();
         ctx.moveTo(topPts[0][0], topPts[0][1] + bandH * 0.45);
@@ -286,8 +286,8 @@ export function PrismaticAuroraBackdrop({
         ctx.fill();
 
         const cx = x0 + s.width * 0.5;
-        ctx.strokeStyle = `rgba(${s.rgb}, 0.2)`;
-        ctx.lineWidth = 1.4;
+        ctx.strokeStyle = `rgba(${s.rgb}, 0.09)`;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(cx, 0);
         ctx.lineTo(cx - dx, h);
@@ -297,7 +297,7 @@ export function PrismaticAuroraBackdrop({
 
     const drawConduitsAndGrid = () => {
       const gridStep = 44;
-      ctx.strokeStyle = 'rgba(34, 211, 238, 0.045)';
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.025)';
       ctx.lineWidth = 1;
       for (let gx = (curPx * 0.2) % gridStep; gx < w; gx += gridStep) {
         ctx.beginPath();
@@ -315,7 +315,7 @@ export function PrismaticAuroraBackdrop({
       const scanY = ((phase * 0.14) % 1.2) * h - h * 0.1;
       const scanGrad = ctx.createLinearGradient(0, scanY - 40, 0, scanY + 40);
       scanGrad.addColorStop(0, 'rgba(34, 211, 238, 0)');
-      scanGrad.addColorStop(0.5, 'rgba(34, 211, 238, 0.075)');
+      scanGrad.addColorStop(0.5, 'rgba(34, 211, 238, 0.04)');
       scanGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
       ctx.fillStyle = scanGrad;
       ctx.fillRect(0, Math.max(0, scanY - 40), w, 80);
@@ -331,8 +331,8 @@ export function PrismaticAuroraBackdrop({
         const x1 = c.ex * w;
         const y1 = c.ey * h;
 
-        ctx.strokeStyle = `rgba(${c.rgb}, 0.12)`;
-        ctx.lineWidth = 1.25;
+        ctx.strokeStyle = `rgba(${c.rgb}, 0.06)`;
+        ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(x0, y0);
         ctx.quadraticCurveTo(cx, cy, x1, y1);
@@ -340,10 +340,10 @@ export function PrismaticAuroraBackdrop({
 
         const edgeX = c.sx < 0 ? 18 : w - 18;
         const edgeY = y0 + (y1 - y0) * 0.08;
-        const pulseA = 0.32 + 0.36 * Math.sin(phase * 2.5 + i);
+        const pulseA = 0.18 + 0.18 * Math.sin(phase * 2.5 + i);
         ctx.fillStyle = `rgba(${c.rgb}, ${pulseA.toFixed(3)})`;
         ctx.beginPath();
-        ctx.arc(edgeX, edgeY, 3.2, 0, Math.PI * 2);
+        ctx.arc(edgeX, edgeY, 2.8, 0, Math.PI * 2);
         ctx.fill();
       }
 
@@ -366,29 +366,29 @@ export function PrismaticAuroraBackdrop({
 
         const trailGrad = ctx.createLinearGradient(tx, ty, hx, hy);
         trailGrad.addColorStop(0, `rgba(${c.rgb}, 0)`);
-        trailGrad.addColorStop(1, `rgba(${c.rgb}, 0.85)`);
+        trailGrad.addColorStop(1, `rgba(${c.rgb}, 0.48)`);
         ctx.strokeStyle = trailGrad;
-        ctx.lineWidth = 2.4;
+        ctx.lineWidth = 1.8;
         ctx.beginPath();
         ctx.moveTo(tx, ty);
         ctx.lineTo(hx, hy);
         ctx.stroke();
 
-        ctx.fillStyle = `rgba(${c.rgb}, 0.32)`;
+        ctx.fillStyle = `rgba(${c.rgb}, 0.16)`;
         ctx.beginPath();
-        ctx.arc(hx, hy, 6.5, 0, Math.PI * 2);
+        ctx.arc(hx, hy, 5.2, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = `rgba(${c.rgb}, 0.95)`;
+        ctx.fillStyle = `rgba(${c.rgb}, 0.56)`;
         ctx.beginPath();
-        ctx.arc(hx, hy, 2.5, 0, Math.PI * 2);
+        ctx.arc(hx, hy, 2.1, 0, Math.PI * 2);
         ctx.fill();
       }
     };
 
     const drawFrame = () => {
       if (!reduced) {
-        phase += 0.024;
+        phase += 0.017;
         curPx += (targetPx - curPx) * 0.06;
         curPy += (targetPy - curPy) * 0.06;
       }
@@ -422,8 +422,8 @@ export function PrismaticAuroraBackdrop({
         const scY = h * 0.23;
         const scR = Math.max(260, w * 0.36);
         const scrim = ctx.createRadialGradient(scX, scY, 0, scX, scY, scR);
-        scrim.addColorStop(0, 'rgba(5, 9, 20, 0.46)');
-        scrim.addColorStop(0.65, 'rgba(5, 9, 20, 0.2)');
+        scrim.addColorStop(0, 'rgba(5, 9, 20, 0.54)');
+        scrim.addColorStop(0.65, 'rgba(5, 9, 20, 0.25)');
         scrim.addColorStop(1, 'rgba(5, 9, 20, 0)');
         ctx.fillStyle = scrim;
         ctx.fillRect(0, 0, w, h);

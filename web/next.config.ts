@@ -9,6 +9,8 @@ const nextConfig: NextConfig = {
       { source: '/v1/:path*', destination: `${internalApi}/v1/:path*` },
       { source: '/auth/:path*', destination: `${internalApi}/auth/:path*` },
       { source: '/t/:path*', destination: `${internalApi}/t/:path*` },
+      { source: '/prismuv.js', destination: `${internalApi}/prismuv.js` },
+      { source: '/s/:path*', destination: `${internalApi}/s/:path*` },
       { source: '/f.js', destination: `${internalApi}/f.js` },
       { source: '/p/:path*', destination: `${internalApi}/p/:path*` },
       { source: '/llms.txt', destination: `${internalApi}/llms.txt` },
