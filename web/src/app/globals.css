@@ -150,20 +150,105 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Abyssal Optical Chamber — Deep Marine Landing Hero & Auth Surface */
+/* Abyssal Optical Chamber & Prismatic Aurora Hero */
+.aurora-hero {
+  background-color: #050914;
+  color: #EEF6F5;
+  position: relative;
+}
+
 .abyssal-chamber {
   background:
-    radial-gradient(ellipse 68% 54% at 72% 24%, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0) 70%),
-    radial-gradient(ellipse 56% 48% at 18% 82%, rgba(56, 189, 248, 0.12) 0%, rgba(56, 189, 248, 0) 68%),
-    linear-gradient(168deg, #040A14 0%, #071524 52%, #051A23 100%);
+    radial-gradient(ellipse 68% 54% at 72% 24%, rgba(16, 245, 160, 0.13) 0%, rgba(16, 245, 160, 0) 70%),
+    radial-gradient(ellipse 56% 48% at 18% 82%, rgba(34, 211, 238, 0.12) 0%, rgba(34, 211, 238, 0) 68%),
+    linear-gradient(168deg, #050914 0%, #071524 55%, #051A23 100%);
   color: #EBF4F3;
 }
 
 .marine-band {
   background:
-    radial-gradient(ellipse 50% 60% at 85% 20%, rgba(56, 189, 248, 0.11) 0%, transparent 70%),
-    linear-gradient(180deg, #071A21 0%, #05121A 100%);
+    radial-gradient(ellipse 52% 62% at 82% 22%, rgba(34, 211, 238, 0.12) 0%, transparent 70%),
+    radial-gradient(ellipse 46% 52% at 14% 82%, rgba(16, 245, 160, 0.08) 0%, transparent 70%),
+    linear-gradient(180deg, #050C18 0%, #071A21 100%);
   color: #EBF4F3;
+}
+
+@keyframes beamSpin {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+@keyframes marqueeSlide {
+  0% { transform: translateX(0); }
+  100% { transform: translateX(-50%); }
+}
+
+/* Expressive refracted keyword shine inside Hero headline */
+.prism-headline-refract {
+  background: linear-gradient(100deg, #10F5A0 0%, #22D3EE 28%, #FFFFFF 50%, #FBBF24 76%, #10F5A0 100%);
+  background-size: 220% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: beamSpin 7s ease infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .prism-headline-refract {
+    animation: none;
+    background-position: 25% 50%;
+  }
+}
+
+.prism-frame {
+  border-radius: 16px;
+  padding: 1.5px;
+  background: linear-gradient(
+    120deg,
+    rgba(16, 245, 160, 0.65),
+    rgba(34, 211, 238, 0.48),
+    rgba(251, 191, 36, 0.42),
+    rgba(251, 113, 133, 0.55)
+  );
+  background-size: 240% 240%;
+  animation: beamSpin 9s ease infinite;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+}
+
+.prism-frame-inner {
+  border-radius: 14.5px;
+  background: rgba(7, 15, 28, 0.94);
+  overflow: hidden;
+}
+
+.bento-aurora {
+  border-radius: 14px;
+  background: linear-gradient(160deg, rgba(16, 28, 46, 0.88), rgba(7, 15, 28, 0.94));
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  box-shadow: 0 14px 36px rgba(2, 6, 16, 0.4);
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), border-color 180ms ease;
+}
+
+.bento-aurora:hover {
+  transform: translateY(-2px);
+}
+
+.marquee-track {
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.marquee-inner {
+  display: inline-flex;
+  gap: 2.25rem;
+  animation: marqueeSlide 28s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .marquee-inner {
+    animation: none;
+  }
 }
 
 .optical-grid-bg {

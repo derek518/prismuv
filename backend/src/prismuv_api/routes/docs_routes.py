@@ -26,11 +26,14 @@ def create_docs_router(settings: Settings) -> APIRouter:
 - [AI Coding Tools & MCP Integration Guide (Markdown)]({b}/docs/ai-integration.md)
 - [PrismUV Official Agent Skill (SKILL.md)]({b}/docs/prismuv-skill.md)
 
-## Quick Snippet (`<head>`)
+## Fastest 1-Line Drop-In Integration (`<head>`)
 ```html
-<script>(function(q){{window.__eq=q;addEventListener('error',function(e){{if(!e.target||e.target===window)q.push(['e',e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])}});addEventListener('unhandledrejection',function(e){{q.push(['r',e.reason])}})}})([]);window.pvuv=window.pvuv||function(){{(window.pvuv.q=window.pvuv.q||[]).push(arguments)}}</script>
-<script defer src="{b}/f.js" data-site="YOUR_SITE_ID" data-api="{b}/t" data-release="v1.0.0" data-adguard="shadow"></script>
+<script defer src="{b}/p/YOUR_SITE_ID.js"></script>
 ```
+Zero manual `data-site`, `data-api`, or inline stub required: `/p/{{site_id}}.js` pre-injects your live AdGuard & site config alongside the <4KB tracking + JS error + Web Vitals SDK.
+
+## Optional First-Party Cloudflare Proxy (`/_t/*`) or Explicit Attributes
+If running behind a custom `/_t/*` Worker proxy, pass `<script defer src="/_t/f.js" data-site="YOUR_SITE_ID" data-api="/_t"></script>`.
 
 ## Authentication
 All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens created in Settings -> API Tokens or authenticated session cookies.
@@ -51,7 +54,8 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 ```
 
 ## Public Ingest Endpoints
-- `GET {b}/f.js` — Lightweight tracking & JS error SDK (<4KB gzip).
+- `GET {b}/p/{{site_id}}.js` — Zero-config 1-line site-specific JS bundle (auto-configures `site_id`, `/t` endpoint, AdGuard mode, and AdSense client).
+- `GET {b}/f.js` — Generic SDK bundle (<4KB gzip) configured via `data-*` attributes or query params.
 - `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`).
 - `POST {b}/t/v` — Sub-50ms Fail-Open AdGuard check returning `{{ verdict, score, allow_ads, mode, shadow }}`.
 - `POST {b}/t/err` — Deduplicated frontend JS exception ingest tagged by `release`.
@@ -117,7 +121,7 @@ Works natively with Claude Code, Cursor, Windsurf, and OpenAI Codex CLI:
 
 ## 4. One-Shot AI Coding Prompt
 Paste this prompt into Cursor / Claude Code / Codex:
-> "Read {b}/docs/prismuv-skill.md and integrate PrismUV analytics (`site_id`: YOUR_SITE_ID, `api`: {b}/t) into our root `<head>`, emit `window.pvuv('event', ...)` on primary user actions, keep AdGuard Fail-Open, and verify via build."
+> "Read {b}/docs/prismuv-skill.md and add `<script defer src=\"{b}/p/YOUR_SITE_ID.js\"></script>` to our root layout, emit `window.pvuv?.('event', 'tool_run_success')` on core actions, keep AdGuard Fail-Open, and verify build."
 """
         return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
 

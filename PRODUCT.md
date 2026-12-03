@@ -8,37 +8,12 @@ web
 
 ## Users
 
-- Primary users: independent web-tool makers, SaaS founders, SEO/GEO growth engineers, and overseas site fleet operators running multiple Next.js, Cloudflare Workers, static, or content websites under AdSense or subscription monetization.
-- Secondary consumers: AI coding assistants and autonomous site-building agents (Claude Code, Cursor, Codex CLI, Windsurf, Antigravity) connecting via MCP, `/llms.txt`, REST API, and Agent Skills to query real human traffic purity, funnel drop-offs, AI crawler visibility, and release JS crashes.
+- Primary users: independent web-tool makers, SaaS founders, SEO/GEO growth engineers, and multi-site operators monetizing web utilities via AdSense or subscriptions.
+- Secondary consumers: AI coding assistants (Claude Code, Cursor, Codex CLI, Antigravity) connecting via `/llms.txt`, `/docs/prismuv-skill.md`, `/p/{site_id}.js`, and the 18-tool MCP server (`prismuv-mcp`).
 
-## Product Purpose
+## Capabilities & Evidence on Hand
 
-PrismUV turns noisy, bot-polluted web requests into verifiable, real-time human intelligence across an entire multi-site portfolio while shielding AdSense accounts and automating AI-assisted SEO/GEO optimization.
-
-## Positioning
-
-Unlike traditional web analytics (GA4, Plausible, Umami) that count automated browsers and scrapers alongside real visitors, PrismUV treats traffic authenticity as a first-class optical spectrum (`Verified Human`, `AI & Search Crawler`, `Suspect`, `Confirmed Bot`), guards ad scripts Fail-Open in under 300ms, tracks non-JS AI crawler fetches at the edge, ties client JS exceptions to release tags, and exposes the entire observatory to both humans and AI agents out of the box.
-
-## Operating Context
-
-- Self-hosted multi-tenant architecture running on PostgreSQL 17, FastAPI, Next.js 15, and Nginx Gateway on ARM64 Linux (`oracle1`), optionally exposed over Cloudflare Zero Trust Tunnel.
-- First-party `/_t/*` Cloudflare Worker proxy bypasses AdBlockers and enriches requests with edge ASN, country, and daily-salted IP hashes (zero plaintext IP storage).
-- Native integration loop with `autosite-cloud-hub` to turn verified clean UV, tool runs, and release errors into actionable optimization signals.
-- Autonomous execution note: following PrismUV V1 review, the user instructed a complete Impeccable-based redesign, dynamic traffic visualization, full operational feature parity, and complete AI/developer integration docs while away overnight.
-
-## Capabilities and Constraints
-
-- Confirmed capabilities: `<4KB gzip` dual-compatible SDK (`window.prism` / `window.pvuv`), 3-layer IVT scoring engine, Fail-Open AdGuard (`off | shadow | loose | balanced | strict`) with counterfactual simulator, live 30-minute streaming telemetry, geo pulse distribution, custom conversion funnels & revenue goals, session journey timeline drawer, release-linked client JS exception grouping + Core Web Vitals P75, GEO AI crawler & AI citation conversion radar, scoped API tokens (`prism_live_...`), webhook alerts, CSV export, Google OAuth 2.0 + admin workspace auth, 16-tool MCP server, `/llms.txt` & markdown API/AI docs, 1-click self-diagnostic & live install verifier.
-- Strict truth constraint: Landing showcase uses clearly labeled live-structured sample telemetry when viewed unauthenticated; authenticated dashboards reflect real PostgreSQL telemetry (with explicit toggleable verification data via CLI `seed-showcase` / `clear-showcase` on `lokadrop`). Never fabricate customer logos or third-party testimonials.
-
-## Brand Commitments
-
-- Name: **PrismUV** (`prismuv.com` / `prismuv.app`)
-- Bilingual support (`EN / 中文`) across commercial landing, docs portal, and operational observatory.
-- Visual world commitment: **Deep Marine Optical Laboratory** — vibrant spectral precision, tactile depth, and kinetic telemetry motion replacing plain monochromatic grey UI.
-
-## Evidence on Hand
-
-- SDK bundle verified at `8012 B raw / 3816 B gzip`.
-- Live production Cloudflare Worker first-party proxy deployed on `https://lokadrop.com/_t/*`.
-- Connected PostgreSQL telemetry bridge on `autosite-cloud-hub`.
+- **Single-File 1-Line Integration (`/p/{site_id}.js`)**: Pre-configured per-site bundle combining SDK (<4KB gzip, built from `sdk/dist/f.js` at `8245 B raw / 3904 B gzip`), `window.__prismSite` bootstrap, SPA routing, Core Web Vitals (LCP/INP/CLS), JS error capture, and Fail-Open AdGuard (`<300ms` timeout).
+- **3-Layer IVT & AdGuard Shield**: Separates traffic into Clean Human, AI & Search Crawlers, Suspect Proxies, and Confirmed Bots, with a counterfactual policy simulator (`off | shadow | loose | balanced | strict`).
+- **GEO AI Radar & Discovery**: Tracks `OAI-SearchBot`, `GPTBot`, `ClaudeBot`, and `PerplexityBot` via `/t/edge`, links `chatgpt.com`/`perplexity.ai`/`claude.ai` human visits to conversion goals, and exposes dynamic `robots.txt`, `sitemap.xml`, `opengraph-image`, and verified SSR JSON-LD schemas (`SoftwareApplication`, `FAQPage`, `TechArticle`).
+- **Live & Operational Observatory**: Real-time 30m equalizer, global world pulse map, 18+ breakdown dimensions, multi-step funnels & USD revenue goals, release JS error sentry, CSV export, Discord/Slack/Feishu/HTTP webhooks, and 1-click self-test & live HTML tag scanner.

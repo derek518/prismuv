@@ -1,0 +1,17 @@
+import type { MetadataRoute } from 'next';
+import { getSiteBaseUrl } from '@/lib/siteUrl';
+
+export default function sitemap(): MetadataRoute.Sitemap {
+  const base = getSiteBaseUrl();
+  const now = new Date('2026-12-03T00:00:00Z');
+
+  return [
+    { url: `${base}/`, lastModified: now, changeFrequency: 'weekly', priority: 1.0 },
+    { url: `${base}/docs`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${base}/live/lokadrop`, lastModified: now, changeFrequency: 'daily', priority: 0.8 },
+    { url: `${base}/llms.txt`, lastModified: now, changeFrequency: 'weekly', priority: 0.7 },
+    { url: `${base}/docs/api.md`, lastModified: now, changeFrequency: 'weekly', priority: 0.6 },
+    { url: `${base}/docs/ai-integration.md`, lastModified: now, changeFrequency: 'weekly', priority: 0.6 },
+    { url: `${base}/docs/prismuv-skill.md`, lastModified: now, changeFrequency: 'weekly', priority: 0.6 },
+  ];
+}

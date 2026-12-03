@@ -13,24 +13,26 @@ Use this skill whenever an AI coding agent or operator wants to:
 
 ---
 
-## 1. Fastest 30-Second Integration (`<head>`)
+## 1. Fastest 1-Line Integration (`<head>`)
 
-Always include BOTH the tiny 220-byte early JS error collector (`window.__eq`) + command queue stub (`window.pvuv`) AND the deferred `f.js` script:
+Every site registered in PrismUV automatically exposes a pre-configured single-file bundle at `/p/SITE_ID.js` (no extra inline stub or `data-*` attributes needed for standard installs):
 
 ```html
-<script>(function(q){window.__eq=q;addEventListener('error',function(e){if(!e.target||e.target===window)q.push(['e',e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])});addEventListener('unhandledrejection',function(e){q.push(['r',e.reason])})})([]);window.pvuv=window.pvuv||function(){(window.pvuv.q=window.pvuv.q||[]).push(arguments)}</script>
-<script defer src="https://PRISMUV_HOST/f.js" data-site="SITE_ID" data-api="https://PRISMUV_HOST/t" data-release="RELEASE_SHA" data-adguard="shadow"></script>
+<script defer src="https://PRISMUV_HOST/p/SITE_ID.js"></script>
 ```
 
-### Supported `data-*` Attributes
-- `data-site` (required): Site ID registered in PrismUV (e.g. `lokadrop`).
-- `data-api`: Beacon API root (`https://PRISMUV_HOST/t`, or `/_t` when using a first-party proxy).
+That single line automatically sets `site_id`, the beacon API endpoint, live Fail-Open AdGuard mode, optional AdSense auto-loader, SPA route listeners, Core Web Vitals (LCP/INP/CLS), and runtime JS error capture.
+
+### Optional Override `data-*` Attributes (or Raw `/f.js` Usage)
+When overriding defaults or routing via a custom domain:
 - `data-release`: Git SHA or version string (e.g. `v2.4.1`) used to pinpoint JS regressions and chart release markers.
 - `data-adguard`: `off` | `shadow` (observe without blocking) | `loose` | `balanced` | `strict`. Fail-Open at 300ms timeout.
 - `data-adclient`: Optional AdSense client ID (`ca-pub-...`) auto-injected only when traffic passes AdGuard.
 - `data-spa`: Default `"true"`. Automatically hooks `history.pushState`, `replaceState`, and `popstate`. Set `"false"` to disable.
 - `data-cookieless`: `auto` (default) | `always` | `off`.
 - `data-exclude`: Comma-separated path globs to skip (e.g. `/admin/*,/preview/*`).
+
+*(Optional pre-hydration error queue for capturing synchronous `<head>` crashes before deferred JS executes: add `<script>(function(q){window.__eq=q;addEventListener('error',function(e){if(!e.target||e.target===window)q.push(['e',e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])})})([])</script>` above `<script defer>`.)*
 
 ---
 

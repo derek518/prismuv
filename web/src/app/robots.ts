@@ -1,0 +1,24 @@
+import type { MetadataRoute } from 'next';
+import { getSiteBaseUrl } from '@/lib/siteUrl';
+
+export default function robots(): MetadataRoute.Robots {
+  const base = getSiteBaseUrl();
+  const publicAllow = ['/', '/docs', '/llms.txt', '/docs/', '/live/', '/openapi.json', '/p/', '/f.js'];
+  const privateDisallow = ['/app/', '/login', '/auth/', '/v1/', '/t/'];
+
+  return {
+    rules: [
+      {
+        userAgent: '*',
+        allow: publicAllow,
+        disallow: privateDisallow,
+      },
+      {
+        userAgent: ['Googlebot', 'Bingbot', 'OAI-SearchBot', 'ChatGPT-User', 'ClaudeBot', 'PerplexityBot', 'GPTBot'],
+        allow: publicAllow,
+        disallow: privateDisallow,
+      },
+    ],
+    sitemap: `${base}/sitemap.xml`,
+  };
+}

@@ -103,6 +103,7 @@ export function OpticalBeamCanvas() {
     let height = 320;
     const particles: Particle[] = [];
     const sparks: Spark[] = [];
+    const ripples: { x: number; y: number; r: number; life: number; color: string }[] = [];
 
     const resize = () => {
       const rect = container.getBoundingClientRect();
@@ -241,29 +242,28 @@ export function OpticalBeamCanvas() {
         ctx.restore();
       }
 
-      // Central Optical Crystal Prism
-      const prismH = height * 0.36;
-      const prismW = Math.min(68, width * 0.11);
+      // Central Optical Monolith Prism echoing Logo A geometry
+      const scale = Math.max(1.1, Math.min(2.1, height / 155));
       ctx.save();
-      ctx.beginPath();
-      ctx.moveTo(prismX, midY - prismH * 0.58);
-      ctx.lineTo(prismX + prismW * 0.78, midY + prismH * 0.46);
-      ctx.lineTo(prismX - prismW * 0.62, midY + prismH * 0.46);
-      ctx.closePath();
+      ctx.translate(prismX - 24 * scale, midY - 31 * scale);
+      ctx.scale(scale, scale);
 
-      const crystalGrad = ctx.createLinearGradient(
-        prismX - 30,
-        midY - prismH * 0.5,
-        prismX + 40,
-        midY + prismH * 0.5
-      );
-      crystalGrad.addColorStop(0, 'rgba(56, 189, 248, 0.24)');
-      crystalGrad.addColorStop(0.5, 'rgba(16, 185, 129, 0.18)');
-      crystalGrad.addColorStop(1, 'rgba(7, 26, 33, 0.85)');
-      ctx.fillStyle = crystalGrad;
+      const monoGrad = ctx.createLinearGradient(7, 8, 37, 54);
+      monoGrad.addColorStop(0, 'rgba(235, 248, 245, 0.92)');
+      monoGrad.addColorStop(0.55, 'rgba(34, 211, 238, 0.55)');
+      monoGrad.addColorStop(1, 'rgba(16, 245, 160, 0.42)');
+      ctx.fillStyle = monoGrad;
+      ctx.shadowColor = 'rgba(34, 211, 238, 0.35)';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(30, 8);
+      ctx.lineTo(7, 54);
+      ctx.lineTo(21, 54);
+      ctx.lineTo(37, 22);
+      ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(235, 244, 243, 0.55)';
-      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 1.1;
       ctx.stroke();
       ctx.restore();
 
@@ -308,6 +308,9 @@ export function OpticalBeamCanvas() {
                   life: 1,
                   color: LANE_COLORS[p.lane],
                 });
+                if (ripples.length < 10 && p.lane === 'bot') {
+                  ripples.push({ x: shieldX, y: p.y, r: 3, life: 1, color: '#FB7185' });
+                }
               }
             }
           }
@@ -331,6 +334,25 @@ export function OpticalBeamCanvas() {
         if (!reducedMotion && (p.x > width + 10 || p.alpha <= 0.04 || p.y > height + 10)) {
           particles[i] = spawnParticle();
         }
+      }
+
+      // Shockwave ripples on shield deflection
+      for (let i = ripples.length - 1; i >= 0; i--) {
+        const rp = ripples[i];
+        rp.r += 1.45;
+        rp.life -= 0.04;
+        if (rp.life <= 0) {
+          ripples.splice(i, 1);
+          continue;
+        }
+        ctx.save();
+        ctx.globalAlpha = rp.life * 0.65;
+        ctx.strokeStyle = rp.color;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
       }
 
       // Sparks on AdGuard deflection

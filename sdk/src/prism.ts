@@ -3,28 +3,37 @@
   const d = document;
   const n = navigator;
   const loc = location;
-  const sc = d.currentScript as HTMLScriptElement | null;
-  if (!sc) return;
+  const sc = (d.currentScript as HTMLScriptElement | null) || null;
+  const pre: Record<string, string> = w.__prismSite && typeof w.__prismSite === 'object' ? w.__prismSite : {};
 
-  const site = sc.getAttribute('data-site') || '';
+  let qp: URLSearchParams | null = null;
+  let scriptOrigin = '';
+  let scriptPath = '';
+  try {
+    if (sc && sc.src) {
+      const u = new URL(sc.src, loc.href);
+      qp = u.searchParams;
+      scriptOrigin = u.origin;
+      scriptPath = u.pathname;
+    }
+  } catch {}
+
+  const site = sc?.getAttribute('data-site') || qp?.get('site') || pre.s || '';
   if (!site) return;
 
-  const defaultApi = (() => {
-    try {
-      const u = new URL(sc.src, loc.href);
-      return u.pathname.includes('/_t/') ? `${u.origin}/_t` : `${u.origin}/t`;
-    } catch {
-      return '/_t';
-    }
-  })();
+  const defaultApi = scriptOrigin
+    ? scriptPath.includes('/_t/')
+      ? `${scriptOrigin}/_t`
+      : `${scriptOrigin}/t`
+    : pre.api || '/_t';
 
-  const api = (sc.getAttribute('data-api') || defaultApi).replace(/\/+$/, '');
-  const release = sc.getAttribute('data-release') || 'untagged';
-  const adguard = sc.getAttribute('data-adguard') || 'off';
-  const adclient = sc.getAttribute('data-adclient') || '';
-  const spa = sc.getAttribute('data-spa') !== 'false';
-  const cookieless = sc.getAttribute('data-cookieless') || 'auto';
-  const excludes = (sc.getAttribute('data-exclude') || '')
+  const api = (sc?.getAttribute('data-api') || qp?.get('api') || pre.api || defaultApi).replace(/\/+$/, '');
+  const release = sc?.getAttribute('data-release') || qp?.get('release') || pre.rel || 'untagged';
+  const adguard = sc?.getAttribute('data-adguard') || qp?.get('adguard') || pre.ag || 'off';
+  const adclient = sc?.getAttribute('data-adclient') || qp?.get('adclient') || pre.ac || '';
+  const spa = sc?.getAttribute('data-spa') !== 'false';
+  const cookieless = sc?.getAttribute('data-cookieless') || 'auto';
+  const excludes = (sc?.getAttribute('data-exclude') || '')
     .split(',')
     .map((s) => s.trim())
     .filter(Boolean)

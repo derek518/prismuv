@@ -200,7 +200,7 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
                     fwTab === t ? 'bg-[#071A21] text-white' : 'text-[var(--ink-secondary)]'
                   }`}
                 >
-                  {t}
+                  {t === 'html' ? '1-LINE JS' : t}
                 </button>
               ))}
             </div>

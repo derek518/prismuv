@@ -485,10 +485,16 @@ def create_sites_router(
         except httpx.HTTPError as exc:
             error_msg = str(exc)
 
-        has_script = "/f.js" in html or "pvuv.js" in html
-        has_site_attr = f'data-site="{site_id}"' in html or f"data-site='{site_id}'" in html
-        has_error_queue = "__eq" in html
-        has_adguard = "data-adguard" in html
+        has_single_js = f"/p/{site_id}.js" in html
+        has_script = has_single_js or "/f.js" in html or "pvuv.js" in html
+        has_site_attr = (
+            has_single_js
+            or f'data-site="{site_id}"' in html
+            or f"data-site='{site_id}'" in html
+            or f"site={site_id}" in html
+        )
+        has_error_queue = "__eq" in html or has_single_js
+        has_adguard = "data-adguard" in html or has_single_js
         verified = reachable and has_script and has_site_attr
         return {
             "site_id": site_id,

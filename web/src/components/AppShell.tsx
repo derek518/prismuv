@@ -80,7 +80,7 @@ export function AppShell({
   ];
 
   const railContent = (
-    <div className="flex h-full flex-col justify-between bg-[var(--rail-bg)] text-[var(--rail-ink)]">
+    <div className="flex h-full flex-col justify-between bg-[#050914] text-[var(--rail-ink)]">
       <div className="space-y-6 p-4">
         <div className="flex items-center justify-between px-1.5 pt-1">
           <Link href="/" className="hover:opacity-90">

@@ -10,51 +10,43 @@ export interface SnippetOptions {
   useProxy?: boolean;
 }
 
-export function buildHeadTag(opts: SnippetOptions): string {
+export function buildSingleJsLine(opts: { siteId: string; origin: string; useProxy?: boolean }): string {
   const base = opts.origin.replace(/\/+$/, '');
-  const src = opts.useProxy ? '/_t/f.js' : `${base}/f.js`;
-  const api = opts.useProxy ? '/_t' : `${base}/t`;
-  const mode = opts.adguardMode || 'shadow';
-  const rel = opts.releaseTag || 'v1.0.0';
-  return `<script>(function(q){window.__eq=q;addEventListener('error',function(e){if(!e.target||e.target===window)q.push(['e',e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])});addEventListener('unhandledrejection',function(e){q.push(['r',e.reason])})})([]);window.pvuv=window.pvuv||function(){(window.pvuv.q=window.pvuv.q||[]).push(arguments)}</script>
-<script defer src="${src}" data-site="${opts.siteId}" data-api="${api}" data-release="${rel}" data-adguard="${mode}"></script>`;
+  const src = opts.useProxy ? '/_t/f.js' : `${base}/p/${opts.siteId}.js`;
+  return opts.useProxy
+    ? `<script defer src="/_t/f.js" data-site="${opts.siteId}" data-api="/_t" data-adguard="shadow"></script>`
+    : `<script defer src="${src}"></script>`;
+}
+
+export function buildHeadTag(opts: SnippetOptions): string {
+  return buildSingleJsLine(opts);
 }
 
 export function buildFrameworkSnippet(tab: FrameworkTab, opts: SnippetOptions): string {
   const base = opts.origin.replace(/\/+$/, '');
   const rel = opts.releaseTag || 'v1.0.0';
   const mode = opts.adguardMode || 'shadow';
+  const singleSrc = `${base}/p/${opts.siteId}.js`;
 
   switch (tab) {
     case 'html':
-      return buildHeadTag(opts);
+      return `<!-- 只需这一行 JS 文件，粘贴到 <head> 即可开箱采集 + 广告守护 + 崩溃监听 -->
+<script defer src="${singleSrc}"></script>
+
+<!-- 可选：如需自定义发布版本号或覆盖默认策略，加对应 data-* 属性即可 -->
+<!-- <script defer src="${singleSrc}" data-release="${rel}" data-adguard="${mode}"></script> -->`;
 
     case 'nextjs':
-      return `// app/layout.tsx (Next.js App Router)
+      return `// app/layout.tsx (Next.js App Router — 单文件一行接入)
 import Script from 'next/script';
-
-const ERROR_STUB = [
-  '(function(q){window.__eq=q;',
-  'addEventListener("error",function(e){if(!e.target||e.target===window)q.push(["e",e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])});',
-  'addEventListener("unhandledrejection",function(e){q.push(["r",e.reason])})})([]);',
-  'window.pvuv=window.pvuv||function(){(window.pvuv.q=window.pvuv.q||[]).push(arguments)};',
-].join('');
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: ERROR_STUB }} />
-        <Script
-          src="${opts.useProxy ? '/_t/f.js' : `${base}/f.js`}"
-          strategy="afterInteractive"
-          data-site="${opts.siteId}"
-          data-api="${opts.useProxy ? '/_t' : `${base}/t`}"
-          data-release={process.env.NEXT_PUBLIC_RELEASE_SHA || '${rel}'}
-          data-adguard="${mode}"
-        />
-      </head>
-      <body>{children}</body>
+      <body>
+        {children}
+        <Script src="${singleSrc}" strategy="afterInteractive" />
+      </body>
     </html>
   );
 }`;
@@ -67,7 +59,7 @@ export default {
     const upstream = (env.PRISMUV_ORIGIN || '${base}').replace(/\\/+$/, '');
 
     if (url.pathname.startsWith('/_t/')) {
-      const target = url.pathname === '/_t/f.js' ? \`\${upstream}/f.js\` : \`\${upstream}/t/\${url.pathname.slice(4)}\`;
+      const target = url.pathname === '/_t/f.js' ? \`\${upstream}/p/${opts.siteId}.js\` : \`\${upstream}/t/\${url.pathname.slice(4)}\`;
       const hdrs = new Headers(request.headers);
       hdrs.set('X-Prism-Real-Country', (request.cf?.country as string) || '');
       hdrs.set('X-Prism-ASN', String(request.cf?.asn || ''));
@@ -98,12 +90,12 @@ export default {
 };`;
 
     case 'vite':
-      return `<!-- index.html (Vite / React / Vue SPA) — SPA routes auto-tracked -->
+      return `<!-- index.html (Vite / React / Vue SPA — 自动监听路由切换) -->
 <head>
-  ${buildHeadTag(opts).split('\n').join('\n  ')}
+  <script defer src="${singleSrc}"></script>
 </head>
 
-// src/lib/analytics.ts
+// src/lib/analytics.ts（可选业务事件上报）
 export function trackGoal(name: string, props?: Record<string, unknown>) {
   (window as unknown as { pvuv?: (...a: unknown[]) => void }).pvuv?.('event', name, props || {});
 }`;
@@ -114,38 +106,34 @@ export function trackGoal(name: string, props?: Record<string, unknown>) {
 ---
 <html lang="en">
   <head>
-    <script is:inline>(function(q){window.__eq=q;addEventListener('error',function(e){if(!e.target||e.target===window)q.push(['e',e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])});addEventListener('unhandledrejection',function(e){q.push(['r',e.reason])})})([]);window.pvuv=window.pvuv||function(){(window.pvuv.q=window.pvuv.q||[]).push(arguments)}</script>
-    <script is:inline defer src="${base}/f.js" data-site="${opts.siteId}" data-api="${base}/t" data-release="${rel}" data-adguard="${mode}"></script>
+    <script is:inline defer src="${singleSrc}"></script>
   </head>
   <body><slot /></body>
 </html>`;
 
     case 'wordpress':
       return `<?php
-// functions.php — Inject PrismUV header telemetry across all public pages
+// functions.php — 在全部公开页面注入 PrismUV 单文件脚本
 add_action('wp_head', function () {
   if (is_admin()) return;
-  ?>
-  ${buildHeadTag(opts).split('\n').join('\n  ')}
-  <?php
+  echo '<script defer src="${singleSrc}"></script>' . "\\n";
 });`;
   }
 }
 
 export function buildAiIntegrationPrompt(opts: { siteId: string; origin: string; lang: PrismLang }): string {
   const base = opts.origin.replace(/\/+$/, '');
+  const jsUrl = `${base}/p/${opts.siteId}.js`;
   if (opts.lang === 'zh') {
-    return `请先读取并遵循 PrismUV 官方 Skill 文档：${base}/docs/prismuv-skill.md （以及 OpenAPI ${base}/docs/api.md）。
-任务要求：
-1. 在项目根布局的 <head> 中植入 PrismUV 早期错误捕获脚本 (window.__eq + window.pvuv) 以及 <script defer src="${base}/f.js" data-site="${opts.siteId}" data-api="${base}/t" data-adguard="shadow">；若本项目使用 Cloudflare Workers，优先配置 /_t/* 第一方代理路径。
-2. 在核心用户转化动作成功时调用 window.pvuv?.('event', 'tool_run_success', { ... })；购买事件附带 revenue 字段。
-3. 保证广告组件采用 Fail-Open 模式（300ms 超时或阴影模式默认展示广告）。
-4. 完成后运行项目构建与静态检查，确保零 TypeScript/构建报错。`;
+    return `只需一行 JS 即可接入 PrismUV（完整文档与规则见 ${base}/docs/prismuv-skill.md）：
+1. 在项目根布局（HTML <head> 或 Next.js RootLayout）中加入这一行单文件脚本：
+   <script defer src="${jsUrl}"></script>
+2. 在核心转化成功回调处（如工具执行完成、提交订单）触发 window.pvuv?.('event', 'tool_run_success')；付费事件附带 { revenue }。
+3. 保持所有广告组件 Fail-Open（300ms 超时或 Shadow 策略下默认展示），完成后运行构建验证零报错。`;
   }
-  return `Read and follow the official PrismUV Agent Skill at ${base}/docs/prismuv-skill.md (and API docs at ${base}/docs/api.md).
-Tasks:
-1. Add the inline window.__eq + window.pvuv stub and <script defer src="${base}/f.js" data-site="${opts.siteId}" data-api="${base}/t" data-adguard="shadow"> into our root <head> (or configure first-party /_t/* proxy if Cloudflare Workers is present).
-2. Fire window.pvuv?.('event', 'tool_run_success', { ... }) on primary conversions (include { revenue } in USD for paid conversions).
-3. Ensure any AdSense / SafeAdSlot guards remain strictly Fail-Open on timeout or shadow policy.
-4. Run typecheck and build afterwards to verify zero errors.`;
+  return `Integrate PrismUV in 1 line (full specification at ${base}/docs/prismuv-skill.md):
+1. Add this single pre-configured script to the root layout (<head> or Next.js RootLayout):
+   <script defer src="${jsUrl}"></script>
+2. Fire window.pvuv?.('event', 'tool_run_success') on primary conversion callbacks (include { revenue } in USD for paid actions).
+3. Keep any ad slot rendering Fail-Open, then run typecheck and build to verify zero errors.`;
 }

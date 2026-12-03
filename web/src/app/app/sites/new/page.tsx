@@ -236,7 +236,7 @@ export default function NewSiteWizardPage() {
                         : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                     }`}
                   >
-                    {t}
+                    {t === 'html' ? '1-LINE JS' : t}
                   </button>
                 ))}
               </div>

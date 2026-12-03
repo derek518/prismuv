@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hmac
 import json
+import re
 from datetime import datetime, timezone
 from typing import Any
 from urllib.parse import urlparse
@@ -84,6 +85,38 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
             media_type="application/javascript; charset=utf-8",
             headers={
                 "Cache-Control": "public, max-age=3600",
+                "Access-Control-Allow-Origin": "*",
+            },
+        )
+
+    @router.get("/p/{site_id}.js")
+    def serve_preconfigured_sdk(site_id: str, request: Request) -> Response:
+        if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", site_id):
+            raise HTTPException(status_code=400, detail="Invalid site_id")
+        sdk_file = settings.prismuv_sdk_path
+        if not sdk_file.exists():
+            raise HTTPException(status_code=404, detail="SDK bundle missing")
+
+        site = repo.get_site(site_id)
+        ag_mode = str(site.get("adguard_mode") or "shadow") if site else "shadow"
+        if ag_mode == "off":
+            ag_mode = "shadow"
+        adclient = str(site.get("adclient") or "") if site else ""
+
+        proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+        host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+        api_url = f"{proto}://{host}/t" if host else f"{settings.public_base_url.rstrip('/')}/t"
+
+        bootstrap = json.dumps(
+            {"s": site_id, "api": api_url, "ag": ag_mode, "ac": adclient},
+            separators=(",", ":"),
+        )
+        bundle = f"window.__prismSite={bootstrap};\n{sdk_file.read_text(encoding='utf-8')}"
+        return Response(
+            content=bundle,
+            media_type="application/javascript; charset=utf-8",
+            headers={
+                "Cache-Control": "public, max-age=300",
                 "Access-Control-Allow-Origin": "*",
             },
         )

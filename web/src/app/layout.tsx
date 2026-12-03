@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Inter, Space_Grotesk } from 'next/font/google';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { I18nProvider } from '@/components/I18nProvider';
+import { getSiteBaseUrl } from '@/lib/siteUrl';
 import './globals.css';
 
 const inter = Inter({
@@ -18,12 +19,32 @@ const spaceGrotesk = Space_Grotesk({
   display: 'swap',
 });
 
+const siteBase = getSiteBaseUrl();
+
 export const metadata: Metadata = {
-  title: 'PrismUV — Optical Web Analytics, IVT Shield & GEO Crawler Observatory',
+  metadataBase: new URL(siteBase),
+  title: {
+    default: 'PrismUV — Optical Web Analytics, IVT Shield & GEO Crawler Observatory',
+    template: '%s · PrismUV',
+  },
   description:
-    'Separate real human visitors from bots and AI crawlers in real time. Protect AdSense revenue with Fail-Open AdGuard, track ChatGPT & Perplexity referrals, and ship AI-ready telemetry.',
+    'Separate real human visitors from bots and AI crawlers with 1 line of JS (<4KB). Guard AdSense revenue Fail-Open, measure ChatGPT & Perplexity referrals, and ship AI-ready telemetry.',
   icons: {
     icon: '/favicon.svg',
+  },
+  openGraph: {
+    type: 'website',
+    siteName: 'PrismUV',
+    title: 'PrismUV — Split Noisy Traffic into Pure Human Truth',
+    description:
+      '1-line single-JS telemetry (<4KB gzip), 3-layer IVT bot separation, Fail-Open AdGuard, AI crawler GEO radar, conversion funnels, and 18-tool MCP server.',
+    url: siteBase,
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'PrismUV — Optical Web Analytics & AdSense Guard',
+    description:
+      '1-line JS installation, real human UV filtering, ChatGPT/Perplexity GEO attribution, and 18 MCP tools.',
   },
 };
 

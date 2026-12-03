@@ -59,16 +59,38 @@ export function SocialProofCardModal({
     ctx.strokeRect(48, 48, 1104, 534);
 
     const grad = ctx.createLinearGradient(48, 48, 1152, 48);
-    grad.addColorStop(0, '#10B981');
-    grad.addColorStop(0.55, '#38BDF8');
-    grad.addColorStop(0.82, '#F59E0B');
+    grad.addColorStop(0, '#10F5A0');
+    grad.addColorStop(0.42, '#22D3EE');
+    grad.addColorStop(0.75, '#FBBF24');
     grad.addColorStop(1, '#FB7185');
     ctx.fillStyle = grad;
     ctx.fillRect(48, 48, 1104, 5);
 
+    // Draw Logo A (Monolith Prism) mark at top-left beside title
+    ctx.save();
+    ctx.translate(84, 88);
+    ctx.scale(0.65, 0.65);
+    ctx.fillStyle = '#EEF6F5';
+    ctx.beginPath();
+    ctx.moveTo(30, 8); ctx.lineTo(7, 54); ctx.lineTo(21, 54); ctx.lineTo(37, 22); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#10F5A0';
+    ctx.beginPath();
+    ctx.moveTo(39, 25); ctx.lineTo(57, 25); ctx.lineTo(54.5, 32.5); ctx.lineTo(35.25, 32.5); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#22D3EE';
+    ctx.beginPath();
+    ctx.moveTo(33.5, 36); ctx.lineTo(52, 36); ctx.lineTo(49.5, 43.5); ctx.lineTo(29.75, 43.5); ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#FB7185';
+    ctx.beginPath();
+    ctx.moveTo(28.25, 46.5); ctx.lineTo(44.5, 46.5); ctx.lineTo(42, 54); ctx.lineTo(24.5, 54); ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
     ctx.fillStyle = '#EBF4F3';
     ctx.font = '700 28px system-ui, -apple-system, sans-serif';
-    ctx.fillText(`PrismUV Verified Observatory · ${domain}`, 88, 122);
+    ctx.fillText(`PrismUV Verified Observatory · ${domain}`, 138, 122);
 
     ctx.fillStyle = '#8DB2BA';
     ctx.font = '500 22px system-ui, -apple-system, sans-serif';

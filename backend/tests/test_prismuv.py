@@ -451,6 +451,13 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
         assert client.get("/auth/providers").json()["admin_login"] is True
         assert client.get("/v1/public/demo").status_code == 200
         assert "prism" in client.get("/f.js").text
+        p_ok = client.get("/p/lokadrop.js")
+        assert p_ok.status_code == 200
+        assert "application/javascript" in p_ok.headers["content-type"]
+        assert "window.__prismSite=" in p_ok.text
+        assert '"s":"lokadrop"' in p_ok.text
+        assert "prism" in p_ok.text
+        assert client.get("/p/BAD..ID.js").status_code == 400
 
         # Auth login
         bad = client.post("/auth/login", json={"email": "owner@prismuv.com", "password": "wrong"})
