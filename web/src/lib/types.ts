@@ -313,6 +313,10 @@ export interface InstallVerifyResponse {
   has_site_attr: boolean;
   has_error_queue: boolean;
   has_adguard: boolean;
+  sdk_url?: string;
+  sdk_status_code?: number;
+  sdk_live?: boolean;
+  sdk_fail_open?: boolean;
   verified: boolean;
   message: string;
 }

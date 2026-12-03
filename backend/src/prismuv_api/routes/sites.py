@@ -5,7 +5,7 @@ import io
 import json
 import re
 from typing import Any, Literal
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
@@ -504,7 +504,53 @@ def create_sites_router(
         )
         has_error_queue = "__eq" in html or has_single_js
         has_adguard = "data-adguard" in html or has_single_js
-        verified = reachable and has_script and has_site_attr
+
+        sdk_url = ""
+        sdk_status_code = 0
+        sdk_fail_open = False
+        sdk_live = False
+        if reachable and has_script:
+            sdk_markers = (f"/s/{site_id}/prismuv.js", f"/p/{site_id}.js", "/prismuv.js", "/f.js", "pvuv.js")
+            sdk_src = ""
+            for match in re.finditer(r"""<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>""", html, re.IGNORECASE):
+                candidate = match.group(1).strip()
+                if any(marker in candidate for marker in sdk_markers):
+                    sdk_src = candidate
+                    break
+            if sdk_src:
+                candidate_url = urljoin(target_url, sdk_src)
+                try:
+                    sdk_url = validate_public_http_url(candidate_url)
+                    sdk_resp = safe_http_request(
+                        "GET",
+                        sdk_url,
+                        timeout=6.0,
+                        max_redirects=2,
+                        headers={"User-Agent": "PrismUV-InstallVerifier/2.0"},
+                    )
+                    sdk_status_code = sdk_resp.status_code
+                    sdk_text = sdk_resp.text[:50_000]
+                    sdk_fail_open = ("fail_open" in sdk_text) or ("window.pvuv.track=function(){}" in sdk_text)
+                    sdk_live = (
+                        200 <= sdk_status_code < 400
+                        and not sdk_fail_open
+                        and len(sdk_text.strip()) >= 500
+                    )
+                except (HTTPException, httpx.HTTPError):
+                    sdk_live = False
+
+        verified = reachable and has_script and has_site_attr and sdk_live
+        if error_msg:
+            msg = error_msg
+        elif verified:
+            msg = "SDK tag and live bundle verified"
+        elif has_script and has_site_attr and sdk_fail_open:
+            msg = "SDK tag found, but endpoint returned a fail_open stub (check Worker PRISMUV_UPSTREAM)"
+        elif has_script and has_site_attr and not sdk_live:
+            msg = f"SDK tag found, but failed to fetch valid SDK bundle from {sdk_url or target_url} (HTTP {sdk_status_code})"
+        else:
+            msg = "Target fetched; waiting for matching PrismUV script tag"
+
         return {
             "site_id": site_id,
             "url": target_url,
@@ -514,8 +560,12 @@ def create_sites_router(
             "has_site_attr": has_site_attr,
             "has_error_queue": has_error_queue,
             "has_adguard": has_adguard,
+            "sdk_url": sdk_url,
+            "sdk_status_code": sdk_status_code,
+            "sdk_live": sdk_live,
+            "sdk_fail_open": sdk_fail_open,
             "verified": verified,
-            "message": error_msg or ("SDK tag verified on live HTML" if verified else "Target fetched; waiting for matching PrismUV script tag"),
+            "message": msg,
         }
 
     @router.get("/sites/{site_id}/export.csv")

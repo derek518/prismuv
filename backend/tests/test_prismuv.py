@@ -1415,3 +1415,67 @@ def test_search_intel_endpoints_and_gsc_flow(tmp_path: Path) -> None:
 
         assert client.delete("/v1/sites/lokadrop/gsc").status_code == 200
         assert client.get("/v1/sites/lokadrop/search-intel/status").json()["gsc"]["connected"] is False
+
+
+def test_verify_install_rejects_fail_open_stub_and_accepts_live_sdk() -> None:
+    from unittest.mock import MagicMock, patch
+
+    repo = FakeRepo()
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+    )
+    app = create_app(cfg, repo=repo)
+    with TestClient(app) as client:
+        login = client.post(
+            "/auth/login",
+            json={"email": "admin@prismuv.com", "password": "AdminPassword!123"},
+        )
+        assert login.status_code == 200
+
+        html_doc = '<html><head><script defer src="/_t/f.js" data-site="lokadrop"></script></head></html>'
+        stub_js = "window.pvuv=window.pvuv||function(){};window.pvuv.track=function(){};window.__prismVerdict={verdict:'clean',allow_ads:true,mode:'fail_open'};"
+        real_js = "(function(){console.log('prismuv live sdk');})();" + ("x" * 1200)
+
+        def make_resp(text: str) -> MagicMock:
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.text = text
+            return resp
+
+        with (
+            patch("prismuv_api.routes.sites.validate_public_http_url", side_effect=lambda u: u),
+            patch(
+                "prismuv_api.routes.sites.safe_http_request",
+                side_effect=[make_resp(html_doc), make_resp(stub_js)],
+            ),
+        ):
+            r_stub = client.post("/v1/sites/lokadrop/verify-install", json={"url": "https://lokadrop.com/"})
+            assert r_stub.status_code == 200
+            d_stub = r_stub.json()
+            assert d_stub["has_script"] is True
+            assert d_stub["has_site_attr"] is True
+            assert d_stub["sdk_fail_open"] is True
+            assert d_stub["sdk_live"] is False
+            assert d_stub["verified"] is False
+            assert "fail_open" in d_stub["message"]
+
+        with (
+            patch("prismuv_api.routes.sites.validate_public_http_url", side_effect=lambda u: u),
+            patch(
+                "prismuv_api.routes.sites.safe_http_request",
+                side_effect=[make_resp(html_doc), make_resp(real_js)],
+            ),
+        ):
+            r_ok = client.post("/v1/sites/lokadrop/verify-install", json={"url": "https://lokadrop.com/"})
+            assert r_ok.status_code == 200
+            d_ok = r_ok.json()
+            assert d_ok["has_script"] is True
+            assert d_ok["has_site_attr"] is True
+            assert d_ok["sdk_fail_open"] is False
+            assert d_ok["sdk_live"] is True
+            assert d_ok["sdk_url"] == "https://lokadrop.com/_t/f.js"
+            assert d_ok["verified"] is True
