@@ -56,7 +56,7 @@ export default function TermsOfServicePage() {
           <h1 className="font-display mt-2 text-[clamp(1.85rem,3vw,2.4rem)] font-bold text-white">
             PrismUV Terms of Service
           </h1>
-          <p className="mt-3 max-w-[66ch] text-[15px] leading-relaxed text-[#B4CAD1]">
+          <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-[#B4CAD1]">
             By accessing or using PrismUV at{' '}
             <a href="https://prismuv.com" className="text-[#22D3EE] hover:underline">
               https://prismuv.com
@@ -70,7 +70,7 @@ export default function TermsOfServicePage() {
             <h2 className="font-display text-[1.25rem] font-bold text-white">
               1. Accounts &amp; Authorized Site Ownership
             </h2>
-            <p className="mt-3 max-w-[66ch]">
+            <p className="mt-3 max-w-[56ch]">
               You are responsible for safeguarding your login credentials and scoped Bearer API tokens (<code className="font-mono text-[13px] text-[#10F5A0]">prism_live_*</code>). You may only instrument websites, domains, or applications that you own or have explicit administrative authorization to monitor.
             </p>
           </section>
@@ -79,7 +79,7 @@ export default function TermsOfServicePage() {
             <h2 className="font-display text-[1.25rem] font-bold text-white">
               2. Acceptable Use &amp; Telemetry Limits
             </h2>
-            <p className="mt-3 max-w-[66ch]">
+            <p className="mt-3 max-w-[56ch]">
               You agree not to abuse ingestion endpoints (<code className="font-mono text-[13px] text-[#22D3EE]">/t/in</code>, <code className="font-mono text-[13px] text-[#22D3EE]">/t/v</code>, <code className="font-mono text-[13px] text-[#22D3EE]">/t/edge</code>), attempt unauthorized access to other workspaces, or submit sensitive payment card numbers, government IDs, or credentials as custom telemetry event properties.
             </p>
           </section>
@@ -88,7 +88,7 @@ export default function TermsOfServicePage() {
             <h2 className="font-display text-[1.25rem] font-bold text-white">
               3. Fail-Open AdGuard &amp; Analytics Advisory Disclaimer
             </h2>
-            <p className="mt-3 max-w-[66ch]">
+            <p className="mt-3 max-w-[56ch]">
               PrismUV provides heuristic bot scoring, AI crawler detection, and Fail-Open AdGuard gating to help reduce invalid traffic exposure. Final ad-network compliance (including Google AdSense policies) remains your responsibility, and we do not guarantee uninterrupted eligibility with third-party ad networks.
             </p>
           </section>
@@ -97,7 +97,7 @@ export default function TermsOfServicePage() {
             <h2 className="font-display text-[1.25rem] font-bold text-white">
               4. Service Tiers, Changes &amp; Limitation of Liability
             </h2>
-            <p className="mt-3 max-w-[66ch]">
+            <p className="mt-3 max-w-[56ch]">
               Core self-hosted features are provided free of charge under an as-is basis, while managed or paid workspace plans are governed by the plan terms displayed at signup. To the maximum extent permitted by law, PrismUV is not liable for indirect, incidental, or consequential damages resulting from service interruptions or configuration errors.
             </p>
           </section>
@@ -106,7 +106,7 @@ export default function TermsOfServicePage() {
             <h2 className="font-display text-[1.25rem] font-bold text-white">
               5. Contact
             </h2>
-            <p className="mt-3 max-w-[66ch]">
+            <p className="mt-3 max-w-[56ch]">
               Questions about these Terms or data handling can be sent to{' '}
               <a href="mailto:derek518@gmail.com" className="text-[#10F5A0] hover:underline">
                 derek518@gmail.com

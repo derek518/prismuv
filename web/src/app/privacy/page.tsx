@@ -57,7 +57,7 @@ export default function PrivacyPolicyPage() {
           <h1 className="font-display mt-2 text-[clamp(1.85rem,3vw,2.4rem)] font-bold text-white">
             PrismUV Privacy Policy
           </h1>
-          <p className="mt-3 max-w-[66ch] text-[15px] leading-relaxed text-[#B4CAD1]">
+          <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-[#B4CAD1]">
             PrismUV (&ldquo;we&rdquo;, &ldquo;our&rdquo;, &ldquo;us&rdquo;) operates the optical web analytics,
             invalid-traffic filtering, and GEO observability platform at{' '}
             <a href="https://prismuv.com" className="text-[#22D3EE] hover:underline">
@@ -72,10 +72,10 @@ export default function PrivacyPolicyPage() {
             <h2 className="font-display text-[1.25rem] font-bold text-white">
               1. Account &amp; Google OAuth Information
             </h2>
-            <p className="mt-3 max-w-[66ch]">
+            <p className="mt-3 max-w-[56ch]">
               When you register or sign in to PrismUV via email or Google OAuth 2.0, we receive only the basic profile scopes you authorize (<code className="font-mono text-[13px] text-[#10F5A0]">openid</code>, <code className="font-mono text-[13px] text-[#10F5A0]">email</code>, and <code className="font-mono text-[13px] text-[#10F5A0]">profile</code>): your email address, display name, profile avatar URL, and Google account subject identifier.
             </p>
-            <p className="mt-3 max-w-[66ch]">
+            <p className="mt-3 max-w-[56ch]">
               We use this information strictly to authenticate your workspace, enforce HttpOnly HMAC session cookies, issue scoped API tokens you create, and send workspace alerts you explicitly enable. We do not sell account data or share it with data brokers or third-party ad networks.
             </p>
           </section>
@@ -84,7 +84,7 @@ export default function PrivacyPolicyPage() {
             <h2 className="font-display text-[1.25rem] font-bold text-white">
               2. Google API Services User Data Policy (Limited Use)
             </h2>
-            <p className="mt-3 max-w-[66ch]">
+            <p className="mt-3 max-w-[56ch]">
               PrismUV&apos;s use and transfer to any other app of information received from Google APIs adheres to the{' '}
               <a
                 href="https://developers.google.com/terms/api-services-user-data-policy"
@@ -102,7 +102,7 @@ export default function PrivacyPolicyPage() {
             <h2 className="font-display text-[1.25rem] font-bold text-white">
               3. Privacy-First Website Telemetry &amp; Zero Plaintext IPs
             </h2>
-            <ul className="mt-3 max-w-[66ch] list-disc space-y-2 pl-5">
+            <ul className="mt-3 max-w-[56ch] list-disc space-y-2 pl-5">
               <li>
                 <strong className="text-white">No plaintext IP storage:</strong> Visitor IP addresses are transformed immediately in memory into daily rotating SHA-256 digests (<code className="font-mono text-[13px] text-[#22D3EE]">ip_hash</code> and <code className="font-mono text-[13px] text-[#22D3EE]">ip24_hash</code>) before database persistence.
               </li>
@@ -119,10 +119,10 @@ export default function PrivacyPolicyPage() {
             <h2 className="font-display text-[1.25rem] font-bold text-white">
               4. Retention, Security &amp; Data Deletion Requests
             </h2>
-            <p className="mt-3 max-w-[66ch]">
+            <p className="mt-3 max-w-[56ch]">
               Raw telemetry events are stored in PostgreSQL partitioned tables with a default 90-day retention window, alongside aggregated daily statistics. Traffic uses TLS encryption in transit, API tokens and passwords use scrypt/SHA-256 cryptographic hashing, and sessions use signed HttpOnly cookies.
             </p>
-            <p className="mt-3 max-w-[66ch]">
+            <p className="mt-3 max-w-[56ch]">
               You can remove any monitored site directly inside your Observatory workspace at any time. To request full account deletion or privacy inquiries, email{' '}
               <a href="mailto:derek518@gmail.com" className="text-[#10F5A0] hover:underline">
                 derek518@gmail.com
