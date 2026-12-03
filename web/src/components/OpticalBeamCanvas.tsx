@@ -423,7 +423,7 @@ export function OpticalBeamCanvas() {
   const purityPct = ((stats.clean / Math.max(1, stats.clean + stats.blocked)) * 100).toFixed(1);
 
   return (
-    <div className="marine-card min-w-0 w-full overflow-hidden">
+    <div className="min-w-0 w-full overflow-hidden rounded-xl bg-[#040A14]">
       {/* Control Stage Header */}
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-white/10 px-4 py-3 text-[12px]">
         <div className="flex flex-wrap items-center gap-1.5">
