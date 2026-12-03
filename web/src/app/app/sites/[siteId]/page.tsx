@@ -188,7 +188,7 @@ export default function SiteObservatoryPage({
             type="button"
             onClick={() => setPeriod(p)}
             className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
-              period === p ? 'bg-[#071A21] text-white' : 'text-[var(--ink-secondary)]'
+              period === p ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
             }`}
           >
             {p}
@@ -275,7 +275,7 @@ export default function SiteObservatoryPage({
               onClick={() => setTab(t.key)}
               className={`rounded-lg px-3.5 py-2 text-[13px] font-semibold transition-colors ${
                 tab === t.key
-                  ? 'bg-[#071A21] text-white'
+                  ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
                   : 'border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >
@@ -297,11 +297,12 @@ export default function SiteObservatoryPage({
           <div className="space-y-6">
             <div className="panel overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
-                <h3 className="text-[15.5px] font-semibold">{tr('Top Verified Pages', '热门页面真实转化榜')}</h3>
+                <h2 className="text-[15.5px] font-semibold">{tr('Top Verified Pages', '热门页面真实转化榜')}</h2>
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[12.5px]">
                     <Search className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
                     <input
+                      aria-label={tr('Filter page path', '筛选页面路径')}
                       value={pageFilter}
                       onChange={(e) => setPageFilter(e.target.value)}
                       placeholder={tr('Filter path...', '筛选路径...')}
@@ -356,7 +357,7 @@ export default function SiteObservatoryPage({
                       onClick={() => setDim(d.key)}
                       className={`rounded-md px-2.5 py-1 text-[12px] font-medium ${
                         dim === d.key
-                          ? 'bg-[#071A21] text-white'
+                          ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
                           : 'border border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
                       }`}
                     >
@@ -414,7 +415,7 @@ export default function SiteObservatoryPage({
 
             <div className="grid gap-6 lg:grid-cols-2">
               <div className="panel space-y-3 p-5">
-                <h3 className="text-[15.5px] font-semibold">{tr('Bot Score Distribution', '风险评分分布直方图')}</h3>
+                <h2 className="text-[15.5px] font-semibold">{tr('Bot Score Distribution', '风险评分分布直方图')}</h2>
                 {(quality?.histogram || []).map((h) => {
                   const maxH = Math.max(1, ...(quality?.histogram || []).map((x) => x.count));
                   return (
@@ -435,7 +436,7 @@ export default function SiteObservatoryPage({
               </div>
 
               <div className="panel space-y-3 p-5">
-                <h3 className="text-[15.5px] font-semibold">{tr('Triggered IVT Signals', '命中的机器识别特征')}</h3>
+                <h2 className="text-[15.5px] font-semibold">{tr('Triggered IVT Signals', '命中的机器识别特征')}</h2>
                 {(quality?.signals || []).length === 0 ? (
                   <div className="py-6 text-[13px] text-[var(--ink-muted)]">{tr('No risk signals triggered.', '暂无高风险信号触发。')}</div>
                 ) : (
@@ -453,9 +454,9 @@ export default function SiteObservatoryPage({
 
             <div className="panel overflow-hidden">
               <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
-                <h3 className="text-[15.5px] font-semibold">
+                <h2 className="text-[15.5px] font-semibold">
                   {tr('Suspicious & Blocked Sessions (Click row to audit)', '高风险可疑会话列表（点击回溯详情）')}
-                </h3>
+                </h2>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-[13px]">
@@ -493,7 +494,7 @@ export default function SiteObservatoryPage({
             <div className="grid gap-6 lg:grid-cols-2">
               <div className="panel overflow-hidden">
                 <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
-                  <h3 className="text-[15.5px] font-semibold">{tr('Edge AI & Search Crawlers', '边缘 AI 与搜索引擎爬虫')}</h3>
+                  <h2 className="text-[15.5px] font-semibold">{tr('Edge AI & Search Crawlers', '边缘 AI 与搜索引擎爬虫')}</h2>
                   <a href={csvExportUrl(siteId, 'crawlers', period)} className="btn-secondary text-[12px]">
                     <Download className="h-3.5 w-3.5" />
                     CSV
@@ -514,7 +515,7 @@ export default function SiteObservatoryPage({
 
               <div className="panel overflow-hidden">
                 <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
-                  <h3 className="text-[15.5px] font-semibold">{tr('AI Engine Human Referrals & Conversions', '大模型引用带来的人类访客与转化')}</h3>
+                  <h2 className="text-[15.5px] font-semibold">{tr('AI Engine Human Referrals & Conversions', '大模型引用带来的人类访客与转化')}</h2>
                 </div>
                 <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
                   {(crawlers?.ai_referrals || []).map((r) => (
@@ -558,7 +559,7 @@ export default function SiteObservatoryPage({
 
             <div className="panel overflow-hidden">
               <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
-                <h3 className="text-[15.5px] font-semibold">{tr('Release-Grouped JS Exception Sentry', '按发版聚类的前端 JS 异常捕获')}</h3>
+                <h2 className="text-[15.5px] font-semibold">{tr('Release-Grouped JS Exception Sentry', '按发版聚类的前端 JS 异常捕获')}</h2>
                 <a href={csvExportUrl(siteId, 'errors', period)} className="btn-secondary text-[12px]">
                   <Download className="h-3.5 w-3.5" />
                   CSV

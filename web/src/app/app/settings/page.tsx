@@ -172,23 +172,26 @@ export default function WorkspaceSettingsPage() {
           <form onSubmit={createToken} className="grid gap-3 sm:grid-cols-12">
             <input
               required
+              aria-label={tr('Token label', '密钥备注名称')}
               value={tokName}
               onChange={(e) => setTokName(e.target.value)}
               placeholder={tr('Token label e.g. Cursor MCP', '密钥备注，如 Cursor MCP')}
-              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] outline-none sm:col-span-5"
+              className="min-h-[42px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] outline-none sm:col-span-5"
             />
             <select
+              aria-label={tr('Token scope', '密钥权限范围')}
               value={tokScope}
               onChange={(e) => setTokScope(e.target.value as 'read' | 'write')}
-              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] sm:col-span-2"
+              className="min-h-[42px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] sm:col-span-2"
             >
               <option value="read">read</option>
               <option value="write">write</option>
             </select>
             <select
+              aria-label={tr('Token target site', '密钥所属站点')}
               value={tokSite}
               onChange={(e) => setTokSite(e.target.value)}
-              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] sm:col-span-3"
+              className="min-h-[42px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] sm:col-span-3"
             >
               <option value="">{tr('All Sites', '全部站点')}</option>
               {sites.map((s) => (
@@ -271,15 +274,17 @@ export default function WorkspaceSettingsPage() {
           <form onSubmit={createWebhook} className="grid gap-3 sm:grid-cols-12">
             <input
               required
+              aria-label={tr('Webhook channel name', 'Webhook 告警名称')}
               value={whName}
               onChange={(e) => setWhName(e.target.value)}
               placeholder={tr('Channel name e.g. Ops Feishu', '告警名称，如 运营飞书群')}
-              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] outline-none sm:col-span-3"
+              className="min-h-[42px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] outline-none sm:col-span-3"
             />
             <select
+              aria-label={tr('Webhook platform type', '告警通道类型')}
               value={whChannel}
               onChange={(e) => setWhChannel(e.target.value as 'generic' | 'slack' | 'discord' | 'feishu')}
-              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] sm:col-span-2"
+              className="min-h-[42px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] sm:col-span-2"
             >
               <option value="discord">Discord</option>
               <option value="slack">Slack</option>
@@ -288,15 +293,17 @@ export default function WorkspaceSettingsPage() {
             </select>
             <input
               required
+              aria-label={tr('Webhook target URL', 'Webhook 接收地址')}
               value={whUrl}
               onChange={(e) => setWhUrl(e.target.value)}
               placeholder="https://discord.com/api/webhooks/..."
-              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] outline-none sm:col-span-5"
+              className="min-h-[42px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] outline-none sm:col-span-5"
             />
             <select
+              aria-label={tr('Webhook target site', '告警所属站点')}
               value={whSite}
               onChange={(e) => setWhSite(e.target.value)}
-              className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] sm:col-span-2"
+              className="min-h-[42px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] sm:col-span-2"
             >
               <option value="">{tr('All Sites', '全部站点')}</option>
               {sites.map((s) => (
@@ -335,7 +342,7 @@ export default function WorkspaceSettingsPage() {
                         {w.enabled ? tr('Enabled', '已启用') : tr('Paused', '已暂停')}
                       </span>
                     </div>
-                    <div className="truncate font-mono text-[11.5px] text-[var(--ink-muted)]">
+                    <div className="truncate font-mono text-[12px] text-[var(--ink-muted)]">
                       {w.url}
                       {w.last_status != null && ` · Last HTTP ${w.last_status}`}
                     </div>

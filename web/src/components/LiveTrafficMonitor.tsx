@@ -59,9 +59,9 @@ export function LiveTrafficMonitor({ siteId, onSelectSession }: LiveTrafficMonit
               <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-[var(--spec-human)]" />
             </span>
             <div>
-              <h3 className="text-[16px] font-semibold text-[var(--ink-primary)]">
+              <h2 className="text-[16px] font-semibold text-[var(--ink-primary)]">
                 {tr('30-Minute Live Optical Equalizer', '30 分钟实时光学脉冲监视器')}
-              </h3>
+              </h2>
               <p className="text-[12px] text-[var(--ink-secondary)]">
                 {paused
                   ? tr('Streaming paused by operator.', '已暂停自动轮询。')

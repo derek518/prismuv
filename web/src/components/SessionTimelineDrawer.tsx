@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Clock, ShieldAlert, X } from 'lucide-react';
 import { apiFetch, formatDuration } from '@/lib/api';
 import type { SessionTimelineResponse } from '@/lib/types';
 import { useI18n } from '@/components/I18nProvider';
+import { useDialogFocus } from '@/lib/useDialogFocus';
 
 interface SessionTimelineDrawerProps {
   siteId: string;
@@ -17,6 +18,9 @@ export function SessionTimelineDrawer({ siteId, sessionId, onClose }: SessionTim
   const [data, setData] = useState<SessionTimelineResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
+  const drawerRef = useRef<HTMLDivElement | null>(null);
+
+  useDialogFocus(Boolean(sessionId), drawerRef, onClose, true);
 
   useEffect(() => {
     if (!sessionId) return;
@@ -46,12 +50,16 @@ export function SessionTimelineDrawer({ siteId, sessionId, onClose }: SessionTim
       onClick={onClose}
     >
       <div
+        ref={drawerRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="session-drawer-title"
         className="flex h-full w-full max-w-xl flex-col border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[#071A21] px-5 py-4 text-[#EBF4F3]">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-emerald-300">
+            <div id="session-drawer-title" className="text-[12px] font-semibold uppercase tracking-wider text-emerald-300">
               {tr('Session Optical Audit', '会话光学行为回溯')}
             </div>
             <div className="font-mono text-[13px] font-medium text-white">{sessionId}</div>
@@ -60,7 +68,7 @@ export function SessionTimelineDrawer({ siteId, sessionId, onClose }: SessionTim
             type="button"
             onClick={onClose}
             aria-label="Close session drawer"
-            className="rounded-md p-1.5 text-[#8DB2BA] hover:bg-white/10 hover:text-white"
+            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-[#8DB2BA] hover:bg-white/10 hover:text-white"
           >
             <X className="h-5 w-5" />
           </button>

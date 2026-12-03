@@ -1,21 +1,28 @@
 import type { Metadata } from 'next';
-import { Inter, Space_Grotesk } from 'next/font/google';
+import { IBM_Plex_Sans, JetBrains_Mono, Sora } from 'next/font/google';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { I18nProvider } from '@/components/I18nProvider';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 import './globals.css';
 
-const inter = Inter({
+const ibmPlexSans = IBM_Plex_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-sans',
   display: 'swap',
 });
 
-const spaceGrotesk = Space_Grotesk({
+const sora = Sora({
   subsets: ['latin'],
-  weight: ['500', '600', '700'],
+  weight: ['600', '700'],
   variable: '--font-display',
+  display: 'swap',
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500', '600'],
+  variable: '--font-mono',
   display: 'swap',
 });
 
@@ -59,7 +66,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme="daylight"
-      className={`${inter.variable} ${spaceGrotesk.variable}`}
+      className={`${ibmPlexSans.variable} ${sora.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
       <head>

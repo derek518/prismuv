@@ -5,34 +5,47 @@
   --rail-bg: #071A21;
   --rail-border: #11313D;
   --rail-ink: #E8F3F1;
-  --rail-muted: #8DB2BA;
-  --rail-active: rgba(16, 185, 129, 0.14);
+  --rail-muted: #9DBCC4;
+  --rail-active: rgba(16, 185, 129, 0.16);
 
   --bg-canvas: #EFF4F3;
   --bg-surface: #FFFFFF;
   --bg-inset: #E4ECEA;
   --bg-elevated: #FFFFFF;
   --ink-primary: #071A21;
-  --ink-secondary: #39555E;
-  --ink-muted: #58727B;
+  --ink-secondary: #314C54;
+  --ink-muted: #476069;
   --border-hairline: #D4E0DE;
   --border-strong: #B5C8C5;
 
   --accent-ink: #071A21;
   --accent-ink-fg: #FFFFFF;
-  --accent-emerald: #059669;
+  --accent-emerald: #047857;
 
-  /* 4-band Optical Spectrum (strictly semantic telemetry verdicts) */
-  --spec-human: #059669;
-  --spec-human-soft: rgba(5, 150, 105, 0.12);
-  --spec-crawler: #0284C7;
-  --spec-crawler-soft: rgba(2, 132, 199, 0.12);
-  --spec-suspect: #D97706;
-  --spec-suspect-soft: rgba(217, 119, 6, 0.14);
-  --spec-bot: #E11D48;
-  --spec-bot-soft: rgba(225, 29, 72, 0.12);
+  /* 4-band Optical Spectrum (WCAG AA >= 4.5:1 on both white surface and inset) */
+  --spec-human: #047857;
+  --spec-human-fg: #FFFFFF;
+  --spec-human-soft: rgba(4, 120, 87, 0.09);
+  --spec-crawler: #0369A1;
+  --spec-crawler-soft: rgba(3, 105, 161, 0.10);
+  --spec-suspect: #B45309;
+  --spec-suspect-soft: rgba(180, 83, 9, 0.11);
+  --spec-bot: #BE123C;
+  --spec-bot-soft: rgba(190, 18, 60, 0.10);
 
-  --prism-beam: linear-gradient(90deg, #059669 0%, #0284C7 52%, #D97706 82%, #E11D48 100%);
+  /* Shared dark optical chamber tokens (invariant across Daylight/Darkroom) */
+  --chamber-bg: #050914;
+  --chamber-surface: #08101E;
+  --chamber-deep: #040A14;
+  --chamber-border: #112438;
+  --chamber-ink: #EEF6F5;
+  --chamber-muted: #A4C1CA;
+  --chamber-emerald: #10F5A0;
+  --chamber-cyan: #22D3EE;
+  --chamber-amber: #FBBF24;
+  --chamber-coral: #FB7185;
+
+  --prism-beam: linear-gradient(90deg, #047857 0%, #0369A1 52%, #B45309 82%, #BE123C 100%);
   --grid-dot: rgba(7, 26, 33, 0.065);
   --shadow-card: 0 1px 2px rgba(7, 26, 33, 0.05), 0 10px 28px rgba(7, 26, 33, 0.05);
   --shadow-hud: 0 16px 40px rgba(7, 26, 33, 0.16);
@@ -46,7 +59,7 @@
   --rail-bg: #050B12;
   --rail-border: #112233;
   --rail-ink: #EBF4F3;
-  --rail-muted: #7C9AA4;
+  --rail-muted: #90AEB8;
   --rail-active: rgba(16, 185, 129, 0.18);
 
   --bg-canvas: #09111B;
@@ -54,25 +67,26 @@
   --bg-inset: #152334;
   --bg-elevated: #17273A;
   --ink-primary: #EBF4F3;
-  --ink-secondary: #9DB5BC;
-  --ink-muted: #708B94;
+  --ink-secondary: #A6BFC7;
+  --ink-muted: #8BA7B1;
   --border-hairline: #1B2D3E;
   --border-strong: #2A4259;
 
-  --accent-ink: #10B981;
+  --accent-ink: #10F5A0;
   --accent-ink-fg: #041310;
-  --accent-emerald: #10B981;
+  --accent-emerald: #34D399;
 
-  --spec-human: #10B981;
-  --spec-human-soft: rgba(16, 185, 129, 0.17);
+  --spec-human: #34D399;
+  --spec-human-fg: #041310;
+  --spec-human-soft: rgba(52, 211, 153, 0.16);
   --spec-crawler: #38BDF8;
   --spec-crawler-soft: rgba(56, 189, 248, 0.16);
-  --spec-suspect: #F59E0B;
-  --spec-suspect-soft: rgba(245, 158, 11, 0.17);
+  --spec-suspect: #FBBF24;
+  --spec-suspect-soft: rgba(251, 191, 36, 0.17);
   --spec-bot: #FB7185;
   --spec-bot-soft: rgba(251, 113, 133, 0.16);
 
-  --prism-beam: linear-gradient(90deg, #10B981 0%, #38BDF8 52%, #F59E0B 82%, #FB7185 100%);
+  --prism-beam: linear-gradient(90deg, #34D399 0%, #38BDF8 52%, #FBBF24 82%, #FB7185 100%);
   --grid-dot: rgba(235, 244, 243, 0.055);
   --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.45), 0 14px 32px rgba(0, 0, 0, 0.35);
   --shadow-hud: 0 20px 48px rgba(0, 0, 0, 0.72);
@@ -117,16 +131,17 @@ html {
   background: rgba(120, 148, 156, 0.55);
 }
 
+/* Targeted motion suppression that keeps interactive state transitions intact */
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  .prism-frame::before,
+  .prism-headline-refract,
+  .animate-dash-flow,
+  .animate-sonar,
+  .animate-ping {
+    animation: none !important;
   }
 }
 
@@ -141,9 +156,24 @@ body {
   overflow-x: clip;
 }
 
+h1,
+h2,
+h3,
+h4 {
+  text-wrap: balance;
+}
+
+p {
+  text-wrap: pretty;
+}
+
 .font-display {
   font-family: var(--font-display), var(--font-sans), sans-serif;
-  letter-spacing: -0.03em;
+  letter-spacing: -0.025em;
+}
+
+.font-mono {
+  font-family: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
 .tabular {
@@ -152,8 +182,8 @@ body {
 
 /* Abyssal Optical Chamber & Prismatic Aurora Hero */
 .aurora-hero {
-  background-color: #050914;
-  color: #EEF6F5;
+  background-color: var(--chamber-bg);
+  color: var(--chamber-ink);
   position: relative;
 }
 
@@ -173,27 +203,20 @@ body {
   color: #EBF4F3;
 }
 
-@keyframes beamSpin {
-  0% { background-position: 0% 50%; }
-  50% { background-position: 100% 50%; }
-  100% { background-position: 0% 50%; }
-}
-
-@keyframes marqueeSlide {
-  0% { transform: translateX(0); }
-  100% { transform: translateX(-50%); }
-}
-
 @keyframes refractUnderline {
   0% { background-position: 0% 100%; }
   50% { background-position: 100% 100%; }
   100% { background-position: 0% 100%; }
 }
 
-/* Expressive refracted keyword accent inside Hero headline */
+@keyframes prismOrbit {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+/* Expressive refracted keyword accent inside Hero headline (solid color + kinetic underline) */
 .prism-headline-refract {
-  color: #10F5A0;
-  text-shadow: 0 0 28px rgba(16, 245, 160, 0.28);
+  color: var(--chamber-emerald);
   padding-bottom: 0.08em;
   background-image: linear-gradient(95deg, #10F5A0 0%, #22D3EE 32%, #FBBF24 68%, #FB7185 100%);
   background-repeat: no-repeat;
@@ -204,29 +227,36 @@ body {
   animation: refractUnderline 6s ease infinite;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .prism-headline-refract {
-    animation: none;
-    background-position: 25% 100%;
-  }
-}
-
+/* GPU-composited rotating border sheen */
 .prism-frame {
+  position: relative;
+  overflow: hidden;
   border-radius: 16px;
   padding: 1.5px;
-  background: linear-gradient(
-    120deg,
-    rgba(16, 245, 160, 0.65),
-    rgba(34, 211, 238, 0.48),
-    rgba(251, 191, 36, 0.42),
-    rgba(251, 113, 133, 0.55)
-  );
-  background-size: 240% 240%;
-  animation: beamSpin 9s ease infinite;
+  background: rgba(34, 211, 238, 0.25);
   box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
 }
 
+.prism-frame::before {
+  content: "";
+  position: absolute;
+  inset: -120%;
+  z-index: 0;
+  background: conic-gradient(
+    from 0deg,
+    rgba(16, 245, 160, 0.72) 0deg,
+    rgba(34, 211, 238, 0.52) 95deg,
+    rgba(251, 191, 36, 0.46) 190deg,
+    rgba(251, 113, 133, 0.62) 280deg,
+    rgba(16, 245, 160, 0.72) 360deg
+  );
+  animation: prismOrbit 14s linear infinite;
+  pointer-events: none;
+}
+
 .prism-frame-inner {
+  position: relative;
+  z-index: 1;
   border-radius: 14.5px;
   background: rgba(7, 15, 28, 0.94);
   overflow: hidden;
@@ -243,23 +273,6 @@ body {
 
 .bento-aurora:hover {
   transform: translateY(-2px);
-}
-
-.marquee-track {
-  overflow: hidden;
-  white-space: nowrap;
-}
-
-.marquee-inner {
-  display: inline-flex;
-  gap: 2.25rem;
-  animation: marqueeSlide 28s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .marquee-inner {
-    animation: none;
-  }
 }
 
 .optical-grid-bg {
@@ -282,6 +295,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  min-height: 40px;
   background-color: var(--accent-ink);
   color: var(--accent-ink-fg);
   font-size: var(--text-sm);
@@ -313,6 +327,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  min-height: 40px;
   background-color: #10B981;
   color: #031510;
   font-size: var(--text-sm);
@@ -334,11 +349,12 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.5rem;
+  min-height: 38px;
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   font-size: var(--text-sm);
   font-weight: 500;
-  padding: 0.625rem 1rem;
+  padding: 0.5rem 1rem;
   border-radius: 7px;
   border: 1px solid var(--border-hairline);
   cursor: pointer;
@@ -369,7 +385,7 @@ body {
 }
 
 .marine-card {
-  background: rgba(11, 31, 41, 0.72);
+  background: rgba(11, 31, 41, 0.78);
   border: 1px solid rgba(141, 178, 186, 0.22);
   border-radius: 10px;
   box-shadow: 0 12px 32px rgba(2, 8, 16, 0.4);

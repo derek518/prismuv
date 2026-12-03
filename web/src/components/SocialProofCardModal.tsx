@@ -4,6 +4,7 @@ import React, { useRef } from 'react';
 import { Download, X } from 'lucide-react';
 import { formatCompact } from '@/lib/api';
 import { useI18n } from '@/components/I18nProvider';
+import { useDialogFocus } from '@/lib/useDialogFocus';
 
 interface SocialProofCardModalProps {
   open: boolean;
@@ -30,6 +31,9 @@ export function SocialProofCardModal({
 }: SocialProofCardModalProps) {
   const { tr } = useI18n();
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const modalRef = useRef<HTMLDivElement | null>(null);
+
+  useDialogFocus(open, modalRef, onClose, true);
 
   if (!open) return null;
 
@@ -130,12 +134,24 @@ export function SocialProofCardModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]" onClick={onClose}>
-      <div className="panel w-full max-w-2xl overflow-hidden shadow-[var(--shadow-hud)]" onClick={(e) => e.stopPropagation()}>
+      <div
+        ref={modalRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="proof-modal-title"
+        className="panel w-full max-w-2xl overflow-hidden shadow-[var(--shadow-hud)]"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-4">
-          <h3 className="text-[16px] font-semibold">
+          <h3 id="proof-modal-title" className="text-[16px] font-semibold">
             {tr('Build-in-Public Verified Proof Card', '导出可公开分享的可信流量证明卡')}
           </h3>
-          <button type="button" onClick={onClose} className="text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]">
+          <button
+            type="button"
+            aria-label={tr('Close modal', '关闭弹窗')}
+            onClick={onClose}
+            className="inline-flex h-9 w-9 items-center justify-center rounded-md text-[var(--ink-secondary)] hover:bg-[var(--bg-inset)] hover:text-[var(--ink-primary)]"
+          >
             <X className="h-5 w-5" />
           </button>
         </div>

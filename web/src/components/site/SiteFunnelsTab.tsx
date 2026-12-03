@@ -112,7 +112,7 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
           <div className="flex items-center gap-2">
             <Filter className="h-5 w-5 text-[var(--spec-human)]" />
             <div>
-              <h3 className="text-[16px] font-semibold">{tr('Conversion Funnels (Human-Filtered)', '自定义转化漏斗（已去除机器流量）')}</h3>
+              <h2 className="text-[16px] font-semibold">{tr('Conversion Funnels (Human-Filtered)', '自定义转化漏斗（已去除机器流量）')}</h2>
               <p className="text-[12.5px] text-[var(--ink-secondary)]">
                 {tr('Measure ordered step progression & drop-off strictly across verified human visitors.', '基于纯净真实人类访客，按严格时间序列追踪多步转化率与流失率。')}
               </p>
@@ -127,7 +127,7 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
                   onClick={() => setSelectedId(f.id)}
                   className={`px-3 py-1.5 text-[12.5px] font-medium ${
                     selectedId === f.id
-                      ? 'bg-[#071A21] text-white'
+                      ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
                       : 'bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
                   }`}
                 >
@@ -135,9 +135,10 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
                 </button>
                 <button
                   type="button"
+                  aria-label={tr(`Delete funnel ${f.name}`, `删除漏斗 ${f.name}`)}
                   onClick={() => handleDeleteFunnel(f.id)}
                   title={tr('Delete funnel', '删除漏斗')}
-                  className="bg-[var(--bg-inset)] px-2 py-1.5 text-[var(--ink-muted)] hover:text-[var(--spec-bot)]"
+                  className="inline-flex h-8 w-8 items-center justify-center bg-[var(--bg-inset)] text-[var(--ink-muted)] hover:text-[var(--spec-bot)]"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                 </button>
@@ -189,17 +190,19 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
         <form onSubmit={handleCreateFunnel} className="grid gap-3 border-t border-[var(--border-hairline)] pt-4 sm:grid-cols-12">
           <input
             required
+            aria-label={tr('Funnel name', '漏斗名称')}
             value={fName}
             onChange={(e) => setFName(e.target.value)}
             placeholder={tr('Funnel Name (e.g. Tool Usage)', '漏斗名称（如：工具使用全流程）')}
-            className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] outline-none sm:col-span-4"
+            className="min-h-[40px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] outline-none sm:col-span-4"
           />
           <input
             required
+            aria-label={tr('Ordered funnel event steps', '漏斗步骤事件序列')}
             value={fSteps}
             onChange={(e) => setFSteps(e.target.value)}
             placeholder="pageview, tool_run_success, tool_download_clicked"
-            className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12px] outline-none sm:col-span-6"
+            className="min-h-[40px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12px] outline-none sm:col-span-6"
           />
           <button type="submit" className="btn-primary sm:col-span-2">
             <Plus className="h-3.5 w-3.5" />
@@ -212,7 +215,7 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
       <section className="panel overflow-hidden">
         <div className="flex items-center gap-2 border-b border-[var(--border-hairline)] px-5 py-3.5">
           <Target className="h-5 w-5 text-[var(--spec-crawler)]" />
-          <h3 className="text-[16px] font-semibold">{tr('Conversion Goals & Revenue Attribution', '自定义目标与收入归因')}</h3>
+          <h2 className="text-[16px] font-semibold">{tr('Conversion Goals & Revenue Attribution', '自定义目标与收入归因')}</h2>
         </div>
 
         <div className="overflow-x-auto">
@@ -240,10 +243,11 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
                   <td className="px-4 py-2.5 text-right">
                     <button
                       type="button"
+                      aria-label={tr(`Delete goal ${g.name}`, `删除目标 ${g.name}`)}
                       onClick={() => handleDeleteGoal(g.id)}
-                      className="text-[var(--ink-muted)] hover:text-[var(--spec-bot)]"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-md text-[var(--ink-muted)] hover:bg-[var(--bg-inset)] hover:text-[var(--spec-bot)]"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-4 w-4" />
                     </button>
                   </td>
                 </tr>
@@ -255,26 +259,29 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
         <form onSubmit={handleCreateGoal} className="grid gap-3 border-t border-[var(--border-hairline)] p-4 sm:grid-cols-12">
           <input
             required
+            aria-label={tr('Goal label', '目标名称')}
             value={gName}
             onChange={(e) => setGName(e.target.value)}
             placeholder={tr('Goal label (e.g. Export File)', '目标名称（如：完成文件导出）')}
-            className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] sm:col-span-4"
+            className="min-h-[40px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[13px] sm:col-span-4"
           />
           <input
             required
+            aria-label={tr('Goal event key', '目标触发事件名')}
             value={gEvent}
             onChange={(e) => setGEvent(e.target.value)}
             placeholder="tool_download_clicked"
-            className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12px] sm:col-span-4"
+            className="min-h-[40px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12px] sm:col-span-4"
           />
           <input
             type="number"
             step="0.01"
             min="0"
+            aria-label={tr('Goal default revenue USD', '单次转化价值（美元）')}
             value={gVal}
             onChange={(e) => setGVal(e.target.value)}
             placeholder="0.50 USD"
-            className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12px] sm:col-span-2"
+            className="min-h-[40px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12px] sm:col-span-2"
           />
           <button type="submit" className="btn-primary sm:col-span-2">
             <Plus className="h-3.5 w-3.5" />

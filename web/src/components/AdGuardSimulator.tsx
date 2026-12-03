@@ -77,9 +77,9 @@ export function AdGuardSimulator({
         <div className="flex items-center gap-2.5">
           <ShieldCheck className="h-5 w-5 text-[var(--spec-human)]" />
           <div>
-            <h3 className="text-[16px] font-semibold text-[var(--ink-primary)]">
+            <h2 className="text-[16px] font-semibold text-[var(--ink-primary)]">
               {tr('Fail-Open AdGuard Policy Simulator', 'Fail-Open AdSense 保护反事实模拟器')}
-            </h3>
+            </h2>
             <p className="text-[13px] text-[var(--ink-secondary)]">
               {tr(
                 'Preview invalid-traffic AdSense protection thresholds on historical data before enforcing.',
@@ -104,7 +104,7 @@ export function AdGuardSimulator({
               }}
               className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
                 selected === m.key
-                  ? 'bg-[#071A21] text-white shadow-xs'
+                  ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)] shadow-xs'
                   : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >

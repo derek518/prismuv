@@ -185,8 +185,8 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
             </Link>
           </div>
 
-          <div className="space-y-1">
-            <div className="mb-2 px-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--rail-muted)]">
+          <nav aria-label={tr('Documentation index', '文档目录')} className="space-y-1">
+            <div className="mb-2 px-2 text-[12px] font-semibold uppercase tracking-wider text-[var(--rail-muted)]">
               {tr('Documentation Index', '文档目录')}
             </div>
             {toc.map(([href, label]) => (
@@ -198,7 +198,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
                 {label}
               </a>
             ))}
-          </div>
+          </nav>
 
           <div className="space-y-1.5 border-t border-[var(--rail-border)] pt-4 text-[12px]">
             <div className="mb-1 px-2 font-semibold uppercase tracking-wider text-[var(--rail-muted)]">
@@ -267,24 +267,26 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
           {/* Interactive Snippet Variables Configurator */}
           <div className="panel grid gap-4 p-5 sm:grid-cols-2">
             <div>
-              <label className="mb-1.5 block text-[12px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              <label htmlFor="docs-site-id" className="mb-1.5 block text-[12px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 {tr('Target Site ID', '目标站点 Site ID')}
               </label>
               <input
+                id="docs-site-id"
                 value={siteId}
                 onChange={(e) => setSiteId(e.target.value)}
                 placeholder="lokadrop"
-                className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[13.5px] text-[var(--ink-primary)] outline-none focus:border-[var(--spec-human)]"
+                className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[13.5px] text-[var(--ink-primary)] outline-none focus:border-[var(--spec-human)]"
               />
             </div>
             <div>
-              <label className="mb-1.5 block text-[12px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
+              <label htmlFor="docs-origin" className="mb-1.5 block text-[12px] font-semibold uppercase tracking-wider text-[var(--ink-secondary)]">
                 {tr('PrismUV Host Origin', 'PrismUV 服务端地址')}
               </label>
               <input
+                id="docs-origin"
                 value={origin}
                 onChange={(e) => setOrigin(e.target.value)}
-                className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[13.5px] text-[var(--ink-primary)] outline-none focus:border-[var(--spec-human)]"
+                className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[13.5px] text-[var(--ink-primary)] outline-none focus:border-[var(--spec-human)]"
               />
             </div>
           </div>
@@ -347,9 +349,9 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
                   key={t.id}
                   type="button"
                   onClick={() => setTab(t.id)}
-                  className={`rounded-md px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                  className={`min-h-[40px] rounded-md px-3.5 py-2 text-[12.5px] font-semibold transition-colors ${
                     tab === t.id
-                      ? 'bg-[#050914] text-white'
+                      ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
                       : 'border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
@@ -402,7 +404,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
               </h2>
             </div>
 
-            <div className="panel space-y-4 p-5">
+            <div className="panel min-w-0 space-y-4 overflow-hidden p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-[15px] font-semibold text-[var(--ink-primary)]">
@@ -414,7 +416,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
                   {copied === 'ai-prompt' ? tr('Copied Prompt', '已复制指令') : tr('Copy AI Prompt', '一键复制 AI 指令')}
                 </button>
               </div>
-              <pre className="whitespace-pre-wrap rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-4 font-mono text-[12.5px] leading-relaxed text-[var(--ink-primary)]">
+              <pre className="overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-4 font-mono text-[12.5px] leading-relaxed text-[var(--ink-primary)]">
                 {aiPrompt}
               </pre>
             </div>

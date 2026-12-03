@@ -184,18 +184,31 @@ export function PrismaticAuroraBackdrop({
       rgb: motePalette[idx % motePalette.length],
     }));
 
+    const createOrbSprite = (rgb: string, alpha: number) => {
+      const off = document.createElement('canvas');
+      off.width = 256;
+      off.height = 256;
+      const octx = off.getContext('2d');
+      if (octx) {
+        const g = octx.createRadialGradient(128, 128, 0, 128, 128, 128);
+        g.addColorStop(0, `rgba(${rgb}, ${alpha})`);
+        g.addColorStop(0.5, `rgba(${rgb}, ${(alpha * 0.42).toFixed(3)})`);
+        g.addColorStop(1, `rgba(${rgb}, 0)`);
+        octx.fillStyle = g;
+        octx.fillRect(0, 0, 256, 256);
+      }
+      return off;
+    };
+
+    const orbSprites = orbs.map((o) => createOrbSprite(o.rgb, o.alpha));
+
     const drawClouds = () => {
       for (let i = 0; i < orbs.length; i++) {
         const o = orbs[i];
         const cx = (o.x + Math.sin(phase * o.sx + i * 1.1) * 0.14) * w + curPx * 0.7;
         const cy = (o.y + Math.cos(phase * o.sy + i * 0.9) * 0.11) * h + curPy * 0.6;
         const rad = o.r * Math.max(w, h);
-        const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-        grad.addColorStop(0, `rgba(${o.rgb}, ${o.alpha})`);
-        grad.addColorStop(0.5, `rgba(${o.rgb}, ${(o.alpha * 0.42).toFixed(3)})`);
-        grad.addColorStop(1, `rgba(${o.rgb}, 0)`);
-        ctx.fillStyle = grad;
-        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(orbSprites[i], cx - rad, cy - rad, rad * 2, rad * 2);
       }
     };
 

@@ -88,7 +88,7 @@ export default function FleetOverviewPage() {
             onClick={() => setPeriod(p)}
             className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
               period === p
-                ? 'bg-[#071A21] text-white'
+                ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
                 : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
             }`}
           >

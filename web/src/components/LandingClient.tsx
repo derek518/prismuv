@@ -7,11 +7,14 @@ import {
   Bot,
   Check,
   ChevronDown,
+  ChevronRight,
   Code2,
   Copy,
   Globe2,
   Languages,
   Moon,
+  Pause,
+  Play,
   Radar,
   ShieldCheck,
   Sparkles,
@@ -57,6 +60,9 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
   const [origin, setOrigin] = useState('https://prismuv.com');
   const [copiedKey, setCopiedKey] = useState('');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
+  const [tickerIdx, setTickerIdx] = useState(0);
+  const [tickerPaused, setTickerPaused] = useState(false);
+  const [tickerHovered, setTickerHovered] = useState(false);
 
   useEffect(() => {
     try {
@@ -69,6 +75,20 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    if (tickerPaused || tickerHovered) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const timer = setInterval(() => {
+      setTickerIdx((prev) => (prev + 1) % 5);
+    }, 4500);
+    return () => clearInterval(timer);
+  }, [tickerPaused, tickerHovered]);
 
   const copyText = (key: string, value: string) => {
     navigator.clipboard?.writeText(value);
@@ -84,12 +104,47 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     releaseTag: 'v2.0.0',
   });
 
-  const marqueeEvents = [
-    { c: '#10F5A0', txt: tr('US · /tools/image-compressor · CLEAN HUMAN (0) · ADS ALLOWED 18ms', '美国 · /tools/image-compressor · 真实人类 (0) · 允许广告 18ms') },
-    { c: '#22D3EE', txt: tr('OAI-SearchBot · /llms.txt · EDGE AI FETCH 200 OK', 'OAI-SearchBot · /llms.txt · 边缘 AI 收录抓取 200 OK') },
-    { c: '#FB7185', txt: tr('AS14061 DigitalOcean · WEBDRIVER + ZERO INTERACTION · BLOCKED', 'AS14061 机房爬虫 · WebDriver + 零交互 · 已被 AdGuard 屏蔽') },
-    { c: '#FBBF24', txt: tr('JP · ChatGPT Citation · tool_run_success -> $19.00 GOAL', '日本 · 来自 ChatGPT 引流 · 完成工具转化 +$19.00') },
-    { c: '#22D3EE', txt: tr('ClaudeBot/1.0 · /docs/prismuv-skill.md · GEO INDEXED', 'ClaudeBot/1.0 · /docs/prismuv-skill.md · 已捕获大模型索引') },
+  const liveEvents = [
+    {
+      c: '#10F5A0',
+      tag: 'HUMAN · 18ms',
+      txt: tr(
+        'US · /tools/image-compressor · CLEAN HUMAN (0) · ADS ALLOWED',
+        '美国 · /tools/image-compressor · 真实人类 (0) · 允许广告 18ms'
+      ),
+    },
+    {
+      c: '#22D3EE',
+      tag: 'AI CRAWL',
+      txt: tr(
+        'OAI-SearchBot · /llms.txt · EDGE AI FETCH 200 OK',
+        'OAI-SearchBot · /llms.txt · 边缘 AI 收录抓取 200 OK'
+      ),
+    },
+    {
+      c: '#FB7185',
+      tag: 'IVT BLOCK',
+      txt: tr(
+        'AS14061 DigitalOcean · WEBDRIVER · BLOCKED BY ADGUARD',
+        'AS14061 机房爬虫 · WebDriver + 零交互 · 已被 AdGuard 屏蔽'
+      ),
+    },
+    {
+      c: '#FBBF24',
+      tag: 'AI GOAL',
+      txt: tr(
+        'JP · ChatGPT Citation · tool_run_success -> $19.00 GOAL',
+        '日本 · 来自 ChatGPT 引流 · 完成工具转化 +$19.00'
+      ),
+    },
+    {
+      c: '#22D3EE',
+      tag: 'GEO INDEX',
+      txt: tr(
+        'ClaudeBot/1.0 · /docs/prismuv-skill.md · GEO INDEXED',
+        'ClaudeBot/1.0 · /docs/prismuv-skill.md · 已捕获大模型索引'
+      ),
+    },
   ];
 
   const comparisonRows = [
@@ -125,25 +180,43 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     },
   ];
 
-  return (
-    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
-      {/* 1. PRISMATIC AURORA HERO CHAMBER */}
-      <section className="aurora-hero relative overflow-hidden">
-        <PrismaticAuroraBackdrop variant="hero" />
+  const visibleTickerSlots = [0, 1, 2].map(
+    (offset) => liveEvents[(tickerIdx + offset) % liveEvents.length]
+  );
 
-        {/* Sticky Floating Pill Glass Navbar */}
-        <div className="relative z-30 mx-auto max-w-6xl px-4 pt-4 sm:px-6">
-          <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[#08101E]/75 px-4 py-2.5 backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.45)] sm:rounded-full sm:px-5">
+  return (
+    <div className="relative min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[var(--chamber-bg)] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+      >
+        {tr('Skip to main content', '跳到主要内容')}
+      </a>
+
+      {/* Top-level Banner Header Floating Over Hero Chamber */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-30">
+        <div className="pointer-events-auto mx-auto max-w-6xl px-4 pt-4 sm:px-6">
+          <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[var(--chamber-surface)]/80 px-4 py-2 backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.45)] sm:rounded-full sm:px-5">
             <div className="flex items-center gap-6">
-              <Link href="/" className="hover:opacity-90">
+              <Link href="/" className="inline-flex min-h-[40px] items-center hover:opacity-90">
                 <PrismMark size={24} variant="dark" />
               </Link>
-              <nav className="hidden items-center gap-5 text-[13px] font-medium text-[#A4C1CA] md:flex">
-                <a href="#spectrum" className="transition-colors hover:text-white">{tr('Spectrum', '实时光谱')}</a>
-                <a href="#features" className="transition-colors hover:text-white">{tr('Capabilities', '核心矩阵')}</a>
-                <a href="#geo" className="transition-colors hover:text-white">{tr('GEO Radar', 'AI 雷达')}</a>
-                <Link href="/docs" className="transition-colors hover:text-white">{tr('Docs & 1-Line JS', '1行接码与文档')}</Link>
-                <a href="#faq" className="transition-colors hover:text-white">FAQ</a>
+              <nav aria-label={tr('Primary navigation', '主导航')} className="hidden items-center gap-4 text-[13px] font-medium text-[var(--chamber-muted)] md:flex">
+                <a href="#spectrum" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+                  {tr('Spectrum', '实时光谱')}
+                </a>
+                <a href="#features" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+                  {tr('Capabilities', '核心矩阵')}
+                </a>
+                <a href="#geo" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+                  {tr('GEO Radar', 'AI 雷达')}
+                </a>
+                <Link href="/docs" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+                  {tr('Docs & 1-Line JS', '1行接码与文档')}
+                </Link>
+                <a href="#faq" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+                  FAQ
+                </a>
               </nav>
             </div>
 
@@ -152,28 +225,28 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 type="button"
                 onClick={toggleLang}
                 aria-label="Toggle language"
-                className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-3 py-1.5 text-[12px] font-medium text-[#EEF6F5] hover:bg-white/10"
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--chamber-ink)] hover:bg-white/10"
               >
-                <Languages className="h-3.5 w-3.5 text-[#10F5A0]" />
+                <Languages className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" />
                 <span>{lang === 'en' ? '中文' : 'EN'}</span>
               </button>
               <button
                 type="button"
                 onClick={toggleTheme}
                 aria-label="Toggle theme"
-                className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[#EEF6F5] hover:bg-white/10"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[var(--chamber-ink)] hover:bg-white/10"
               >
-                {theme === 'daylight' ? <Moon className="h-3.5 w-3.5" /> : <Sun className="h-3.5 w-3.5" />}
+                {theme === 'daylight' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
               </button>
               <Link
                 href="/login"
-                className="hidden rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-[12.5px] font-medium text-[#EEF6F5] hover:bg-white/10 sm:inline-flex"
+                className="hidden min-h-[40px] items-center rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-[12.5px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:inline-flex"
               >
                 {tr('Sign In', '登录')}
               </Link>
               <Link
                 href="/app"
-                className="inline-flex items-center gap-1.5 rounded-full bg-gradient-to-r from-[#10F5A0] via-[#22D3EE] to-[#3B82F6] px-4 py-1.5 text-[12.5px] font-bold text-[#041512] shadow-[0_0_24px_rgba(16,245,160,0.28)] transition-transform hover:-translate-y-0.5"
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#10F5A0] via-[#22D3EE] to-[#3B82F6] px-4 py-1.5 text-[12.5px] font-bold text-[#041512] shadow-[0_8px_20px_rgba(2,8,20,0.45)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
               >
                 {tr('Observatory', '控制台')}
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -181,601 +254,649 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             </div>
           </header>
         </div>
+      </div>
 
-        {/* Centered Cinematic Hero + Wide Prismatic Observatory Stage */}
-        <div className="relative z-20 mx-auto max-w-6xl px-4 pb-16 pt-10 text-center sm:px-6 sm:pt-14">
-          <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-[#22D3EE]/35 bg-[#22D3EE]/10 px-3.5 py-1 text-[11.5px] font-semibold text-[#67E8F9] backdrop-blur">
-            <span className="h-2 w-2 rounded-full bg-[#10F5A0]" />
-            <span>{tr('PRISMUV 3.0 · 1-LINE SINGLE JS (<4KB) + FAIL-OPEN ADGUARD', 'PrismUV 3.0 · 一行单文件 JS 极速接码 + 光学流量实验室')}</span>
-          </div>
+      <main id="main-content">
+        {/* 1. PRISMATIC AURORA HERO CHAMBER */}
+        <section className="aurora-hero relative overflow-hidden pt-36 sm:pt-24">
+          <PrismaticAuroraBackdrop variant="hero" />
 
-          <h1 className="font-display mx-auto mt-5 max-w-[20ch] text-[clamp(2.2rem,5vw,3.9rem)] font-bold leading-[1.06] tracking-[-0.035em] text-white">
-            {lang === 'zh' ? (
-              <>
-                把嘈杂全网流量折射成<span className="prism-headline-refract">纯净人类商业真相</span>
-              </>
-            ) : (
-              <>
-                See the <span className="prism-headline-refract">spectral truth</span> inside every web request.
-              </>
-            )}
-          </h1>
-
-          <p className="mx-auto mt-5 max-w-[58ch] text-[15.5px] leading-relaxed text-[#A5BFC7]">
-            {tr(
-              'Split real humans, AI crawlers (GPTBot, ClaudeBot, PerplexityBot), and malicious bots at optical speed. Deploy with one single <script> line, shield AdSense Fail-Open, and feed 18 live telemetry tools straight to your AI agents.',
-              '实时将真实人类访客、GPTBot/ClaudeBot 大模型爬虫与恶意机房脚本折射隔离。只需粘贴一行 JS 文件即可开箱启用，Fail-Open 护航 AdSense 并直连 18 项 MCP 工具。'
-            )}
-          </p>
-
-          {/* Dual CTAs */}
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
-            <Link
-              href="/app/sites/new"
-              className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#10F5A0] to-[#22D3EE] px-6 py-3 text-[13.5px] font-bold text-[#031510] shadow-[0_8px_28px_rgba(16,245,160,0.3)] transition-transform hover:-translate-y-0.5"
-            >
-              {tr('Add Your Site Free', '1 分钟接入网站')}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-            <Link
-              href="/docs"
-              className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/5 px-5 py-3 text-[13.5px] font-medium text-[#EEF6F5] backdrop-blur hover:bg-white/10"
-            >
-              <Code2 className="h-4 w-4 text-[#22D3EE]" />
-              {tr('Docs, Single-JS & AI Prompt', '极简一行集成 & AI 接入指南')}
-            </Link>
-          </div>
-
-          {/* 1-Line Single-JS Drop-In Pill */}
-          <div className="mx-auto mt-6 flex max-w-2xl flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#071120]/85 px-4 py-2.5 text-left backdrop-blur">
-            <div className="min-w-0 flex-1">
-              <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[#10F5A0]">
-                {tr('1-Line Zero-Config Install — No Extra Attributes Needed', '一行单文件极简接码 — 无需额外繁琐配置')}
-              </div>
-              <div className="truncate font-mono text-[12px] text-[#E6F4F1]">{singleLine}</div>
-            </div>
-            <button
-              type="button"
-              onClick={() => copyText('hero-1line', singleLine)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-white/15"
-            >
-              {copiedKey === 'hero-1line' ? <Check className="h-3.5 w-3.5 text-[#10F5A0]" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedKey === 'hero-1line' ? tr('Copied', '已复制') : tr('Copy JS', '复制一行')}
-            </button>
-          </div>
-
-          {/* Wide Glowing Prismatic Frame holding Live Interactive Traffic Physics Stage */}
-          <div className="prism-frame mx-auto mt-9 text-left">
-            <div className="prism-frame-inner p-2 sm:p-3">
-              <OpticalBeamCanvas />
-            </div>
-          </div>
-        </div>
-
-        {/* Continuous Horizontal Live Telemetry Ticker */}
-        <div className="marquee-track relative z-20 border-y border-white/10 bg-[#040812]/90 py-2.5">
-          <div className="marquee-inner font-mono text-[12px] font-medium">
-            {[...marqueeEvents, ...marqueeEvents].map((ev, idx) => (
-              <span key={idx} className="inline-flex items-center gap-2 text-[#D5E7EA]">
-                <span className="h-2 w-2 rounded-full" style={{ backgroundColor: ev.c }} />
-                <span>{ev.txt}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* 2. DUAL-TRACK SPECTRUM BAND (HIGH-CONTRAST PORCELAIN) */}
-      <section id="spectrum" className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="font-display text-[clamp(1.65rem,2.7vw,2.25rem)] font-bold text-[var(--ink-primary)]">
-                {tr('Raw Requests vs. Optical Human Truth', '未去噪原始浏览 vs. 棱镜光学真相')}
-              </h2>
-              <p className="mt-2 max-w-2xl text-[15px] text-[var(--ink-secondary)]">
-                {tr(
-                  'Toggle between inflated raw traffic totals and PrismUV’s 4-band split. Every bot surge is hatched out before conversion rates or AdSense decisions are computed.',
-                  '自由对比传统混乱浏览总量与四维光谱透视视图。每一次机房脚本洪峰都会被独立标记，彻底告别转化率与停留时间被机器刷水污染。'
-                )}
-              </p>
+          {/* Centered Cinematic Hero + Wide Prismatic Observatory Stage */}
+          <div className="relative z-20 mx-auto max-w-6xl px-4 pb-14 pt-4 text-center sm:px-6 sm:pt-8">
+            <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-[#22D3EE]/35 bg-[#22D3EE]/10 px-3.5 py-1.5 text-[12px] font-semibold text-[#67E8F9] backdrop-blur">
+              <span className="h-2 w-2 rounded-full bg-[var(--chamber-emerald)]" />
+              <span>{tr('PRISMUV 3.0 · 1-LINE SINGLE JS (<4KB) + FAIL-OPEN ADGUARD', 'PrismUV 3.0 · 一行单文件 JS 极速接码 + 光学流量实验室')}</span>
             </div>
 
-            <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 text-[13px]">
-              <button
-                type="button"
-                onClick={() => setPrismSplit(false)}
-                className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
-                  !prismSplit ? 'bg-[#050914] text-white' : 'text-[var(--ink-secondary)]'
-                }`}
+            <h1 className="font-display mx-auto mt-5 max-w-[20ch] text-[clamp(2.2rem,5vw,3.9rem)] font-bold leading-[1.06] tracking-[-0.03em] text-white">
+              {lang === 'zh' ? (
+                <>
+                  把嘈杂全网流量折射成<span className="prism-headline-refract">纯净人类商业真相</span>
+                </>
+              ) : (
+                <>
+                  See the <span className="prism-headline-refract">spectral truth</span> inside every web request.
+                </>
+              )}
+            </h1>
+
+            <p className="mx-auto mt-5 max-w-[60ch] text-[15.5px] leading-relaxed text-[#B2CBD2]">
+              {tr(
+                'Split real humans, AI crawlers (GPTBot, ClaudeBot, PerplexityBot), and malicious bots at optical speed. Deploy with one single <script> line, shield AdSense Fail-Open, and feed 18 telemetry tools straight to your AI agents.',
+                '实时将真实人类访客、GPTBot/ClaudeBot 大模型爬虫与恶意机房脚本折射隔离。只需粘贴一行 JS 文件即可开箱启用，Fail-Open 护航 AdSense 并直连 18 项 MCP 工具。'
+              )}
+            </p>
+
+            {/* Dual CTAs */}
+            <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/app/sites/new"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-gradient-to-r from-[#10F5A0] to-[#22D3EE] px-6 py-3 text-[13.5px] font-bold text-[#031510] shadow-[0_10px_24px_rgba(2,8,20,0.5)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
               >
-                {tr('Legacy Raw View', '传统混杂视角')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setPrismSplit(true)}
-                className={`rounded-md px-3 py-1.5 font-medium transition-colors ${
-                  prismSplit ? 'bg-[var(--spec-human)] text-white' : 'text-[var(--ink-secondary)]'
-                }`}
+                {tr('Add Your Site Free', '1 分钟接入网站')}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/docs"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/25 bg-white/5 px-5 py-3 text-[13.5px] font-medium text-[var(--chamber-ink)] backdrop-blur hover:bg-white/10"
               >
-                {tr('Prism 4-Band Split', '棱镜分光透视')}
-              </button>
-            </div>
-          </div>
-
-          <div className="panel p-5 sm:p-6">
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-4">
-              <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--ink-secondary)]">
-                <span className="inline-flex rounded border border-emerald-500/30 bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-human)]">
-                  SAMPLE TELEMETRY
-                </span>
-                <span>{demo ? `${demo.site.name} · ${demo.site.domain}` : 'LokaDrop Matrix · lokadrop.com'}</span>
-              </div>
-              <Link href="/live/lokadrop" className="text-[13px] font-semibold text-[var(--spec-crawler)] hover:underline">
-                {tr('Open Public Verified Board ->', '查看公开透明验证看板 ->')}
+                <Code2 className="h-4 w-4 text-[var(--chamber-cyan)]" />
+                {tr('Docs, Single-JS & AI Prompt', '极简一行集成 & AI 接入指南')}
               </Link>
             </div>
 
-            <div className="mb-6 grid grid-cols-2 divide-x divide-[var(--border-hairline)] border-b border-[var(--border-hairline)] pb-5 md:grid-cols-4">
-              <div className="pr-4">
-                <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('Verified Human UV', '真实人类访客')}</div>
-                <div className="font-display mt-1 text-[1.9rem] font-bold text-[var(--spec-human)]">
-                  <AnimatedNumber value={demo?.summary.clean_uv ?? 6840} />
+            {/* 1-Line Single-JS Drop-In Pill */}
+            <div className="mx-auto mt-6 flex max-w-2xl flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#071120]/85 px-4 py-3 text-left backdrop-blur">
+              <div className="min-w-0 flex-1">
+                <div className="text-[12px] font-semibold uppercase tracking-wider text-[var(--chamber-emerald)]">
+                  {tr('1-Line Zero-Config Install — No Extra Attributes', '一行单文件极简接码 — 无需额外配置属性')}
                 </div>
+                <div className="truncate font-mono text-[12.5px] text-[#E6F4F1]">{singleLine}</div>
               </div>
-              <div className="px-4">
-                <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('Optical Purity', '光学纯度比')}</div>
-                <div className="font-display mt-1 text-[1.9rem] font-bold text-[var(--ink-primary)]">
-                  <AnimatedNumber value={demo?.summary.purity_pct ?? 74.2} format="percent" />
-                </div>
-              </div>
-              <div className="px-4">
-                <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('AI & Search Crawls', 'AI 边缘抓取')}</div>
-                <div className="font-display mt-1 text-[1.9rem] font-bold text-[var(--spec-crawler)]">
-                  <AnimatedNumber value={demo?.summary.edge_ai_crawls ?? 924} />
-                </div>
-              </div>
-              <div className="pl-4">
-                <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('Goal Conversion', '真实工具转化')}</div>
-                <div className="font-display mt-1 text-[1.9rem] font-bold text-[var(--ink-primary)]">
-                  <AnimatedNumber value={demo?.summary.conversion_rate ?? 42.6} format="percent" />
-                </div>
-              </div>
+              <button
+                type="button"
+                onClick={() => copyText('hero-1line', singleLine)}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-white/15"
+              >
+                {copiedKey === 'hero-1line' ? <Check className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedKey === 'hero-1line' ? tr('Copied', '已复制') : tr('Copy JS', '复制一行')}
+              </button>
             </div>
 
-            <DualTrackPrismChart
-              buckets={demo?.timeseries || []}
-              releases={demo?.releases || []}
-              forcePrismSplit={prismSplit}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* 3. MULTI-HUE IRIDESCENT BENTO MATRIX */}
-      <section id="features" className="aurora-hero relative overflow-hidden border-b border-[#112438] py-16">
-        <PrismaticAuroraBackdrop variant="section" />
-        <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mb-9">
-            <h2 className="font-display text-[clamp(1.65rem,2.7vw,2.25rem)] font-bold text-white">
-              {tr('Four-Spectrum Architecture Built for Builders', '为商业站群打造的四维光谱能力矩阵')}
-            </h2>
-            <p className="mt-2 max-w-2xl text-[15px] text-[#9CB7C0]">
-              {tr(
-                'Color-coded by signal purpose across privacy analytics, AdSense defense, AI search visibility, and automated AI coding workflows.',
-                '以真实人类、AI 引擎、收入归因与风控拦截四种鲜明光谱区分核心能力，兼顾直觉审美与实战价值。'
-              )}
-            </p>
+            {/* Wide Glowing Prismatic Frame holding Live Interactive Traffic Physics Stage */}
+            <div className="prism-frame mx-auto mt-9 text-left">
+              <div className="prism-frame-inner p-2 sm:p-3">
+                <OpticalBeamCanvas />
+              </div>
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
-            {/* Emerald Bento Card */}
-            <div className="bento-aurora border-t-2 border-t-[#10F5A0] p-6 md:col-span-7">
-              <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[#10F5A0]">
-                <span>{tr('Fail-Open AdGuard Shield', 'Fail-Open 零误伤广告防护')}</span>
-                <ShieldCheck className="h-4 w-4" />
-              </div>
-              <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                {tr('Block invalid AdSense clicks in <50ms without hurting real RPM', '50ms 级拦截无效点击洪峰，绝不误伤正常变现流量')}
-              </h3>
-              <p className="mt-2 text-[14px] leading-relaxed text-[#9DB5BC]">
-                {tr(
-                  'Three independent defense layers score WebDriver globals, canvas anomalies, datacenter ASNs, and honeypots. Simulate Loose, Balanced, or Strict tiers on historical hits before enforcing.',
-                  '融合浏览器自动化指纹、Canvas 异常、机房 ASN 与诱饵陷阱三层评分。内置反事实模拟器，可在 Shadow 模式下预估误伤率后再一键生效。'
-                )}
-              </p>
-            </div>
-
-            {/* Cyan Bento Card */}
-            <div className="bento-aurora border-t-2 border-t-[#22D3EE] p-6 md:col-span-5">
-              <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[#22D3EE]">
-                <span>{tr('GEO AI Search Radar', 'GEO 大模型收录雷达')}</span>
-                <Bot className="h-4 w-4" />
-              </div>
-              <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                {tr('Connect AI crawls directly to ChatGPT & Perplexity conversions', '打通 AI 抓取收录与对话引流转化闭环')}
-              </h3>
-              <p className="mt-2 text-[14px] leading-relaxed text-[#9DB5BC]">
-                {tr(
-                  'Log OAI-SearchBot, GPTBot, ClaudeBot, and PerplexityBot fetches on your edge proxy, then track downstream human conversion rates.',
-                  '自动捕捉各大 AI 检索爬虫边缘访问，并精准归因 ChatGPT、Perplexity、Claude 引流访客的站内转化表现。'
-                )}
-              </p>
-            </div>
-
-            {/* Amber Bento Card */}
-            <div className="bento-aurora border-t-2 border-t-[#FBBF24] p-6 md:col-span-5">
-              <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[#FBBF24]">
-                <span>{tr('Funnels, Vitals & Release Sentry', '漏斗转化 · Vitals · 版本报错')}</span>
-                <Zap className="h-4 w-4" />
-              </div>
-              <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                {tr('Human-filtered conversion funnels + P75 Web Vitals per deploy', '纯人类漏斗分析 + 绑定发版的 JS 崩溃监测')}
-              </h3>
-              <p className="mt-2 text-[14px] leading-relaxed text-[#9DB5BC]">
-                {tr(
-                  'Build ordered funnels, measure USD goal revenue, inspect P75 LCP/INP/CLS, and link JS stacktraces directly to release markers.',
-                  '支持自定义多步有序漏斗、USD 收入目标及各页面 P75 性能快照，一眼锁定哪次发版引入了报错。'
-                )}
-              </p>
-            </div>
-
-            {/* Coral Bento Card */}
-            <div className="bento-aurora border-t-2 border-t-[#FB7185] p-6 md:col-span-7">
-              <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[#FB7185]">
-                <span>{tr('1-Line /p/SITE.js · 18 MCP Tools · Webhooks', '一行极简 JS · 18 项 MCP 工具 · 告警推送')}</span>
-                <Sparkles className="h-4 w-4" />
-              </div>
-              <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                {tr('Zero-config 1-line drop-in built equally for developers & AI coding agents', '一行单文件直接上站，Claude / Cursor / Codex 也能秒级读懂')}
-              </h3>
-              <p className="mt-2 text-[14px] leading-relaxed text-[#9DB5BC]">
-                {tr(
-                  'One pre-configured /p/{site_id}.js tag carries SDK + error queue + AdGuard settings. Exposes /llms.txt, /docs/prismuv-skill.md, 18 MCP tools, CSV export, and Discord/Slack/Feishu alerts.',
-                  '仅凭 /p/{site_id}.js 即可零配置完成接入，同时提供 /llms.txt、Agent Skill、18 项 MCP 查询诊断工具、CSV 导出与 Discord/飞书推送。'
-                )}
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 4. GLOBAL GEO PULSE BAND */}
-      <section id="geo" className="marine-band border-b border-[#11313D] py-16">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-white">
-                {tr('Global Pulse & AI Engine Attribution', '全球实时流量脉搏与 AI 引流贡献榜')}
-              </h2>
-              <p className="mt-2 max-w-2xl text-[15px] text-[#9DB5BC]">
-                {tr(
-                  'Live origin distribution showing real human presence vs. AI crawl volume vs. filtered datacenter traffic.',
-                  '一图总览世界各地真实访客分布、大模型爬虫活跃路径以及高危代理来源占比。'
-                )}
-              </p>
-            </div>
-            <Link href="/docs#section-sdk" className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[#10F5A0] hover:underline">
-              <Radar className="h-4 w-4" />
-              {tr('Inspect Edge Worker Proxy Setup ->', '查看 Cloudflare 边缘代理方案 ->')}
-            </Link>
-          </div>
-
-          <LiveWorldPulseMap countries={FALLBACK_GEO} />
-
-          <div className="mt-6 grid gap-6 md:grid-cols-2">
-            <div className="marine-card p-5">
-              <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-3">
-                <h3 className="text-[15px] font-semibold text-white">
-                  {tr('AI & Search Edge Crawler Pulse', '边缘 AI 爬虫收录活跃榜')}
-                </h3>
-                <Bot className="h-4 w-4 text-[#22D3EE]" />
-              </div>
-              <div className="divide-y divide-white/10 text-[13px]">
-                {(demo?.ai_crawlers || [
-                  { crawler: 'OAI-SearchBot', category: 'ai_search', hits: 312, top_path: '/tools/image-compressor' },
-                  { crawler: 'GPTBot', category: 'ai_training', hits: 248, top_path: '/llms.txt' },
-                  { crawler: 'ClaudeBot', category: 'ai_search', hits: 194, top_path: '/tools/pdf-redactor' },
-                  { crawler: 'PerplexityBot', category: 'ai_search', hits: 142, top_path: '/tools/passport-photo-maker' },
-                ]).map((c) => (
-                  <div key={c.crawler} className="flex items-center justify-between py-2.5">
-                    <div>
-                      <div className="font-medium text-white">{c.crawler}</div>
-                      <div className="font-mono text-[11.5px] text-[#8DB2BA]">{c.top_path}</div>
-                    </div>
-                    <div className="tabular font-mono font-semibold text-[#22D3EE]">{c.hits} hits</div>
+          {/* Interactive Pauseable Live Telemetry Event Strip (WCAG 2.2.2 compliant) */}
+          <div
+            className="relative z-20 border-y border-white/10 bg-[var(--chamber-deep)]/90 py-2.5"
+            onMouseEnter={() => setTickerHovered(true)}
+            onMouseLeave={() => setTickerHovered(false)}
+          >
+            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
+              <div className="grid min-w-0 flex-1 gap-2 md:grid-cols-3">
+                {visibleTickerSlots.map((ev, idx) => (
+                  <div
+                    key={`${ev.tag}-${idx}`}
+                    className={`items-center gap-2 truncate rounded-md border border-white/10 bg-white/[0.03] px-3 py-1.5 font-mono text-[12px] text-[#D5E7EA] ${
+                      idx === 0 ? 'flex' : 'hidden md:flex'
+                    }`}
+                  >
+                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: ev.c }} />
+                    <span className="truncate">{ev.txt}</span>
                   </div>
                 ))}
               </div>
-            </div>
-
-            <div className="marine-card p-5">
-              <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-3">
-                <h3 className="text-[15px] font-semibold text-white">
-                  {tr('Human Visitors Cited from AI Engines', '大模型引流带来的真实转化')}
-                </h3>
-                <Globe2 className="h-4 w-4 text-[#10F5A0]" />
-              </div>
-              <div className="divide-y divide-white/10 text-[13px]">
-                {(demo?.ai_referrals || [
-                  { source: 'chatgpt', clean_uv: 418, conversions: 192, conversion_rate: 45.9 },
-                  { source: 'perplexity', clean_uv: 264, conversions: 118, conversion_rate: 44.7 },
-                  { source: 'claude', clean_uv: 175, conversions: 84, conversion_rate: 48.0 },
-                  { source: 'gemini', clean_uv: 122, conversions: 52, conversion_rate: 42.6 },
-                ]).map((r) => (
-                  <div key={r.source} className="flex items-center justify-between py-2.5">
-                    <div className="font-medium capitalize text-white">{r.source}.com</div>
-                    <div className="tabular flex items-center gap-4">
-                      <span className="text-[#9DB5BC]">{r.clean_uv} UV</span>
-                      <span className="font-semibold text-[#10F5A0]">{r.conversion_rate}% conv</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 5. 1-LINE JS SNIPPET & AI ECOSYSTEM */}
-      <section id="ai-docs" className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
-                {tr('Integrate with 1 JS Line or 1 AI Link', '一行 JS 快速上线，或直接交由 AI 集成')}
-              </h2>
-              <p className="mt-2 max-w-2xl text-[15px] text-[var(--ink-secondary)]">
-                {tr(
-                  'Drop one pre-configured `/p/YOUR_SITE_ID.js` tag into your HTML, Next.js, Vite, Astro, or WordPress layout — zero manual site attributes or script plumbing.',
-                  '只需把 `/p/你的站点ID.js` 放进网页 `<head>` 或根布局，无需手动填复杂参数；也可让 Claude Code / Cursor 直接读取 Agent Skill 完成部署。'
-                )}
-              </p>
-            </div>
-            <Link href="/docs" className="btn-primary">
-              {tr('Open Interactive Docs Portal', '打开完整接码与 AI 文档')}
-              <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
-
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="panel min-w-0 overflow-hidden lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-2.5">
-                <div className="flex flex-wrap gap-1">
-                  {(
-                    [
-                      ['html', tr('1-Line HTML', '一行 HTML')],
-                      ['nextjs', 'Next.js'],
-                      ['worker', 'CF Worker /_t'],
-                    ] as const
-                  ).map(([id, label]) => (
-                    <button
-                      key={id}
-                      type="button"
-                      onClick={() => setFwTab(id)}
-                      className={`rounded px-2.5 py-1 text-[12px] font-medium transition-colors ${
-                        fwTab === id ? 'bg-[#050914] text-white' : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
-                      }`}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
+              <div className="flex shrink-0 items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => copyText('hero-snip', snippet)}
-                  className="inline-flex items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[12px] font-medium hover:bg-[var(--bg-inset)]"
+                  aria-pressed={tickerPaused}
+                  aria-label={tickerPaused ? tr('Resume live stream feed', '恢复实时播报') : tr('Pause live stream feed', '暂停实时播报')}
+                  onClick={() => setTickerPaused((p) => !p)}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-white/15 bg-white/5 text-[#D5E7EA] hover:bg-white/10 hover:text-white"
                 >
-                  {copiedKey === 'hero-snip' ? <Check className="h-3.5 w-3.5 text-[var(--spec-human)]" /> : <Copy className="h-3.5 w-3.5" />}
-                  {copiedKey === 'hero-snip' ? tr('Copied', '已复制') : tr('Copy', '复制代码')}
+                  {tickerPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
+                </button>
+                <button
+                  type="button"
+                  aria-label={tr('Next telemetry event', '下一条实时动态')}
+                  onClick={() => setTickerIdx((prev) => (prev + 1) % liveEvents.length)}
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-white/15 bg-white/5 text-[#D5E7EA] hover:bg-white/10 hover:text-white"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
                 </button>
               </div>
-              <pre className="overflow-x-auto bg-[#050914] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
-                {snippet}
-              </pre>
             </div>
+          </div>
+        </section>
 
-            <div className="panel flex flex-col justify-between divide-y divide-[var(--border-hairline)] p-5 lg:col-span-5">
-              <div className="pb-4">
-                <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
-                  <Sparkles className="h-4 w-4 text-[var(--spec-human)]" />
-                  <span>{tr('Machine-Readable Agent Endpoints', '面向 AI 工具的标准机器直读接口')}</span>
-                </div>
-                <p className="mt-1 text-[13px] text-[var(--ink-secondary)]">
+        {/* 2. DUAL-TRACK SPECTRUM BAND */}
+        <section id="spectrum" className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="font-display text-[clamp(1.65rem,2.7vw,2.25rem)] font-bold text-[var(--ink-primary)]">
+                  {tr('Raw Requests vs. Optical Human Truth', '未去噪原始浏览 vs. 棱镜光学真相')}
+                </h2>
+                <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
                   {tr(
-                    'Give coding assistants one URL to read installation rules, query funnels via MCP, and verify ingestion.',
-                    '支持标准 /llms.txt、Agent SKILL.md、OpenAPI JSON 与 18 项 MCP 工具。'
+                    'Toggle between inflated raw traffic totals and PrismUV’s 4-band split. Every bot surge is hatched out before conversion rates or AdSense decisions are computed.',
+                    '自由对比传统混乱浏览总量与四维光谱透视视图。每一次机房脚本洪峰都会被独立标记，彻底告别转化率与停留时间被机器刷水污染。'
                   )}
                 </p>
               </div>
-              <div className="space-y-2.5 py-4 text-[13px]">
-                <a href="/llms.txt" className="flex items-center justify-between rounded-md bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] hover:underline">
-                  <span>/llms.txt</span>
-                  <span className="text-[var(--spec-human)]">LLM Index -&gt;</span>
-                </a>
-                <a href="/docs/prismuv-skill.md" className="flex items-center justify-between rounded-md bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] hover:underline">
-                  <span>/docs/prismuv-skill.md</span>
-                  <span className="text-[var(--spec-crawler)]">SKILL.md -&gt;</span>
-                </a>
-                <a href="/docs/ai-integration.md" className="flex items-center justify-between rounded-md bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] hover:underline">
-                  <span>/docs/ai-integration.md</span>
-                  <span className="text-[var(--spec-crawler)]">MCP Guide -&gt;</span>
-                </a>
-                <a href="/docs/api.md" className="flex items-center justify-between rounded-md bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] hover:underline">
-                  <span>/docs/api.md</span>
-                  <span className="text-[var(--ink-secondary)]">REST Spec -&gt;</span>
-                </a>
+
+              <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1 text-[13px]">
+                <button
+                  type="button"
+                  onClick={() => setPrismSplit(false)}
+                  className={`min-h-[38px] rounded-md px-3.5 py-1.5 font-semibold transition-colors ${
+                    !prismSplit
+                      ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {tr('Legacy Raw View', '传统混杂视角')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setPrismSplit(true)}
+                  className={`min-h-[38px] rounded-md px-3.5 py-1.5 font-semibold transition-colors ${
+                    prismSplit
+                      ? 'bg-[var(--spec-human)] text-[var(--spec-human-fg)]'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {tr('Prism 4-Band Split', '棱镜分光透视')}
+                </button>
               </div>
-              <div className="pt-4 text-[12.5px] text-[var(--ink-secondary)]">
-                <span className="inline-flex items-center gap-2 font-medium">
-                  <Terminal className="h-4 w-4 text-[var(--spec-crawler)]" />
-                  {tr('Pre-configured single-file SDK bundle: /p/{site_id}.js', '每站点专属预配置脚本：/p/{site_id}.js')}
-                </span>
+            </div>
+
+            <div className="panel p-5 sm:p-6">
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-4">
+                <div className="flex items-center gap-2 text-[13px] font-medium text-[var(--ink-secondary)]">
+                  <span className="inline-flex rounded border border-emerald-700/25 bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono text-[12px] font-semibold text-[var(--spec-human)]">
+                    SAMPLE TELEMETRY
+                  </span>
+                  <span>{demo ? `${demo.site.name} · ${demo.site.domain}` : 'LokaDrop Matrix · lokadrop.com'}</span>
+                </div>
+                <Link
+                  href="/live/lokadrop"
+                  className="inline-flex min-h-[36px] items-center text-[13px] font-semibold text-[var(--spec-crawler)] hover:underline"
+                >
+                  {tr('Open Public Verified Board ->', '查看公开透明验证看板 ->')}
+                </Link>
+              </div>
+
+              <div className="mb-6 grid grid-cols-2 divide-x divide-[var(--border-hairline)] border-b border-[var(--border-hairline)] pb-5 md:grid-cols-4">
+                <div className="pr-4">
+                  <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('Verified Human UV', '真实人类访客')}</div>
+                  <div className="font-display mt-1 text-[1.9rem] font-bold text-[var(--spec-human)]">
+                    <AnimatedNumber value={demo?.summary.clean_uv ?? 6840} />
+                  </div>
+                </div>
+                <div className="px-4">
+                  <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('Optical Purity', '光学纯度比')}</div>
+                  <div className="font-display mt-1 text-[1.9rem] font-bold text-[var(--ink-primary)]">
+                    <AnimatedNumber value={demo?.summary.purity_pct ?? 74.2} format="percent" />
+                  </div>
+                </div>
+                <div className="px-4">
+                  <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('AI & Search Crawls', 'AI 边缘抓取')}</div>
+                  <div className="font-display mt-1 text-[1.9rem] font-bold text-[var(--spec-crawler)]">
+                    <AnimatedNumber value={demo?.summary.edge_ai_crawls ?? 924} />
+                  </div>
+                </div>
+                <div className="pl-4">
+                  <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('Goal Conversion', '真实工具转化')}</div>
+                  <div className="font-display mt-1 text-[1.9rem] font-bold text-[var(--ink-primary)]">
+                    <AnimatedNumber value={demo?.summary.conversion_rate ?? 42.6} format="percent" />
+                  </div>
+                </div>
+              </div>
+
+              <DualTrackPrismChart
+                buckets={demo?.timeseries || []}
+                releases={demo?.releases || []}
+                forcePrismSplit={prismSplit}
+              />
+            </div>
+          </div>
+        </section>
+
+        {/* 3. MULTI-HUE IRIDESCENT BENTO MATRIX */}
+        <section id="features" className="aurora-hero relative overflow-hidden border-b border-[var(--chamber-border)] py-16">
+          <PrismaticAuroraBackdrop variant="section" />
+          <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-9">
+              <h2 className="font-display text-[clamp(1.65rem,2.7vw,2.25rem)] font-bold text-white">
+                {tr('Four-Spectrum Architecture Built for Builders', '为商业站群打造的四维光谱能力矩阵')}
+              </h2>
+              <p className="mt-2 max-w-[64ch] text-[15px] text-[#B0C8CF]">
+                {tr(
+                  'Color-coded by signal purpose across privacy analytics, AdSense defense, AI search visibility, and automated AI coding workflows.',
+                  '以真实人类、AI 引擎、收入归因与风控拦截四种鲜明光谱区分核心能力，兼顾直觉审美与实战价值。'
+                )}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+              <div className="bento-aurora border-t-2 border-t-[#10F5A0] p-6 md:col-span-7">
+                <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[var(--chamber-emerald)]">
+                  <span>{tr('Fail-Open AdGuard Shield', 'Fail-Open 零误伤广告防护')}</span>
+                  <ShieldCheck className="h-4 w-4" />
+                </div>
+                <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
+                  {tr('Block invalid AdSense clicks fast without dropping RPM', '50ms 级拦截无效点击洪峰，绝不误伤正常变现流量')}
+                </h3>
+                <p className="mt-2 max-w-[64ch] text-[14px] leading-relaxed text-[#ADC4CC]">
+                  {tr(
+                    'Three defense layers score WebDriver globals, canvas anomalies, datacenter ASNs, and honeypots. Simulate Loose, Balanced, or Strict tiers on historical hits before enforcing.',
+                    '融合浏览器自动化指纹、Canvas 异常、机房 ASN 与诱饵陷阱三层评分。内置反事实模拟器，可在 Shadow 模式下预估误伤率后再一键生效。'
+                  )}
+                </p>
+              </div>
+
+              <div className="bento-aurora border-t-2 border-t-[#22D3EE] p-6 md:col-span-5">
+                <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[var(--chamber-cyan)]">
+                  <span>{tr('GEO AI Search Radar', 'GEO 大模型收录雷达')}</span>
+                  <Bot className="h-4 w-4" />
+                </div>
+                <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
+                  {tr('Link AI crawls directly to ChatGPT & Perplexity revenue', '打通 AI 抓取收录与对话引流转化闭环')}
+                </h3>
+                <p className="mt-2 max-w-[60ch] text-[14px] leading-relaxed text-[#ADC4CC]">
+                  {tr(
+                    'Log OAI-SearchBot, GPTBot, ClaudeBot, and PerplexityBot fetches on your edge proxy, then track downstream human conversion rates.',
+                    '自动捕捉各大 AI 检索爬虫边缘访问，并精准归因 ChatGPT、Perplexity、Claude 引流访客的站内转化表现。'
+                  )}
+                </p>
+              </div>
+
+              <div className="bento-aurora border-t-2 border-t-[#FBBF24] p-6 md:col-span-5">
+                <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[var(--chamber-amber)]">
+                  <span>{tr('Funnels, Vitals & Release Sentry', '漏斗转化 · Vitals · 版本报错')}</span>
+                  <Zap className="h-4 w-4" />
+                </div>
+                <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
+                  {tr('Human conversion funnels and P75 Web Vitals per deploy', '纯人类漏斗分析 + 绑定发版的 JS 崩溃监测')}
+                </h3>
+                <p className="mt-2 max-w-[60ch] text-[14px] leading-relaxed text-[#ADC4CC]">
+                  {tr(
+                    'Build ordered funnels, measure USD goal revenue, inspect P75 LCP/INP/CLS, and link JS stacktraces directly to release markers.',
+                    '支持自定义多步有序漏斗、USD 收入目标及各页面 P75 性能快照，一眼锁定哪次发版引入了报错。'
+                  )}
+                </p>
+              </div>
+
+              <div className="bento-aurora border-t-2 border-t-[#FB7185] p-6 md:col-span-7">
+                <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[var(--chamber-coral)]">
+                  <span>{tr('1-Line /p/SITE.js · 18 MCP Tools · Webhooks', '一行极简 JS · 18 项 MCP 工具 · 告警推送')}</span>
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
+                  {tr('Zero-config 1-line install for builders & AI agents', '一行单文件直接上站，Claude / Cursor / Codex 也能秒级读懂')}
+                </h3>
+                <p className="mt-2 max-w-[64ch] text-[14px] leading-relaxed text-[#ADC4CC]">
+                  {tr(
+                    'One pre-configured /p/{site_id}.js tag carries SDK + error queue + AdGuard settings. Exposes /llms.txt, /docs/prismuv-skill.md, 18 MCP tools, CSV export, and webhooks.',
+                    '仅凭 /p/{site_id}.js 即可零配置完成接入，同时提供 /llms.txt、Agent Skill、18 项 MCP 查询诊断工具、CSV 导出与 Discord/飞书推送。'
+                  )}
+                </p>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* 6. EVIDENCE-BASED COMPARISON TABLE & VERIFIABLE FAQ ($product-geo-seo) */}
-      <section id="compare" className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] py-16">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mb-8">
-            <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
-              {tr('PrismUV vs. Traditional Web Analytics', 'PrismUV 与传统统计工具能力对比')}
-            </h2>
-            <p className="mt-2 max-w-2xl text-[15px] text-[var(--ink-secondary)]">
-              {tr(
-                'Same-criteria technical comparison across installation friction, invalid-traffic defense, AdSense safety, and AI agent readiness.',
-                '围绕接码门槛、无效流量识别深度、广告号保护及 AI 搜索可见度进行同口径对比。'
-              )}
-            </p>
-          </div>
+        {/* 4. GLOBAL GEO PULSE BAND */}
+        <section id="geo" className="marine-band border-b border-[#11313D] py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-white">
+                  {tr('Global Pulse & AI Engine Attribution', '全球实时流量脉搏与 AI 引流贡献榜')}
+                </h2>
+                <p className="mt-2 max-w-[64ch] text-[15px] text-[#AFC8CF]">
+                  {tr(
+                    'Live origin distribution showing real human presence vs. AI crawl volume vs. filtered datacenter traffic.',
+                    '一图总览世界各地真实访客分布、大模型爬虫活跃路径以及高危代理来源占比。'
+                  )}
+                </p>
+              </div>
+              <Link
+                href="/docs#section-sdk"
+                className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--chamber-emerald)] hover:underline"
+              >
+                <Radar className="h-4 w-4" />
+                {tr('Inspect Edge Worker Proxy Setup ->', '查看 Cloudflare 边缘代理方案 ->')}
+              </Link>
+            </div>
 
-          <div className="panel overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-[13.5px]">
-                <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[12px] uppercase tracking-wider text-[var(--ink-muted)]">
-                  <tr>
-                    <th className="px-4 py-3">{tr('Capability', '核心维度')}</th>
-                    <th className="px-4 py-3 font-bold text-[var(--spec-human)]">PrismUV 3.0</th>
-                    <th className="px-4 py-3">Google Analytics 4</th>
-                    <th className="px-4 py-3">Plausible / Umami</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-hairline)]">
-                  {comparisonRows.map((row) => (
-                    <tr key={row.label}>
-                      <td className="px-4 py-3 font-semibold text-[var(--ink-primary)]">{row.label}</td>
-                      <td className="px-4 py-3 font-medium text-[var(--spec-human)]">{row.prism}</td>
-                      <td className="px-4 py-3 text-[var(--ink-secondary)]">{row.ga4}</td>
-                      <td className="px-4 py-3 text-[var(--ink-secondary)]">{row.lite}</td>
-                    </tr>
+            <LiveWorldPulseMap countries={FALLBACK_GEO} headingAs="h3" />
+
+            <div className="mt-6 grid gap-6 md:grid-cols-2">
+              <div className="marine-card p-5">
+                <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-3">
+                  <h3 className="text-[15px] font-semibold text-white">
+                    {tr('AI & Search Edge Crawler Pulse', '边缘 AI 爬虫收录活跃榜')}
+                  </h3>
+                  <Bot className="h-4 w-4 text-[var(--chamber-cyan)]" />
+                </div>
+                <div className="divide-y divide-white/10 text-[13px]">
+                  {(demo?.ai_crawlers || [
+                    { crawler: 'OAI-SearchBot', category: 'ai_search', hits: 312, top_path: '/tools/image-compressor' },
+                    { crawler: 'GPTBot', category: 'ai_training', hits: 248, top_path: '/llms.txt' },
+                    { crawler: 'ClaudeBot', category: 'ai_search', hits: 194, top_path: '/tools/pdf-redactor' },
+                    { crawler: 'PerplexityBot', category: 'ai_search', hits: 142, top_path: '/tools/passport-photo-maker' },
+                  ]).map((c) => (
+                    <div key={c.crawler} className="flex items-center justify-between py-2.5">
+                      <div>
+                        <div className="font-medium text-white">{c.crawler}</div>
+                        <div className="font-mono text-[12px] text-[#9EBEC6]">{c.top_path}</div>
+                      </div>
+                      <div className="tabular font-mono font-semibold text-[var(--chamber-cyan)]">{c.hits} hits</div>
+                    </div>
                   ))}
-                </tbody>
-              </table>
+                </div>
+              </div>
+
+              <div className="marine-card p-5">
+                <div className="mb-3 flex items-center justify-between border-b border-white/10 pb-3">
+                  <h3 className="text-[15px] font-semibold text-white">
+                    {tr('Human Visitors Cited from AI Engines', '大模型引流带来的真实转化')}
+                  </h3>
+                  <Globe2 className="h-4 w-4 text-[var(--chamber-emerald)]" />
+                </div>
+                <div className="divide-y divide-white/10 text-[13px]">
+                  {(demo?.ai_referrals || [
+                    { source: 'chatgpt', clean_uv: 418, conversions: 192, conversion_rate: 45.9 },
+                    { source: 'perplexity', clean_uv: 264, conversions: 118, conversion_rate: 44.7 },
+                    { source: 'claude', clean_uv: 175, conversions: 84, conversion_rate: 48.0 },
+                    { source: 'gemini', clean_uv: 122, conversions: 52, conversion_rate: 42.6 },
+                  ]).map((r) => (
+                    <div key={r.source} className="flex items-center justify-between py-2.5">
+                      <div className="font-medium capitalize text-white">{r.source}.com</div>
+                      <div className="tabular flex items-center gap-4">
+                        <span className="text-[#AFC8CF]">{r.clean_uv} UV</span>
+                        <span className="font-semibold text-[var(--chamber-emerald)]">{r.conversion_rate}% conv</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* FAQ SECTION (BACKED BY JSON-LD FAQPage) */}
-      <section id="faq" className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16">
-        <div className="mx-auto max-w-4xl px-4 sm:px-6">
-          <h2 className="font-display mb-8 text-[clamp(1.65rem,2.6vw,2.15rem)] font-bold text-[var(--ink-primary)]">
-            {tr('Frequently Asked Technical Questions', '常见技术与架构问题 (FAQ)')}
-          </h2>
-          <div className="panel divide-y divide-[var(--border-hairline)] overflow-hidden">
-            {faqItems.map((item, idx) => {
-              const isOpen = openFaq === idx;
-              return (
-                <div key={item.qEn}>
+        {/* 5. 1-LINE JS SNIPPET & AI ECOSYSTEM */}
+        <section id="ai-docs" className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
+                  {tr('Integrate with 1 JS Line or 1 AI Link', '一行 JS 快速上线，或直接交由 AI 集成')}
+                </h2>
+                <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
+                  {tr(
+                    'Drop one pre-configured `/p/YOUR_SITE_ID.js` tag into your HTML, Next.js, Vite, Astro, or WordPress root layout — zero manual script wiring.',
+                    '只需把 `/p/你的站点ID.js` 放进网页 `<head>` 或根布局，无需手动填复杂参数；也可让 Claude Code / Cursor 直接读取 Agent Skill 完成部署。'
+                  )}
+                </p>
+              </div>
+              <Link href="/docs" className="btn-primary">
+                {tr('Open Interactive Docs Portal', '打开完整接码与 AI 文档')}
+                <ArrowRight className="h-4 w-4" />
+              </Link>
+            </div>
+
+            <div className="grid gap-6 lg:grid-cols-12">
+              <div className="panel min-w-0 overflow-hidden lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-2.5">
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['html', tr('1-Line HTML', '一行 HTML')],
+                        ['nextjs', 'Next.js'],
+                        ['worker', 'CF Worker /_t'],
+                      ] as const
+                    ).map(([id, label]) => (
+                      <button
+                        key={id}
+                        type="button"
+                        onClick={() => setFwTab(id)}
+                        className={`min-h-[36px] rounded px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                          fwTab === id
+                            ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                            : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                   <button
                     type="button"
-                    onClick={() => setOpenFaq(isOpen ? null : idx)}
-                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-inset)]"
+                    onClick={() => copyText('hero-snip', snippet)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12.5px] font-medium hover:bg-[var(--bg-inset)]"
                   >
-                    <span className="text-[14.5px]">{lang === 'zh' ? item.qZh : item.qEn}</span>
-                    <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                    {copiedKey === 'hero-snip' ? <Check className="h-3.5 w-3.5 text-[var(--spec-human)]" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedKey === 'hero-snip' ? tr('Copied', '已复制') : tr('Copy', '复制代码')}
                   </button>
-                  {isOpen && (
-                    <div className="px-5 pb-4 text-[13.5px] leading-relaxed text-[var(--ink-secondary)]">
-                      {lang === 'zh' ? item.aZh : item.aEn}
-                    </div>
-                  )}
                 </div>
-              );
-            })}
-          </div>
-        </div>
-      </section>
+                <pre className="overflow-x-auto bg-[var(--chamber-bg)] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
+                  {snippet}
+                </pre>
+              </div>
 
-      {/* 7. PRICING / DEPLOYMENT TIERS */}
-      <section id="pricing" className="bg-[var(--bg-surface)] py-16">
-        <div className="mx-auto max-w-6xl px-4 sm:px-6">
-          <div className="mb-9">
-            <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
-              {tr('Own Your Stack With Zero Per-Event Taxes', '完全自主掌控数据 · 告别高昂按量计费')}
+              <div className="panel flex flex-col justify-between divide-y divide-[var(--border-hairline)] p-5 lg:col-span-5">
+                <div className="pb-4">
+                  <div className="flex items-center gap-2 font-semibold text-[var(--ink-primary)]">
+                    <Sparkles className="h-4 w-4 text-[var(--spec-human)]" />
+                    <span>{tr('Machine-Readable Agent Endpoints', '面向 AI 工具的标准机器直读接口')}</span>
+                  </div>
+                  <p className="mt-1 max-w-[54ch] text-[13px] text-[var(--ink-secondary)]">
+                    {tr(
+                      'Give coding assistants one URL to read installation rules, query funnels via MCP, and verify ingestion.',
+                      '支持标准 /llms.txt、Agent SKILL.md、OpenAPI JSON 与 18 项 MCP 工具。'
+                    )}
+                  </p>
+                </div>
+                <div className="space-y-2 py-4 text-[13px]">
+                  <a href="/llms.txt" className="flex min-h-[40px] items-center justify-between rounded-md bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] hover:underline">
+                    <span>/llms.txt</span>
+                    <span className="font-semibold text-[var(--spec-human)]">LLM Index -&gt;</span>
+                  </a>
+                  <a href="/docs/prismuv-skill.md" className="flex min-h-[40px] items-center justify-between rounded-md bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] hover:underline">
+                    <span>/docs/prismuv-skill.md</span>
+                    <span className="font-semibold text-[var(--spec-crawler)]">SKILL.md -&gt;</span>
+                  </a>
+                  <a href="/docs/ai-integration.md" className="flex min-h-[40px] items-center justify-between rounded-md bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] hover:underline">
+                    <span>/docs/ai-integration.md</span>
+                    <span className="font-semibold text-[var(--spec-crawler)]">MCP Guide -&gt;</span>
+                  </a>
+                  <a href="/docs/api.md" className="flex min-h-[40px] items-center justify-between rounded-md bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] hover:underline">
+                    <span>/docs/api.md</span>
+                    <span className="text-[var(--ink-secondary)]">REST Spec -&gt;</span>
+                  </a>
+                </div>
+                <div className="pt-4 text-[12.5px] text-[var(--ink-secondary)]">
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <Terminal className="h-4 w-4 text-[var(--spec-crawler)]" />
+                    {tr('Pre-configured single-file SDK bundle: /p/{site_id}.js', '每站点专属预配置脚本：/p/{site_id}.js')}
+                  </span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 6. EVIDENCE-BASED COMPARISON TABLE */}
+        <section id="compare" className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-8">
+              <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
+                {tr('PrismUV vs. Traditional Web Analytics', 'PrismUV 与传统统计工具能力对比')}
+              </h2>
+              <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
+                {tr(
+                  'Same-criteria technical comparison across installation friction, invalid-traffic defense, AdSense safety, and AI agent readiness.',
+                  '围绕接码门槛、无效流量识别深度、广告号保护及 AI 搜索可见度进行同口径对比。'
+                )}
+              </p>
+            </div>
+
+            <div className="panel overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[13.5px]">
+                  <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[12px] uppercase tracking-wider text-[var(--ink-muted)]">
+                    <tr>
+                      <th className="px-4 py-3">{tr('Capability', '核心维度')}</th>
+                      <th className="px-4 py-3 font-bold text-[var(--spec-human)]">PrismUV 3.0</th>
+                      <th className="px-4 py-3">Google Analytics 4</th>
+                      <th className="px-4 py-3">Plausible / Umami</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-hairline)]">
+                    {comparisonRows.map((row) => (
+                      <tr key={row.label}>
+                        <td className="px-4 py-3 font-semibold text-[var(--ink-primary)]">{row.label}</td>
+                        <td className="px-4 py-3 font-medium text-[var(--spec-human)]">{row.prism}</td>
+                        <td className="px-4 py-3 text-[var(--ink-secondary)]">{row.ga4}</td>
+                        <td className="px-4 py-3 text-[var(--ink-secondary)]">{row.lite}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* FAQ SECTION (BACKED BY JSON-LD FAQPage) */}
+        <section id="faq" className="border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] py-16">
+          <div className="mx-auto max-w-4xl px-4 sm:px-6">
+            <h2 className="font-display mb-8 text-[clamp(1.65rem,2.6vw,2.15rem)] font-bold text-[var(--ink-primary)]">
+              {tr('Frequently Asked Technical Questions', '常见技术与架构问题 (FAQ)')}
             </h2>
-          </div>
-
-          <div className="panel grid divide-y divide-[var(--border-hairline)] overflow-hidden md:grid-cols-3 md:divide-x md:divide-y-0">
-            <div className="flex flex-col justify-between p-6">
-              <div>
-                <h3 className="text-[17px] font-bold">{tr('Self-Hosted Core', '开源自部署版')}</h3>
-                <div className="font-display tabular mt-2 text-[2.2rem] font-bold">$0</div>
-                <p className="mt-1 text-[13px] text-[var(--ink-secondary)]">
-                  {tr('Unlimited events on your own PostgreSQL 17 node.', '私有部署，事件吞吐与接入站点数无上限。')}
-                </p>
-                <ul className="mt-5 space-y-2 text-[13.5px] text-[var(--ink-secondary)]">
-                  <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[var(--spec-human)]" />{tr('1-Line /p/{site}.js + AdGuard Simulator', '单行极简接入与 AdGuard 沙盒模拟器')}</li>
-                  <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[var(--spec-human)]" />{tr('Cloudflare /_t Proxy + GEO Radar', '第一方代理与 AI 爬虫雷达')}</li>
-                  <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[var(--spec-human)]" />{tr('18-Tool MCP + Webhooks + Funnels', '18 工具 MCP + Webhook + 漏斗分析')}</li>
-                </ul>
-              </div>
-              <Link href="/app/sites/new" className="btn-primary mt-6 w-full">
-                {tr('Open Workspace', '进入控制台')}
-              </Link>
-            </div>
-
-            <div className="flex flex-col justify-between bg-[#050914] p-6 text-[#EEF6F5]">
-              <div>
-                <h3 className="text-[17px] font-bold text-white">{tr('Fleet Pro Studio', '工具站矩阵商业版')}</h3>
-                <div className="font-display tabular mt-2 text-[2.2rem] font-bold text-[#10F5A0]">
-                  $19<span className="text-[14px] font-normal text-[#8DB2BA]">/mo</span>
-                </div>
-                <p className="mt-1 text-[13px] text-[#9DB5BC]">
-                  {tr('Built for indie teams running 5–25 AdSense & SaaS domains.', '适合运营 5–25 个出海工具站与 AdSense 矩阵团队。')}
-                </p>
-                <ul className="mt-5 space-y-2 text-[13.5px] text-[#C8DDE0]">
-                  <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[#10F5A0]" />{tr('Portfolio World Map + 18-Dim Breakdown', '全矩阵地图分布与 18 维下钻')}</li>
-                  <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[#10F5A0]" />{tr('Google OAuth + Scoped Read/Write Tokens', '支持 Google 登录与只读/读写密钥')}</li>
-                  <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[#10F5A0]" />{tr('Release-Linked JS Sentry + P75 Vitals', '绑定版本的 JS 报错与性能监测')}</li>
-                </ul>
-              </div>
-              <Link href="/login" className="btn-emerald mt-6 w-full">
-                {tr('Sign In & Configure', '登录配置站点')}
-              </Link>
-            </div>
-
-            <div className="flex flex-col justify-between p-6">
-              <div>
-                <h3 className="text-[17px] font-bold">{tr('AutoSite Network', '自动化站群闭环版')}</h3>
-                <div className="font-display tabular mt-2 text-[2.2rem] font-bold">
-                  $79<span className="text-[14px] font-normal text-[var(--ink-muted)]">/mo</span>
-                </div>
-                <p className="mt-1 text-[13px] text-[var(--ink-secondary)]">
-                  {tr('Daily clean UV telemetry bridge back into AutoSite Cloud Hub.', '自动同步每日人类转化数据至 AutoSite 决策中枢。')}
-                </p>
-                <ul className="mt-5 space-y-2 text-[13.5px] text-[var(--ink-secondary)]">
-                  <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[var(--spec-crawler)]" />{tr('Clean UV Keyword ROI Feedback', 'Clean UV 反向校准关键词挖掘优先级')}</li>
-                  <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[var(--spec-crawler)]" />{tr('Monthly Partitioned PG17 Retention', '按月自动分区保留 90 天精细行为链')}</li>
-                  <li className="flex items-center gap-2"><Check className="h-4 w-4 text-[var(--spec-crawler)]" />{tr('Public Share Boards (/live)', '内置可审计公开增长证明看板')}</li>
-                </ul>
-              </div>
-              <Link href="/docs" className="btn-secondary mt-6 w-full">
-                {tr('Explore Full Architecture', '查看技术文档')}
-              </Link>
+            <div className="panel divide-y divide-[var(--border-hairline)] overflow-hidden">
+              {faqItems.map((item, idx) => {
+                const isOpen = openFaq === idx;
+                const panelId = `faq-panel-${idx}`;
+                return (
+                  <div key={item.qEn}>
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={panelId}
+                      onClick={() => setOpenFaq(isOpen ? null : idx)}
+                      className="flex min-h-[52px] w-full items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-inset)]"
+                    >
+                      <span className="text-[14.5px]">{lang === 'zh' ? item.qZh : item.qEn}</span>
+                      <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                    </button>
+                    {isOpen && (
+                      <div id={panelId} className="max-w-[66ch] px-5 pb-4 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
+                        <p className="m-0">{lang === 'zh' ? item.aZh : item.aEn}</p>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
-        </div>
-      </section>
+        </section>
+
+        {/* 7. PRICING / DEPLOYMENT TIERS */}
+        <section id="pricing" className="bg-[var(--bg-surface)] py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-9">
+              <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
+                {tr('Own Your Stack With Zero Per-Event Taxes', '完全自主掌控数据 · 告别高昂按量计费')}
+              </h2>
+            </div>
+
+            <div className="panel grid divide-y divide-[var(--border-hairline)] overflow-hidden md:grid-cols-3 md:divide-x md:divide-y-0">
+              <div className="flex flex-col justify-between p-6">
+                <div>
+                  <h3 className="text-[17px] font-bold">{tr('Self-Hosted Core', '开源自部署版')}</h3>
+                  <div className="font-display tabular mt-2 text-[2.2rem] font-bold">$0</div>
+                  <p className="mt-1 max-w-[34ch] text-[13.5px] text-[var(--ink-secondary)]">
+                    {tr('Unlimited events on an owned PostgreSQL 17 cluster.', '私有部署，事件吞吐与接入站点数无上限。')}
+                  </p>
+                  <ul className="mt-5 space-y-2 text-[13.5px] text-[var(--ink-secondary)]">
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('1-Line /p/{site}.js + AdGuard Simulator', '单行极简接入与 AdGuard 沙盒模拟器')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('Cloudflare /_t Proxy + GEO Radar', '第一方代理与 AI 爬虫雷达')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('18-Tool MCP + Webhooks + Funnels', '18 工具 MCP + Webhook + 漏斗分析')}</li>
+                  </ul>
+                </div>
+                <Link href="/app/sites/new" className="btn-primary mt-6 w-full">
+                  {tr('Open Workspace', '进入控制台')}
+                </Link>
+              </div>
+
+              <div className="flex flex-col justify-between bg-[var(--chamber-bg)] p-6 text-[var(--chamber-ink)]">
+                <div>
+                  <h3 className="text-[17px] font-bold text-white">{tr('Fleet Pro Studio', '工具站矩阵商业版')}</h3>
+                  <div className="font-display tabular mt-2 text-[2.2rem] font-bold text-[var(--chamber-emerald)]">
+                    $19<span className="text-[14px] font-normal text-[var(--chamber-muted)]">/mo</span>
+                  </div>
+                  <p className="mt-1 max-w-[34ch] text-[13.5px] text-[#AFC8CF]">
+                    {tr('Built for teams operating 5–25 AdSense & SaaS sites.', '适合运营 5–25 个出海工具站与 AdSense 矩阵团队。')}
+                  </p>
+                  <ul className="mt-5 space-y-2 text-[13.5px] text-[#C8DDE0]">
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--chamber-emerald)]" />{tr('Portfolio World Map + 18-Dim Breakdown', '全矩阵地图分布与 18 维下钻')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--chamber-emerald)]" />{tr('Google OAuth + Scoped Read/Write Tokens', '支持 Google 登录与只读/读写密钥')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--chamber-emerald)]" />{tr('Release-Linked JS Sentry + P75 Vitals', '绑定版本的 JS 报错与性能监测')}</li>
+                  </ul>
+                </div>
+                <Link href="/login" className="btn-emerald mt-6 w-full">
+                  {tr('Sign In & Configure', '登录配置站点')}
+                </Link>
+              </div>
+
+              <div className="flex flex-col justify-between p-6">
+                <div>
+                  <h3 className="text-[17px] font-bold">{tr('AutoSite Network', '自动化站群闭环版')}</h3>
+                  <div className="font-display tabular mt-2 text-[2.2rem] font-bold">
+                    $79<span className="text-[14px] font-normal text-[var(--ink-muted)]">/mo</span>
+                  </div>
+                  <p className="mt-1 max-w-[34ch] text-[13.5px] text-[var(--ink-secondary)]">
+                    {tr('Daily clean UV telemetry sync back into AutoSite Hub.', '自动同步每日人类转化数据至 AutoSite 决策中枢。')}
+                  </p>
+                  <ul className="mt-5 space-y-2 text-[13.5px] text-[var(--ink-secondary)]">
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-crawler)]" />{tr('Clean UV Keyword ROI Feedback', 'Clean UV 反向校准关键词挖掘优先级')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-crawler)]" />{tr('Monthly Partitioned PG17 Retention', '按月自动分区保留 90 天精细行为链')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-crawler)]" />{tr('Public Share Boards (/live)', '内置可审计公开增长证明看板')}</li>
+                  </ul>
+                </div>
+                <Link href="/docs" className="btn-secondary mt-6 w-full">
+                  {tr('Explore Full Architecture', '查看技术文档')}
+                </Link>
+              </div>
+            </div>
+          </div>
+        </section>
+      </main>
 
       {/* FOOTER */}
-      <footer className="border-t border-[#112438] bg-[#050914] py-10 text-[13px] text-[#8DB2BA]">
+      <footer className="border-t border-[var(--chamber-border)] bg-[var(--chamber-bg)] py-10 text-[13px] text-[var(--chamber-muted)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-4">
             <PrismMark size={22} variant="dark" />
             <span>{tr('Prismatic Aurora Optical Observatory', 'PrismUV 光学级网站监控与 GEO 观测平台')}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-5">
-            <Link href="/docs" className="hover:text-white">{tr('Docs Portal', '用户文档')}</Link>
-            <a href="/llms.txt" className="hover:text-white">/llms.txt</a>
-            <a href="/sitemap.xml" className="hover:text-white">sitemap.xml</a>
-            <a href="/robots.txt" className="hover:text-white">robots.txt</a>
-            <a href="/docs/prismuv-skill.md" className="hover:text-white">SKILL.md</a>
-            <Link href="/live/lokadrop" className="hover:text-white">LokaDrop Live</Link>
-            <Link href="/login" className="hover:text-white">{tr('Sign In', '登录')}</Link>
+          <div className="flex flex-wrap items-center gap-4">
+            <Link href="/docs" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Docs Portal', '用户文档')}</Link>
+            <a href="/llms.txt" className="inline-flex min-h-[36px] items-center hover:text-white">/llms.txt</a>
+            <a href="/sitemap.xml" className="inline-flex min-h-[36px] items-center hover:text-white">sitemap.xml</a>
+            <a href="/robots.txt" className="inline-flex min-h-[36px] items-center hover:text-white">robots.txt</a>
+            <a href="/docs/prismuv-skill.md" className="inline-flex min-h-[36px] items-center hover:text-white">SKILL.md</a>
+            <Link href="/live/lokadrop" className="inline-flex min-h-[36px] items-center hover:text-white">LokaDrop Live</Link>
+            <Link href="/login" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Sign In', '登录')}</Link>
           </div>
         </div>
       </footer>

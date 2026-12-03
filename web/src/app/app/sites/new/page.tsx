@@ -142,40 +142,43 @@ export default function NewSiteWizardPage() {
             )}
 
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+              <label htmlFor="site-name" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
                 {tr('Site Display Name', '站点名称')}
               </label>
               <input
+                id="site-name"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="PDF Wizard Studio"
-                className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] outline-none focus:border-[var(--spec-human)]"
+                className="min-h-[42px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] outline-none focus:border-[var(--spec-human)]"
               />
             </div>
 
             <div>
-              <label className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+              <label htmlFor="site-domains" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
                 {tr('Allowed Hostnames (comma-separated)', '绑定域名（多个可用英文逗号分隔）')}
               </label>
               <input
+                id="site-domains"
                 required
                 value={domainsRaw}
                 onChange={(e) => setDomainsRaw(e.target.value)}
                 placeholder="pdfwizard.app, www.pdfwizard.app"
-                className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 font-mono text-[13.5px] outline-none focus:border-[var(--spec-human)]"
+                className="min-h-[42px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 font-mono text-[13.5px] outline-none focus:border-[var(--spec-human)]"
               />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+                <label htmlFor="site-adguard" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
                   {tr('Initial AdGuard Policy', '初始广告保护策略')}
                 </label>
                 <select
+                  id="site-adguard"
                   value={adguardMode}
                   onChange={(e) => setAdguardMode(e.target.value as AdGuardMode)}
-                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[14px] outline-none"
+                  className="min-h-[42px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[14px] outline-none"
                 >
                   <option value="shadow">shadow ({tr('Observe · Recommended', '仅审计 · 推荐')})</option>
                   <option value="loose">loose</option>
@@ -186,13 +189,14 @@ export default function NewSiteWizardPage() {
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+                <label htmlFor="site-goal-event" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
                   {tr('Primary Conversion Event', '核心转化事件名')}
                 </label>
                 <input
+                  id="site-goal-event"
                   value={goalEvent}
                   onChange={(e) => setGoalEvent(e.target.value)}
-                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 font-mono text-[13.5px] outline-none"
+                  className="min-h-[42px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 font-mono text-[13.5px] outline-none"
                 />
               </div>
             </div>
@@ -232,7 +236,7 @@ export default function NewSiteWizardPage() {
                     onClick={() => setFwTab(t)}
                     className={`rounded-md px-3 py-1 text-[12px] font-semibold uppercase ${
                       fwTab === t
-                        ? 'bg-[#071A21] text-white'
+                        ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
                         : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                     }`}
                   >

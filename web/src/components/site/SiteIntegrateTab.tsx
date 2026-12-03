@@ -196,8 +196,8 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
                   key={t}
                   type="button"
                   onClick={() => setFwTab(t)}
-                  className={`rounded px-2.5 py-1 text-[11.5px] font-semibold uppercase ${
-                    fwTab === t ? 'bg-[#071A21] text-white' : 'text-[var(--ink-secondary)]'
+                  className={`min-h-[34px] rounded px-2.5 py-1 text-[12px] font-semibold uppercase ${
+                    fwTab === t ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
                   }`}
                 >
                   {t === 'html' ? '1-LINE JS' : t}
@@ -224,7 +224,7 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
               {copied === 'site-ai' ? tr('Copied', '已复制') : tr('Copy', '复制')}
             </button>
           </div>
-          <pre className="whitespace-pre-wrap rounded-md bg-[var(--bg-inset)] p-3 font-mono text-[11.5px] text-[var(--ink-secondary)]">
+          <pre className="whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-md bg-[var(--bg-inset)] p-3 font-mono text-[12px] text-[var(--ink-secondary)]">
             {aiPrompt}
           </pre>
 

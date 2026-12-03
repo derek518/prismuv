@@ -79,18 +79,28 @@ export function DualTrackPrismChart({
   };
   const yAt = (val: number) => padT + plotH - (Math.max(0, val) / maxVal) * plotH;
 
-  const toPoints = (getter: (b: TimeseriesBucket) => number) =>
-    safeBuckets.map((b, i) => ({ x: xAt(i), y: yAt(getter(b)) }));
-
-  const rawPts = toPoints((b) => b.total_pv);
-  const humanPts = toPoints((b) => b.clean_pv);
-  const crawlerPts = toPoints((b) => b.crawler_pv);
-  const botPts = toPoints((b) => b.bot_pv);
-
-  const rawPath = buildSmoothPath(rawPts);
-  const humanPath = buildSmoothPath(humanPts);
-  const crawlerPath = buildSmoothPath(crawlerPts);
-  const botPath = buildSmoothPath(botPts);
+  const { rawPts, humanPts, crawlerPts, botPts, rawPath, humanPath, crawlerPath, botPath } =
+    useMemo(() => {
+      const localX = (idx: number) =>
+        safeBuckets.length <= 1 ? padL + plotW / 2 : padL + (idx / (safeBuckets.length - 1)) * plotW;
+      const localY = (val: number) => padT + plotH - (Math.max(0, val) / maxVal) * plotH;
+      const mapPts = (getter: (b: TimeseriesBucket) => number) =>
+        safeBuckets.map((b, i) => ({ x: localX(i), y: localY(getter(b)) }));
+      const rPts = mapPts((b) => b.total_pv);
+      const hPts = mapPts((b) => b.clean_pv);
+      const cPts = mapPts((b) => b.crawler_pv);
+      const bPts = mapPts((b) => b.bot_pv);
+      return {
+        rawPts: rPts,
+        humanPts: hPts,
+        crawlerPts: cPts,
+        botPts: bPts,
+        rawPath: buildSmoothPath(rPts),
+        humanPath: buildSmoothPath(hPts),
+        crawlerPath: buildSmoothPath(cPts),
+        botPath: buildSmoothPath(bPts),
+      };
+    }, [safeBuckets, maxVal, plotW, plotH]);
 
   const humanAreaPath = useMemo(() => {
     if (!humanPts.length) return '';
@@ -135,6 +145,14 @@ export function DualTrackPrismChart({
     }
     return Array.from(byIdx.values());
   }, [releases, safeBuckets]);
+
+  const handlePointerScrub = (e: React.PointerEvent<SVGSVGElement>) => {
+    if (!safeBuckets.length) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const svgX = ((e.clientX - rect.left) / Math.max(1, rect.width)) * width;
+    const ratio = Math.max(0, Math.min(1, (svgX - padL) / Math.max(1, plotW)));
+    setHoverIdx(Math.round(ratio * Math.max(0, safeBuckets.length - 1)));
+  };
 
   const active = hoverIdx !== null ? safeBuckets[hoverIdx] : null;
   const yTicks = [0, 0.25, 0.5, 0.75, 1];
@@ -183,10 +201,13 @@ export function DualTrackPrismChart({
       <div className="relative w-full select-none">
         <svg
           viewBox={`0 0 ${width} ${height}`}
-          className="h-auto w-full overflow-visible"
+          className="h-auto w-full touch-pan-y overflow-visible"
           role="img"
           aria-label={tr('Dual-track optical traffic timeseries chart', '双轨光学流量时序图')}
-          onMouseLeave={() => setHoverIdx(null)}
+          onPointerDown={handlePointerScrub}
+          onPointerMove={handlePointerScrub}
+          onPointerLeave={() => setHoverIdx(null)}
+          onPointerCancel={() => setHoverIdx(null)}
         >
           <defs>
             <linearGradient id={`humanFill-${uid}`} x1="0" y1="0" x2="0" y2="1">
@@ -384,7 +405,7 @@ export function DualTrackPrismChart({
                 </div>
               </div>
             </div>
-            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 text-[11.5px] sm:hidden">
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 text-[12px] sm:hidden">
               <span className="font-semibold">{active.label}</span>
               <span className="tabular text-[var(--spec-human)]">{active.clean_pv} clean</span>
               <span className="tabular text-[var(--ink-muted)]">{active.total_pv} raw</span>

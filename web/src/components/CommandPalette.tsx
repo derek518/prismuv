@@ -1,11 +1,12 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { BookOpen, Globe, Languages, LayoutGrid, Moon, Plus, Search, Settings, Sun } from 'lucide-react';
 import type { SiteConfig } from '@/lib/types';
 import { useTheme } from '@/components/ThemeProvider';
 import { useI18n } from '@/components/I18nProvider';
+import { useDialogFocus } from '@/lib/useDialogFocus';
 
 interface CommandPaletteProps {
   open: boolean;
@@ -19,6 +20,9 @@ export function CommandPalette({ open, onClose, sites }: CommandPaletteProps) {
   const { tr, toggleLang } = useI18n();
   const [query, setQuery] = useState('');
   const [selectedIndex, setSelectedIndex] = useState(0);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+
+  useDialogFocus(open, dialogRef, onClose, false);
 
   const items = useMemo(() => {
     const base = [
@@ -64,10 +68,7 @@ export function CommandPalette({ open, onClose, sites }: CommandPaletteProps) {
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        onClose();
-      } else if (e.key === 'ArrowDown') {
+      if (e.key === 'ArrowDown') {
         e.preventDefault();
         setSelectedIndex((prev) => (items.length ? (prev + 1) % items.length : 0));
       } else if (e.key === 'ArrowUp') {
@@ -91,6 +92,10 @@ export function CommandPalette({ open, onClose, sites }: CommandPaletteProps) {
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label={tr('Command palette', '快捷命令面板')}
         className="w-full max-w-lg overflow-hidden rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)]"
         style={{ boxShadow: 'var(--shadow-hud)' }}
         onClick={(e) => e.stopPropagation()}
@@ -99,6 +104,7 @@ export function CommandPalette({ open, onClose, sites }: CommandPaletteProps) {
           <Search className="h-4 w-4 text-[var(--ink-muted)]" />
           <input
             autoFocus
+            aria-label={tr('Search sites, docs, webhook settings, theme', '搜索站点、文档、Webhook 与主题')}
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);

@@ -26,6 +26,7 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
       const saved = localStorage.getItem('prismuv_lang');
       if (saved === 'zh' || saved === 'en') {
         setLangState(saved);
+        document.documentElement.setAttribute('lang', saved === 'zh' ? 'zh-CN' : 'en');
       }
     } catch {}
   }, []);

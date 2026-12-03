@@ -82,13 +82,13 @@ export default function LoginPage() {
         </div>
 
         <div className="flex items-center gap-5 text-[13px] text-[#8DB2BA]">
-          <Link href="/docs" className="hover:text-white">{tr('Docs Portal', '接入文档')}</Link>
-          <Link href="/live/lokadrop" className="hover:text-white">{tr('Public Verified Board', '公开可审计看板')}</Link>
+          <Link href="/docs" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Docs Portal', '接入文档')}</Link>
+          <Link href="/live/lokadrop" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Public Verified Board', '公开可审计看板')}</Link>
         </div>
       </div>
 
       {/* Right Auth Form Canvas */}
-      <div className="flex flex-col justify-center bg-[var(--bg-canvas)] px-4 py-12 sm:px-8 lg:col-span-7">
+      <main className="flex flex-col justify-center bg-[var(--bg-canvas)] px-4 py-12 sm:px-8 lg:col-span-7">
         <div className="mx-auto w-full max-w-md">
           <div className="mb-8 flex items-center justify-between">
             <Link href="/" className="lg:hidden">
@@ -136,40 +136,42 @@ export default function LoginPage() {
               )}
 
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+                <label htmlFor="login-email" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
                   {tr('Workspace Email', '管理员邮箱')}
                 </label>
                 <input
+                  id="login-email"
                   type="email"
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] text-[var(--ink-primary)] outline-none focus:border-[var(--spec-human)]"
+                  className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--spec-human)]"
                 />
               </div>
 
               <div>
-                <label className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
+                <label htmlFor="login-password" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
                   {tr('Password', '密码')}
                 </label>
                 <input
+                  id="login-password"
                   type="password"
                   required
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] text-[var(--ink-primary)] outline-none focus:border-[var(--spec-human)]"
+                  className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--spec-human)]"
                 />
               </div>
 
-              <button type="submit" disabled={loading} className="btn-primary w-full py-2.5">
+              <button type="submit" disabled={loading} className="btn-primary min-h-[44px] w-full py-2.5">
                 {loading ? tr('Authenticating...', '验证中...') : tr('Enter Observatory', '进入观测台')}
                 <ArrowRight className="h-4 w-4" />
               </button>
             </form>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }
