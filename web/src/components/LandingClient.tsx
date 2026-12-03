@@ -837,7 +837,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 </Link>
               </div>
 
-              <div className="flex flex-col justify-between bg-[#0E1C31] p-6 text-[var(--chamber-ink)] ring-1 ring-inset ring-emerald-400/25">
+              <div className="flex flex-col justify-between border-t-2 border-t-[#10F5A0] bg-[#0E1C31] p-6 text-[var(--chamber-ink)]">
                 <div>
                   <h3 className="text-[17px] font-bold text-white">{tr('Fleet Pro Studio', '工具站矩阵商业版')}</h3>
                   <div className="font-display tabular mt-2 text-[2.2rem] font-bold text-[var(--chamber-emerald)]">

@@ -108,7 +108,7 @@ export function LiveWorldPulseMap({
           </p>
         </div>
         {activeCountry && (
-          <div className="flex flex-wrap items-center gap-3 bg-[#040B14]/70 px-3 py-1.5 text-[12.5px] ring-1 ring-white/12">
+          <div className="flex flex-wrap items-center gap-3 px-1 py-1 text-[12.5px]">
             <span className="font-semibold text-white">
               {activeCountry.country} · {activeCountry.label}
             </span>

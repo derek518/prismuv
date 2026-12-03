@@ -248,8 +248,8 @@ export default function LoginPage() {
                       </div>
                       <p className="mt-1 text-[var(--ink-secondary)]">
                         {tr(
-                          'Once your custom domain points to this server, add its Authorized Redirect URI in Google Cloud Console and set PRISMUV_GOOGLE_CLIENT_ID / PRISMUV_GOOGLE_CLIENT_SECRET.',
-                          '绑定正式域名并配置 HTTPS 后，只需在 Google Cloud 控制台填入回调地址并设置 PRISMUV_GOOGLE_CLIENT_ID 与 SECRET 即可启用：'
+                          'Once your custom domain points to this server, add its Authorized Redirect URI in Google Cloud Console and set GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET in .env.',
+                          '绑定正式域名并配置 HTTPS 后，只需在 Google Cloud 控制台填入回调地址并在 .env 设置 GOOGLE_CLIENT_ID 与 GOOGLE_CLIENT_SECRET 即可启用：'
                         )}
                       </p>
                       <div className="mt-2 flex items-center justify-between gap-2 rounded border border-[#1B314C] bg-[#040812] px-2.5 py-1.5 font-mono text-[11.5px] text-emerald-300">
