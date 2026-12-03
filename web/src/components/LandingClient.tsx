@@ -321,19 +321,19 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <h1 className="font-display mx-auto mt-5 max-w-[20ch] text-[clamp(2.2rem,5vw,3.9rem)] font-bold leading-[1.06] tracking-[-0.03em] text-white">
               {lang === 'zh' ? (
                 <>
-                  把嘈杂全网流量折射成<span className="prism-headline-refract">纯净人类商业真相</span>
+                  把嘈杂流量折射成<span className="prism-headline-refract">纯净人类统计与 AI 爬虫雷达</span>
                 </>
               ) : (
                 <>
-                  See the <span className="prism-headline-refract">spectral truth</span> inside every web request.
+                  Pure human <span className="prism-headline-refract">web analytics</span> &amp; AI crawler radar.
                 </>
               )}
             </h1>
 
             <p className="mx-auto mt-5 max-w-[60ch] text-[15.5px] leading-relaxed text-[#B2CBD2]">
               {tr(
-                'Split real humans, AI crawlers (GPTBot, ClaudeBot, PerplexityBot), and malicious bots at optical speed. Deploy with one single <script> line, shield AdSense Fail-Open, attribute Creem/Stripe RPV revenue, run Sitemap GEO & AI citation audits, and ship 36 MCP tools to your AI agents.',
-                '实时将真实人类访客、GPTBot/ClaudeBot 大模型爬虫与恶意机房脚本折射隔离。只需一行 JS 开箱启用，Fail-Open 护航 AdSense、支持 Creem/Stripe 真实收入与 RPV 归因、全站 Sitemap GEO 与 AI 引用监测，并直连 36 项 MCP 工具。'
+                'Optical web analytics, AI crawler analytics, and Plausible & GA4 alternative in one <4KB script. Separate real humans, GPTBot/OAI-SearchBot/ClaudeBot, and bots at optical speed, shield AdSense Fail-Open, attribute Creem/Stripe RPV revenue, run Sitemap GEO audits, and connect 36 MCP tools.',
+                '集合纯净网站统计、AI 爬虫分析与 Plausible / GA4 进阶替代能力于单一 <4KB 脚本。毫秒级隔离真实人类、GPTBot/ClaudeBot 与恶意机房脚本，Fail-Open 护航 AdSense、Creem/Stripe 真实收入与 RPV 归因、Sitemap GEO 与 36 项 MCP 工具开箱即用。'
               )}
             </p>
 
@@ -789,7 +789,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-8">
               <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
-                {tr('PrismUV vs. Traditional Web Analytics', 'PrismUV 与传统统计工具能力对比')}
+                {tr('Plausible & GA4 Alternative: PrismUV vs. Traditional Web Analytics', 'Plausible / GA4 进阶替代：PrismUV 与传统网站统计对比')}
               </h2>
               <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
                 {tr(

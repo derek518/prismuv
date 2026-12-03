@@ -5,18 +5,18 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'PrismUV — Pure Human Analytics, AdGuard Shield & GEO Radar',
+  title: 'PrismUV — Pure Human Web Analytics & AI Crawler GEO Radar',
   description:
-    'Separate real humans, AI crawlers, and bots with 1 line of JS (<4KB). Fail-Open AdGuard, Creem/Stripe RPV, Sitemap GEO, and 36 MCP tools.',
+    'Privacy-first web analytics & Plausible alternative with AI crawler analytics, 3-layer IVT AdGuard Shield, Creem/Stripe RPV, Sitemap GEO & 36 MCP tools.',
   alternates: {
     canonical: '/',
   },
   openGraph: {
     url: `${base}/`,
     type: 'website',
-    title: 'PrismUV — Optical Web Analytics, IVT Shield & GEO Search Radar',
+    title: 'PrismUV — Pure Human Web Analytics & AI Crawler GEO Radar',
     description:
-      'Deploy with 1 line (/s/YOUR_SITE/prismuv.js), strip automated noise from funnels, protect AdSense Fail-Open, and run Growth Copilot.',
+      'Deploy privacy-first web analytics & AI crawler analytics in 1 line (/s/YOUR_SITE/prismuv.js). Plausible alternative with Fail-Open AdGuard & Growth Copilot.',
   },
 };
 
@@ -57,6 +57,18 @@ const FAQ_ITEMS: FaqItem[] = [
     aEn: 'Self-hosted deployments on your own PostgreSQL cluster pay zero per-event fees. Cloud workspaces include Free (3 sites, 5 Google AI Overview checks/mo), Pro ($19/mo: 25 sites, 150 Google AIO + 30 ChatGPT Web checks/mo), and Enterprise ($79/mo: 200 sites, 800 AIO + 150 ChatGPT checks/mo) via Creem or Stripe — all with funnels, RPV revenue attribution, webhooks, and 36 MCP tools.',
     aZh: '私有自部署运行在你自己的 PostgreSQL 集群上无任何按事件收费。云端工作区提供 Free（3 站、每月 5 次 Google AIO 探测）、Pro（$19/月：25 站、每月 150 次 Google AIO + 30 次 ChatGPT 联网引用）与 Enterprise（$79/月：200 站、每月 800 次 AIO + 150 次 ChatGPT），均内置漏斗、Creem/Stripe 真实 RPV、Webhook 告警与 36 项 MCP 工具。',
   },
+  {
+    qEn: 'What does an AI crawler do, and is ChatGPT a web crawler?',
+    qZh: 'AI 爬虫具体做什么？ChatGPT 属于网络爬虫吗？',
+    aEn: 'AI crawlers fetch and index public pages so large language models can summarize answers and cite sources. OpenAI operates specialized bots including GPTBot (training) and OAI-SearchBot / ChatGPT-User (live ChatGPT web search citations), alongside ClaudeBot and PerplexityBot. PrismUV AI crawler analytics tracks each crawler hit via first-party edge logs, audits robots.txt permissions, and connects AI search visits directly to verified revenue.',
+    aZh: 'AI 爬虫负责抓取并索引公开网页，供大模型回答问题与引用来源。OpenAI 实际上使用多种爬虫，例如 GPTBot（训练）和 OAI-SearchBot / ChatGPT-User（ChatGPT 实时联网搜索与回答引用），此外还有 ClaudeBot、PerplexityBot。PrismUV AI crawler analytics 通过边缘采集实时统计每类爬虫抓取轨迹，审计 robots.txt，并将 AI 搜索带来的真实用户直接关联收入。',
+  },
+  {
+    qEn: 'How does PrismUV compare as a Plausible or Google Analytics alternative?',
+    qZh: '作为 Plausible 或 Google Analytics 的替代方案，PrismUV 有哪些差异？',
+    aEn: 'Unlike Plausible, Umami, or GA4—which lack invalid-traffic ad shielding, AI crawler edge telemetry, and Creem/Stripe revenue attribution—PrismUV is a privacy-first web analytics platform that adds a 3-layer IVT score, Fail-Open AdGuard for Google AdSense protection, Sitemap GEO audits, AI answer citation tracking, and 36 MCP tools starting free for self-hosting or $19/mo on cloud.',
+    aZh: '相比缺乏广告防刷、AI 爬虫雷达与支付归因的 Plausible、Umami 或 GA4，PrismUV 作为面向独立站与 SaaS 的新一代统计平台，原生内置三层 IVT 评分、300ms Fail-Open AdSense 护航、全站 GEO 体检、AI 回答引用监控与 36 项 MCP 工具，可免费开源自部署或 $19/月使用云端版。',
+  },
 ];
 
 export default function HomePage() {
@@ -68,7 +80,7 @@ export default function HomePage() {
     operatingSystem: 'Linux, Docker, Web',
     url: `${base}/`,
     description:
-      'Optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard, Creem/Stripe RPV attribution, Sitemap GEO, AI Citation radar, Growth Copilot, and 36-tool MCP server deployable with a 1-line JS tag.',
+      'Privacy-first web analytics and Plausible alternative featuring AI crawler analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard, Creem/Stripe RPV attribution, Sitemap GEO, AI Citation radar, Growth Copilot, and 36-tool MCP server deployable with a 1-line JS tag.',
     offers: [
       { '@type': 'Offer', name: 'Self-Hosted Core', price: '0', priceCurrency: 'USD' },
       { '@type': 'Offer', name: 'Fleet Pro Studio', price: '19', priceCurrency: 'USD' },

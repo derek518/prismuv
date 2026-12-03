@@ -3279,3 +3279,102 @@ def test_multitenant_site_id_generation_and_per_site_edge_secret(tmp_path: Path)
         pub = client.get(f"/v1/public/live/{site_a['site_id']}")
         assert pub.status_code == 200
         assert "edge_secret" not in pub.json()["site"]
+
+
+def test_copilot_filters_offtopic_paa_and_avoids_unmeasured_or_title_stuffing(tmp_path: Path) -> None:
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        repo.save_geo_audit("prismuv", {
+            "url": "https://prismuv.com/",
+            "path": "/",
+            "title": "PrismUV — Pure Human Web Analytics",
+            "meta_description": "Privacy-first web analytics and AI crawler monitoring.",
+            "overall_score": 92,
+            "access_score": 25,
+            "schema_score": 25,
+            "citability_score": 25,
+            "signal_score": 17,
+            "checks": [],
+            "recommendations": [],
+            "metrics": {},
+        })
+        added = repo.upsert_site_keywords("prismuv", [
+            {"keyword": "web analytics", "target_path": "/", "search_volume": 1300, "cpc_usd": 25.59},
+            {"keyword": "plausible alternative", "target_path": "/", "search_volume": 50, "cpc_usd": 6.06},
+            {"keyword": "optical web analytics", "target_path": "/", "search_volume": 10, "cpc_usd": 1.0},
+            {"keyword": "prismuv", "target_path": "/", "search_volume": 10, "cpc_usd": 0.0},
+        ])
+        by_kw = {k["keyword"]: k["id"] for k in added}
+        repo.update_keyword_serp_enrichment(
+            "prismuv",
+            by_kw["web analytics"],
+            paa_questions=[
+                {"question": "What are the top 5 web analytics tools?", "snippet": ""},
+                {"question": "What does an AI crawler do?", "snippet": ""},
+            ],
+            update_rank=True,
+        )
+        repo.update_keyword_serp_enrichment(
+            "prismuv",
+            by_kw["optical web analytics"],
+            paa_questions=[
+                {"question": "What are opticals in AI?", "snippet": ""},
+                {"question": "Is ChatGPT a web crawler?", "snippet": ""},
+            ],
+            update_rank=True,
+        )
+        repo.update_keyword_serp_enrichment(
+            "prismuv",
+            by_kw["prismuv"],
+            paa_questions=[
+                {"question": "What is the definition of a prism?", "snippet": ""},
+                {"question": "What does prism symbolize?", "snippet": ""},
+                {"question": "What is a prism in your vision?", "snippet": ""},
+            ],
+            update_rank=True,
+        )
+
+        gen = client.post("/v1/sites/prismuv/copilot/generate", json={"include_install_check": False})
+        assert gen.status_code == 200
+        tasks = gen.json()["tasks"]
+        all_text = json.dumps(tasks)
+        assert "unmeasured/100" not in all_text
+        assert "steps/presets" not in all_text
+        assert "definition of a prism" not in all_text.lower()
+        assert "prism symbolize" not in all_text.lower()
+        assert "opticals in ai" not in all_text.lower()
+
+        kw_tasks = {t["evidence"].get("keyword"): t for t in tasks if t.get("category") == "content_gap" and t.get("evidence", {}).get("keyword")}
+        t_wa = kw_tasks["web analytics"]
+        t_pa = kw_tasks["plausible alternative"]
+        assert t_wa["priority"] == "P2"
+        assert t_wa["evidence"]["is_primary_for_path"] is True
+        assert t_pa["evidence"]["is_primary_for_path"] is False
+        assert "Do NOT overwrite" in t_pa["action_steps"][0]
+
+        paa_tasks = [t for t in tasks if "People Also Ask" in t.get("title", "")]
+        assert len(paa_tasks) == 1
+        qs = paa_tasks[0]["evidence"]["questions"]
+        assert "What are the top 5 web analytics tools?" in qs
+        assert "Is ChatGPT a web crawler?" in qs
+        assert all("prism" not in q.lower() for q in qs)
+
+        assets = client.post("/v1/sites/prismuv/copilot/generate-assets")
+        assert assets.status_code == 200
+        faq_json = assets.json()["json_ld_faq"].split("\n", 1)[1].rsplit("\n", 1)[0]
+        faq_questions = [q["name"].lower() for q in json.loads(faq_json)["mainEntity"]]
+        assert not any("definition of a prism" in q or "opticals in ai" in q for q in faq_questions)

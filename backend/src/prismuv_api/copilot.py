@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 from typing import Any
 
 
@@ -139,26 +140,93 @@ def _build_llms_txt(
     return "\n".join(lines) + "\n"
 
 
-def _build_faq_jsonld(site: dict[str, Any], keywords: list[dict[str, Any]]) -> tuple[str, list[dict[str, str]]]:
+_PAA_OFFTOPIC_RE = re.compile(
+    r"\b(definition of|figurative meaning|symbolize|etymology|pronounce|in your vision|in physics|in geometry|in optics|opticals? in)\b",
+    re.IGNORECASE,
+)
+_COMPARISON_KW_RE = re.compile(
+    r"\b(alternative|alternatives|vs|versus|compare|comparison|competitor|competitors)\b",
+    re.IGNORECASE,
+)
+_PAA_STOPWORDS = {
+    "what", "is", "are", "the", "a", "an", "in", "of", "for", "to", "do", "does",
+    "how", "why", "can", "my", "your", "with", "and", "or", "on", "be", "best",
+    "free", "top", "good", "online", "web", "site", "website", "using", "used",
+    "mean", "meant", "meaning", "two", "main", "types",
+}
+
+
+def _norm_tokens(text: str) -> set[str]:
+    tokens: set[str] = set()
+    for raw in re.findall(r"[a-z0-9]+", (text or "").lower()):
+        if len(raw) < 3 or raw in _PAA_STOPWORDS:
+            continue
+        tokens.add(raw)
+        if raw.endswith("s") and len(raw) > 4:
+            tokens.add(raw[:-1])
+    return tokens
+
+
+def _extract_relevant_paa_pairs(
+    site: dict[str, Any],
+    keywords: list[dict[str, Any]],
+    geo_audit: dict[str, Any] | None = None,
+) -> list[dict[str, str]]:
     host = _primary_host(site)
     name = site.get("name") or host
+
+    topic_tokens: set[str] = set()
+    for k in keywords:
+        kw_txt = str(k.get("keyword") or "").strip()
+        if " " in kw_txt:
+            topic_tokens |= _norm_tokens(kw_txt)
+    if geo_audit:
+        topic_tokens |= _norm_tokens(str(geo_audit.get("title") or ""))
+        topic_tokens |= _norm_tokens(str(geo_audit.get("meta_description") or ""))
+
+    ordered_kws = sorted(
+        keywords,
+        key=lambda k: (
+            1 if " " in str(k.get("keyword") or "").strip() else 0,
+            int(k.get("search_volume") or 0),
+            float(k.get("cpc_usd") or 0),
+        ),
+        reverse=True,
+    )
+
     seen_q: set[str] = set()
     qa_pairs: list[dict[str, str]] = []
-
-    for kw in keywords:
+    for kw in ordered_kws:
+        kw_str = str(kw.get("keyword") or "").strip()
+        kw_path = str(kw.get("target_path") or "/")
+        is_single_word = " " not in kw_str
         for item in kw.get("paa_questions") or []:
             q = str(item.get("question") or "").strip()
             if not q or q.lower() in seen_q:
                 continue
+            if _PAA_OFFTOPIC_RE.search(q):
+                continue
+            q_tokens = _norm_tokens(q)
+            if is_single_word and kw_str.lower() not in q.lower() and not (q_tokens & topic_tokens):
+                continue
             seen_q.add(q.lower())
             ans = str(item.get("snippet") or "").strip() or (
-                f"{name} helps visitors complete {kw['keyword']} directly in the browser on https://{host}{kw.get('target_path') or '/'}."
+                f"{name} addresses {kw_str} on https://{host}{kw_path} with verified live metrics and documentation."
             )
             qa_pairs.append({"question": q, "answer": ans})
             if len(qa_pairs) >= 6:
-                break
-        if len(qa_pairs) >= 6:
-            break
+                return qa_pairs
+    return qa_pairs
+
+
+def _build_faq_jsonld(
+    site: dict[str, Any],
+    keywords: list[dict[str, Any]],
+    geo_audit: dict[str, Any] | None = None,
+) -> tuple[str, list[dict[str, str]]]:
+    host = _primary_host(site)
+    name = site.get("name") or host
+    qa_pairs = _extract_relevant_paa_pairs(site, keywords, geo_audit=geo_audit)
 
     if not qa_pairs:
         for kw in keywords[:3]:
@@ -167,13 +235,13 @@ def _build_faq_jsonld(site: dict[str, Any], keywords: list[dict[str, Any]]) -> t
                 continue
             qa_pairs.append({
                 "question": f"How does {name} handle {topic}?",
-                "answer": f"Visit https://{host}{kw.get('target_path') or '/'} to run {topic} cleanly without heavyweight setup.",
+                "answer": f"Visit https://{host}{kw.get('target_path') or '/'} to explore {topic} cleanly without heavyweight setup.",
             })
 
     if not qa_pairs:
         qa_pairs.append({
             "question": f"What does {name} offer?",
-            "answer": f"{name} provides fast, privacy-respecting web tools accessible directly at https://{host}/.",
+            "answer": f"{name} provides fast, privacy-respecting web capabilities accessible directly at https://{host}/.",
         })
 
     payload = {
@@ -298,7 +366,7 @@ def generate_geo_assets(
         pages=pgs,
         sitemap_run=sitemap_run,
     )
-    json_ld_faq, qa_pairs = _build_faq_jsonld(site, kws)
+    json_ld_faq, qa_pairs = _build_faq_jsonld(site, kws, geo_audit=geo_audit)
     json_ld_app = _build_app_jsonld(site, geo_audit=geo_audit, keywords=kws)
     host = _primary_host(site)
     ai_apply_prompt = (
@@ -531,6 +599,7 @@ def synthesize_growth_recommendations(
         and (k.get("last_match_score") is None or int(k.get("last_match_score") or 0) < 75)
     ]
     high_val_kws.sort(key=lambda k: (int(k.get("search_volume") or 0), float(k.get("cpc_usd") or 0)), reverse=True)
+    claimed_head_paths: set[str] = set()
     for kw in high_val_kws[:3]:
         kw_str = str(kw.get("keyword") or "")
         kw_path = str(kw.get("target_path") or "/")
@@ -539,16 +608,50 @@ def synthesize_growth_recommendations(
         score = kw.get("last_match_score")
         comps = [str(c.get("domain") or "") for c in (kw.get("top_competitors") or [])[:3] if isinstance(c, dict)]
         cpc_label = f"${cpc:.2f} CPC" if cpc is not None else "Commercial keyword"
+        is_unmeasured = score is None
+        is_comparison = bool(_COMPARISON_KW_RE.search(kw_str))
+        is_primary_for_path = (kw_path not in claimed_head_paths) and not (is_comparison and kw_path == "/")
+        if is_primary_for_path:
+            claimed_head_paths.add(kw_path)
+
+        if is_unmeasured:
+            title_txt = f'Audit & close content gap for "{kw_str}" ({vol:,}/mo · {cpc_label})'
+            summary_lead = f'Target page `{kw_path}` has not been on-page checked yet for "{kw_str}". '
+        elif not is_primary_for_path and is_comparison:
+            title_txt = f'Create comparison coverage for "{kw_str}" ({vol:,}/mo · {cpc_label})'
+            summary_lead = f'Target page `{kw_path}` scored {score}/100 for "{kw_str}". '
+        else:
+            title_txt = f'Close on-page content gap for "{kw_str}" ({vol:,}/mo · {cpc_label})'
+            summary_lead = f'Target page `{kw_path}` scored {score}/100 for "{kw_str}". '
+
+        if is_primary_for_path:
+            first_step = f'Include "{kw_str}" naturally in the `<title>`, `<h1>`, and opening visible copy on `{kw_path}`.'
+            ai_prompt_txt = (
+                f'Improve on-page SEO/GEO copy on `{kw_path}` in {host} for target keyword "{kw_str}" ({vol}/mo, {cpc_label}): '
+                "ensure `<title>`, `<h1>`, `<h2>`, proof bullets, and visible FAQ sections cover the intent clearly."
+            )
+        elif is_comparison:
+            first_step = f'Do NOT overwrite the primary `<title>`/`<h1>` on `{kw_path}`; add a dedicated `<h2>` comparison section + FAQ for "{kw_str}" (or publish a `/vs/` comparison page).'
+            ai_prompt_txt = (
+                f'Add comparison coverage on {host} (`{kw_path}` comparison `<h2>` + FAQ or dedicated `/vs/` page) for "{kw_str}" ({vol}/mo, {cpc_label}) '
+                "with an honest side-by-side table without replacing the homepage primary keyword."
+            )
+        else:
+            first_step = f'Keep `<title>`/`<h1>` on `{kw_path}` focused on its primary term and cover "{kw_str}" in a dedicated `<h2>` section, FAQ, or sub-page.'
+            ai_prompt_txt = (
+                f'Expand SSR copy on `{kw_path}` in {host} with a dedicated `<h2>` section and FAQ answering "{kw_str}" ({vol}/mo, {cpc_label}) cleanly.'
+            )
+
         tasks.append({
             "fingerprint": _fp("content_gap", f"kw:{kw_path}:{kw_str.lower()}"),
             "category": "content_gap",
-            "priority": "P1",
+            "priority": "P2" if is_unmeasured else "P1",
             "status": "open",
             "target_path": kw_path,
-            "title": f'Close on-page content gap for "{kw_str}" ({vol:,}/mo · {cpc_label})',
+            "title": title_txt,
             "summary": (
-                f'Target page `{kw_path}` scored {score if score is not None else "unmeasured"}/100 for "{kw_str}". '
-                + (f"Top ranking competitors include {', '.join(comps)}." if comps else "Strengthen title/H2/body coverage.")
+                summary_lead
+                + (f"Top ranking competitors include {', '.join(comps)}." if comps else "Strengthen SSR structure, headings, and FAQ coverage.")
             ),
             "expected_impact": f"Captures {vol:,}/mo high-intent search demand ({cpc_label})",
             "evidence": {
@@ -558,23 +661,21 @@ def synthesize_growth_recommendations(
                 "google_rank": kw.get("google_rank"),
                 "match_score": score,
                 "competitors": comps,
+                "is_primary_for_path": is_primary_for_path,
             },
             "action_steps": [
-                f'Include "{kw_str}" naturally in the `<title>`, `<h1>`, and visible copy on `{kw_path}`.',
-                "Study how top competitors structure steps/presets and mirror clearer user benefits in SSR HTML.",
-                "Run Check On-Page in Search & GEO to verify match score >= 75/100.",
+                first_step,
+                "Compare top-ranking SERP pages for structure, comparison tables, and clear proof points in SSR HTML.",
+                "Run Check On-Page in Search & GEO to verify alignment without keyword stuffing.",
             ],
-            "ai_prompt": (
-                f'Improve on-page SEO/GEO copy on `{kw_path}` in {host} for target keyword "{kw_str}" ({vol}/mo, {cpc_label}): '
-                "ensure title, H1/H2, benefit bullets, and visible FAQ sections cover the user task clearly."
-            ),
+            "ai_prompt": ai_prompt_txt,
             "code_snippet": "",
         })
 
-    # Aggregate People Also Ask questions into 1 high-impact FAQ work order
-    paa_snippet, paa_pairs = _build_faq_jsonld(site, keywords)
-    raw_paa_count = sum(len(k.get("paa_questions") or []) for k in keywords)
-    if raw_paa_count >= 2:
+    # Aggregate domain-relevant People Also Ask questions into 1 high-impact FAQ work order
+    relevant_paa_pairs = _extract_relevant_paa_pairs(site, keywords, geo_audit=latest_audit)
+    if len(relevant_paa_pairs) >= 2:
+        paa_snippet, paa_pairs = _build_faq_jsonld(site, keywords, geo_audit=latest_audit)
         tasks.append({
             "fingerprint": _fp("content_gap", "paa_faq_bundle"),
             "category": "content_gap",
@@ -582,11 +683,11 @@ def synthesize_growth_recommendations(
             "status": "open",
             "target_path": keywords[0].get("target_path") or "/",
             "title": f"Turn {len(paa_pairs)} real Google 'People Also Ask' questions into visible FAQ + Schema",
-            "summary": "Serper SERP data extracted real questions searchers ask around your tracked keywords. Answering them in HTML + FAQPage JSON-LD helps Google featured snippets and AI answers cite your site.",
+            "summary": "Serper SERP data extracted domain-relevant questions searchers ask around your tracked keywords. Answering them in HTML + FAQPage JSON-LD helps Google featured snippets and AI answers cite your site.",
             "expected_impact": "Boosts AI citations & long-tail search clicks",
             "evidence": {"questions": [q["question"] for q in paa_pairs]},
             "action_steps": [
-                "Render these Q&A items cleanly in a visible FAQ accordion/list on the target landing/tool page.",
+                "Render these Q&A items cleanly in a visible FAQ accordion/list on the target landing page.",
                 "Paste the generated `FAQPage` JSON-LD script into `<head>` so search crawlers parse the exact Q&A pairs.",
             ],
             "ai_prompt": (
