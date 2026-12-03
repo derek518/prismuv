@@ -50,7 +50,7 @@ export default function LoginPage() {
   });
   const [authMode, setAuthMode] = useState<AuthMode>('signin');
   const [name, setName] = useState('');
-  const [email, setEmail] = useState('owner@prismuv.com');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
@@ -89,12 +89,6 @@ export default function LoginPage() {
   const switchMode = (nextMode: AuthMode) => {
     setAuthMode(nextMode);
     setErr('');
-    if (nextMode === 'signup' && email === 'owner@prismuv.com') {
-      setEmail('');
-    }
-    if (nextMode === 'signin' && email === '') {
-      setEmail('owner@prismuv.com');
-    }
   };
 
   const callbackUri = providers.google_redirect_uri || 'https://YOUR_DOMAIN/auth/google/callback';

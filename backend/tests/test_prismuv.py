@@ -500,11 +500,18 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
         assert "prism" in p_ok.text
         assert client.get("/p/BAD..ID.js").status_code == 400
 
-        # Auth login
+        # Auth session (anonymous) & login
+        anon_sess = client.get("/auth/session")
+        assert anon_sess.status_code == 200
+        assert anon_sess.json() == {"authenticated": False, "user": None}
         bad = client.post("/auth/login", json={"email": "owner@prismuv.com", "password": "wrong"})
         assert bad.status_code == 401
         ok = client.post("/auth/login", json={"email": "owner@prismuv.com", "password": "dev-password-123"})
         assert ok.status_code == 200
+        authed_sess = client.get("/auth/session")
+        assert authed_sess.status_code == 200
+        assert authed_sess.json()["authenticated"] is True
+        assert authed_sess.json()["user"]["email"] == "owner@prismuv.com"
         boot_sites = [s["site_id"] for s in client.get("/v1/sites").json()["sites"]]
         assert "lokadrop" in boot_sites
         assert "prismuv" in boot_sites

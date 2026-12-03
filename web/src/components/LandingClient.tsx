@@ -12,6 +12,7 @@ import {
   Copy,
   Globe2,
   Languages,
+  LogOut,
   Pause,
   Play,
   Radar,
@@ -28,7 +29,7 @@ import { LiveWorldPulseMap } from '@/components/LiveWorldPulseMap';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { useI18n } from '@/components/I18nProvider';
 import { buildFrameworkSnippet, buildSingleJsLine, type FrameworkTab } from '@/lib/snippets';
-import type { DemoPayload, GeoCountryRow } from '@/lib/types';
+import type { DemoPayload, GeoCountryRow, UserProfile } from '@/lib/types';
 
 export interface FaqItem {
   qEn: string;
@@ -54,6 +55,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
   const [prismSplit, setPrismSplit] = useState(true);
   const [fwTab, setFwTab] = useState<FrameworkTab>('html');
   const [origin, setOrigin] = useState('https://prismuv.com');
+  const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [copiedKey, setCopiedKey] = useState('');
   const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [tickerIdx, setTickerIdx] = useState(0);
@@ -70,7 +72,22 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
         if (d) setDemo(d);
       })
       .catch(() => {});
+    fetch('/auth/session', { credentials: 'include' })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((res: { authenticated?: boolean; user?: UserProfile | null } | null) => {
+        if (res?.authenticated && res.user) {
+          setCurrentUser(res.user);
+        }
+      })
+      .catch(() => {});
   }, []);
+
+  const handleSignOut = async () => {
+    try {
+      await fetch('/auth/logout', { method: 'POST', credentials: 'include' });
+    } catch {}
+    setCurrentUser(null);
+  };
 
   useEffect(() => {
     if (tickerPaused || tickerHovered) return;
@@ -233,12 +250,44 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 <Languages className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" />
                 <span>{lang === 'en' ? '中文' : 'EN'}</span>
               </button>
-              <Link
-                href="/login"
-                className="hidden min-h-[40px] items-center rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-[12.5px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:inline-flex"
-              >
-                {tr('Sign In', '登录')}
-              </Link>
+              {currentUser ? (
+                <>
+                  <Link
+                    href="/app"
+                    className="hidden min-h-[40px] items-center gap-2 rounded-full border border-emerald-400/25 bg-white/5 py-1 pl-1.5 pr-3 text-[12.5px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:inline-flex"
+                  >
+                    {currentUser.avatar_url ? (
+                      <img
+                        src={currentUser.avatar_url}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className="h-6 w-6 rounded-full object-cover"
+                      />
+                    ) : (
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-[11px] font-bold text-[#10F5A0]">
+                        {(currentUser.name || currentUser.email || 'U').slice(0, 1).toUpperCase()}
+                      </span>
+                    )}
+                    <span className="max-w-[130px] truncate">{currentUser.name || currentUser.email}</span>
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleSignOut}
+                    aria-label={tr('Sign out', '退出登录')}
+                    title={tr('Sign out', '退出登录')}
+                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[var(--chamber-muted)] hover:bg-white/10 hover:text-white"
+                  >
+                    <LogOut className="h-4 w-4" />
+                  </button>
+                </>
+              ) : (
+                <Link
+                  href="/login"
+                  className="hidden min-h-[40px] items-center rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-[12.5px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:inline-flex"
+                >
+                  {tr('Sign In', '登录')}
+                </Link>
+              )}
               <Link
                 href="/app"
                 className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#10F5A0] via-[#22D3EE] to-[#3B82F6] px-4 py-1.5 text-[12.5px] font-bold text-[#041512] shadow-[0_8px_20px_rgba(2,8,20,0.45)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
@@ -905,7 +954,11 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <Link href="/live/lokadrop" className="inline-flex min-h-[36px] items-center hover:text-white">LokaDrop Live</Link>
             <Link href="/privacy" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Privacy', '隐私政策')}</Link>
             <Link href="/terms" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Terms', '服务条款')}</Link>
-            <Link href="/login" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Sign In', '登录')}</Link>
+            {currentUser ? (
+              <Link href="/app" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Observatory', '控制台')}</Link>
+            ) : (
+              <Link href="/login" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Sign In', '登录')}</Link>
+            )}
           </div>
         </div>
       </footer>

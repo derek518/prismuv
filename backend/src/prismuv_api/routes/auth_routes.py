@@ -262,6 +262,22 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
         response.delete_cookie(SESSION_COOKIE, path="/")
         return {"ok": True}
 
+    @router.get("/session")
+    def session_status(user: dict[str, Any] | None = Depends(resolve_optional_user)) -> dict[str, Any]:
+        if not user:
+            return {"authenticated": False, "user": None}
+        return {
+            "authenticated": True,
+            "user": {
+                "id": user["id"],
+                "email": user["email"],
+                "name": user["name"],
+                "avatar_url": user.get("avatar_url"),
+                "plan": user["plan"],
+                "role": user["role"],
+            },
+        }
+
     @router.get("/me")
     def me(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
         return {
