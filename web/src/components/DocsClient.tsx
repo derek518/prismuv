@@ -55,6 +55,14 @@ const MCP_TOOLS_SUMMARY = [
   ['get_adguard_simulation', 'Loose/Balanced/Strict AdSense simulation'],
   ['get_session_timeline', 'Chronological events & risk flags for session'],
   ['run_self_test', 'Infrastructure, scoring & handshake diagnostic'],
+  ['run_geo_audit', 'Run 100-pt GEO citability & robots.txt audit'],
+  ['get_geo_audits', 'List historical GEO audit scores & fixes'],
+  ['list_keywords', 'List tracked keywords, volume, CPC & ranks'],
+  ['add_keywords', 'Add target keywords for site monitoring'],
+  ['check_keywords', 'Verify keyword coverage on live target pages'],
+  ['pull_ranked_keywords', 'Pull ranked keywords via DataForSEO'],
+  ['enrich_keywords_serp', 'Fetch volume, CPC, Google rank & PAA'],
+  ['get_gsc_queries', 'Fetch synced Google Search Console queries'],
 ];
 
 function CodeSlab({
@@ -440,7 +448,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
             <div className="panel overflow-hidden">
               <div className="flex items-center gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-3 text-[13px] font-semibold">
                 <Bot className="h-4 w-4 text-[var(--spec-crawler)]" />
-                <span>{tr('Included MCP Tools (18 Tools)', '内置 18 个 MCP 观测与诊断工具')}</span>
+                <span>{tr('Included MCP Tools (26 Tools)', '内置 26 个 MCP 观测与诊断工具')}</span>
               </div>
               <div className="grid divide-y divide-[var(--border-hairline)] sm:grid-cols-2 sm:divide-x">
                 {MCP_TOOLS_SUMMARY.map(([name, desc]) => (
@@ -466,17 +474,17 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
                 <span className="font-semibold text-[var(--ink-primary)]">1. {tr('6-Point Infrastructure Self-Test', '一键六维基础设施体检')}</span>
                 <p className="mt-1 text-[var(--ink-secondary)]">
                   {tr(
-                    'Click Run Self-Test inside any Site Observatory -> Integrate, Test & AI tab to verify PostgreSQL, monthly partitioning, IVT scoring, GEO classification, <4KB SDK bundle, and handshake connectivity.',
-                    '在任意站点控制面板点击“运行一键体检”，自动校验数据库、月度分区、三层反爬、GEO 识别与事件连通状态。'
+                    'Click Run Self-Test inside any Site Observatory -> Install & Export tab to verify PostgreSQL, monthly partitioning, IVT scoring, GEO classification, <4KB SDK bundle, and handshake connectivity.',
+                    '在任意站点控制面板的 Install & Export 标签中点击“运行一键体检”，自动校验数据库、月度分区、三层反爬、GEO 识别与事件连通状态。'
                   )}
                 </p>
               </div>
               <div className="pt-3">
-                <span className="font-semibold text-[var(--ink-primary)]">2. {tr('Live HTML Tag Detector', '在线实时 HTML 标签扫描器')}</span>
+                <span className="font-semibold text-[var(--ink-primary)]">2. {tr('Live HTML Tag & SDK Bundle Verifier', '在线实时 HTML 标签与真实 SDK 验真器')}</span>
                 <p className="mt-1 text-[var(--ink-secondary)]">
                   {tr(
-                    'Enter any production URL and click Verify Tag to inspect whether `/s/{site_id}/prismuv.js`, `/prismuv.js`, or legacy `/p/{site_id}.js` with your site ID is live on the served HTML.',
-                    '填入正式环境网址点击扫描，服务端将自动验证网页是否已成功上线 `/s/{site_id}/prismuv.js`、`/prismuv.js` 或旧版 `/p/{site_id}.js` 脚本标签。'
+                    'Enter any production URL and click Verify Tag to detect `/s/{site_id}/prismuv.js`, `/prismuv.js`, `/_t/f.js`, or legacy `/p/{site_id}.js`, fetch the served SDK bundle, and reject Cloudflare Worker fail_open stubs.',
+                    '填入正式环境网址点击扫描，服务端将自动检测网页中的 `/s/{site_id}/prismuv.js`、`/prismuv.js`、`/_t/f.js` 或旧版 `/p/{site_id}.js`，并实际拉取脚本文件拦截 Worker fail_open 降级空桩。'
                   )}
                 </p>
               </div>

@@ -53,17 +53,41 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
 
     case 'worker':
       return `// Cloudflare Worker first-party /_t proxy + Edge AI Crawler radar
+// 1. wrangler.jsonc: "vars": { "PRISMUV_UPSTREAM": "${base}" }
+// 2. Secret sync: npx wrangler secret put PRISMUV_EDGE_SECRET
+// 3. HTML tag: <script defer src="/_t/f.js" data-site="${opts.siteId}" data-api="/_t" data-adguard="${mode}"></script>
+// Note: Proxy /_t/f.js -> \${upstream}/f.js (not /s/.../prismuv.js) so data-api="/_t" is respected.
+// If PRISMUV_UPSTREAM is empty, the Worker falls back to a fail_open stub; verify with:
+//   curl -i https://YOUR_DOMAIN/_t/f.js  (must be ~8KB live SDK, NOT mode:'fail_open')
 export default {
-  async fetch(request: Request, env: { PRISMUV_ORIGIN?: string; PRISMUV_EDGE_SECRET?: string }, ctx: ExecutionContext) {
+  async fetch(request: Request, env: { PRISMUV_UPSTREAM?: string; PRISMUV_EDGE_SECRET?: string }, ctx: ExecutionContext) {
     const url = new URL(request.url);
-    const upstream = (env.PRISMUV_ORIGIN || '${base}').replace(/\\/+$/, '');
+    const upstream = (env.PRISMUV_UPSTREAM || '').trim().replace(/\\/+$/, '');
 
     if (url.pathname.startsWith('/_t/')) {
-      const target = url.pathname === '/_t/f.js' ? \`\${upstream}/s/${opts.siteId}/prismuv.js\` : \`\${upstream}/t/\${url.pathname.slice(4)}\`;
-      const hdrs = new Headers(request.headers);
-      hdrs.set('X-Prism-Real-Country', (request.cf?.country as string) || '');
-      hdrs.set('X-Prism-ASN', String(request.cf?.asn || ''));
-      hdrs.set('X-Prism-ASN-Org', String(request.cf?.asOrganization || ''));
+      if (!upstream) {
+        if (url.pathname === '/_t/f.js') {
+          return new Response(
+            "window.pvuv=window.pvuv||function(){};window.pvuv.isValidTraffic=function(){return true};window.pvuv.track=function(){};window.__prismVerdict={verdict:'clean',allow_ads:true,mode:'fail_open'};",
+            { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300' } }
+          );
+        }
+        return new Response(null, { status: 204 });
+      }
+      const target = url.pathname === '/_t/f.js' ? \`\${upstream}/f.js\` : \`\${upstream}/t\${url.pathname.slice(3)}\`;
+      const hdrs = new Headers();
+      for (const k of ['content-type', 'user-agent', 'origin', 'referer', 'sec-fetch-site']) {
+        const v = request.headers.get(k);
+        if (v !== null) hdrs.set(k, v);
+      }
+      if (request.cf?.country) hdrs.set('x-prism-country', String(request.cf.country));
+      if (request.cf?.region) hdrs.set('x-prism-region', String(request.cf.region));
+      if (request.cf?.city) hdrs.set('x-prism-city', String(request.cf.city));
+      if (request.cf?.asn) hdrs.set('x-prism-asn', String(request.cf.asn));
+      if (request.cf?.asOrganization) hdrs.set('x-prism-asn-org', String(request.cf.asOrganization));
+      const ip = request.headers.get('cf-connecting-ip');
+      if (ip) hdrs.set('x-prism-client-ip', ip);
+      if (env.PRISMUV_EDGE_SECRET) hdrs.set('x-prism-edge-secret', env.PRISMUV_EDGE_SECRET);
 
       if (url.pathname === '/_t/v') {
         try {
@@ -76,12 +100,19 @@ export default {
     }
 
     const ua = request.headers.get('user-agent') || '';
-    if (/(GPTBot|OAI-SearchBot|ClaudeBot|PerplexityBot|Googlebot|Bingbot)/i.test(ua)) {
+    if (upstream && /(GPTBot|OAI-SearchBot|ClaudeBot|PerplexityBot|Googlebot|Bingbot)/i.test(ua)) {
       ctx.waitUntil(
         fetch(\`\${upstream}/t/edge\`, {
           method: 'POST',
           headers: { 'content-type': 'application/json', 'x-prism-edge-secret': env.PRISMUV_EDGE_SECRET || '' },
-          body: JSON.stringify({ site_id: '${opts.siteId}', path: url.pathname, ua, country: request.cf?.country }),
+          body: JSON.stringify({
+            site_id: '${opts.siteId}',
+            path: url.pathname,
+            ua,
+            country: request.cf?.country,
+            asn: request.cf?.asn,
+            ip: request.headers.get('cf-connecting-ip') || '',
+          }),
         }).catch(() => {})
       );
     }
@@ -129,11 +160,11 @@ export function buildAiIntegrationPrompt(opts: { siteId: string; origin: string;
 1. 在项目根布局（HTML <head> 或 Next.js RootLayout）中加入这一行单文件脚本：
    <script defer src="${jsUrl}"></script>
 2. 在核心转化成功回调处（如工具执行完成、提交订单）触发 window.pvuv?.('event', 'tool_run_success')；付费事件附带 { revenue }。
-3. 保持所有广告组件 Fail-Open（300ms 超时或 Shadow 策略下默认展示），完成后运行构建验证零报错。`;
+3. 保持所有广告组件 Fail-Open（300ms 超时或 Shadow 策略下默认展示），完成后运行构建并调用 POST /v1/sites/${opts.siteId}/verify-install 验真（若使用 /_t/* Worker 代理，确认 /_t/f.js 不返回 fail_open 空桩）。`;
   }
   return `Integrate PrismUV in 1 line (full specification at ${base}/docs/prismuv-skill.md):
 1. Add this single pre-configured script to the root layout (<head> or Next.js RootLayout):
    <script defer src="${jsUrl}"></script>
 2. Fire window.pvuv?.('event', 'tool_run_success') on primary conversion callbacks (include { revenue } in USD for paid actions).
-3. Keep any ad slot rendering Fail-Open, then run typecheck and build to verify zero errors.`;
+3. Keep any ad slot rendering Fail-Open, run build, then verify live delivery via POST /v1/sites/${opts.siteId}/verify-install (if proxied on /_t/*, confirm /_t/f.js returns the live SDK and NOT a fail_open stub).`;
 }

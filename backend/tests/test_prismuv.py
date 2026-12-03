@@ -1479,3 +1479,21 @@ def test_verify_install_rejects_fail_open_stub_and_accepts_live_sdk() -> None:
             assert d_ok["sdk_live"] is True
             assert d_ok["sdk_url"] == "https://lokadrop.com/_t/f.js"
             assert d_ok["verified"] is True
+
+        nextjs_preload_html = '<html><head><link rel="preload" href="/s/lokadrop/prismuv.js" as="script"/></head></html>'
+        with (
+            patch("prismuv_api.routes.sites.validate_public_http_url", side_effect=lambda u: u),
+            patch(
+                "prismuv_api.routes.sites.safe_http_request",
+                side_effect=[make_resp(nextjs_preload_html), make_resp(real_js)],
+            ),
+        ):
+            r_next = client.post("/v1/sites/lokadrop/verify-install", json={"url": "https://lokadrop.com/"})
+            assert r_next.status_code == 200
+            d_next = r_next.json()
+            assert d_next["has_script"] is True
+            assert d_next["has_site_attr"] is True
+            assert d_next["sdk_fail_open"] is False
+            assert d_next["sdk_live"] is True
+            assert d_next["sdk_url"] == "https://lokadrop.com/s/lokadrop/prismuv.js"
+            assert d_next["verified"] is True

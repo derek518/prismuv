@@ -312,10 +312,10 @@ export default function NewSiteWizardPage() {
               {verifyRes && (
                 <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3 text-[12.5px]">
                   <div className="font-semibold text-[var(--ink-primary)]">
-                    {verifyRes.verified ? tr('SDK Verified Live', '已在线上检测到探针') : verifyRes.message}
+                    {verifyRes.verified ? tr('SDK Verified Live', '已在线上检测到真实探针') : verifyRes.message}
                   </div>
                   <div className="mt-1 font-mono text-[11.5px] text-[var(--ink-secondary)]">
-                    URL: {verifyRes.url} · HTTP {verifyRes.status_code} · f.js={String(verifyRes.has_script)} · site={String(verifyRes.has_site_attr)}
+                    URL: {verifyRes.url} · HTTP {verifyRes.status_code} · tag={String(verifyRes.has_script)} · site={String(verifyRes.has_site_attr)} · sdk_live={String(Boolean(verifyRes.sdk_live))} · fail_open={String(Boolean(verifyRes.sdk_fail_open))}
                   </div>
                 </div>
               )}

@@ -38,9 +38,11 @@ When overriding defaults or routing via a custom domain:
 
 ## 2. Recommended AdBlock-Proof Cloudflare Worker Proxy (`/_t/*`)
 
-Routing SDK & beacons through same-origin `/_t/*` bypasses ~99% of script blockers AND forwards edge GEO/ASN headers (`CF-IPCountry`, `request.cf.asn`, `asOrganization`) + non-blocking AI/Search crawler hits (`GPTBot`, `OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`, `Googlebot`) to `/t/edge`:
+Routing SDK & beacons through same-origin `/_t/*` bypasses ~99% of script blockers AND forwards edge GEO/ASN headers (`X-Prism-Country`, `X-Prism-Region`, `X-Prism-City`, `X-Prism-ASN`, `X-Prism-ASN-Org`, `X-Prism-Client-IP`) + non-blocking AI/Search crawler hits (`GPTBot`, `OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`, `Googlebot`) to `/t/edge`:
 
-- `/_t/f.js` -> `${PRISMUV_UPSTREAM}/f.js`
+- `wrangler.jsonc`: `"vars": { "PRISMUV_UPSTREAM": "https://PRISMUV_HOST" }`
+- Worker Secret: `npx wrangler secret put PRISMUV_EDGE_SECRET` (must match `EDGE_INGEST_SECRET` on PrismUV API)
+- `/_t/f.js` -> `${PRISMUV_UPSTREAM}/f.js` (NOT `/s/SITE_ID/prismuv.js`, so explicit `data-api="/_t"` stays first-party)
 - `/_t/in` -> `${PRISMUV_UPSTREAM}/t/in`
 - `/_t/v` -> `${PRISMUV_UPSTREAM}/t/v` (350ms timeout, returns fail-open `{ allow_ads: true }` on error)
 - `/_t/err` -> `${PRISMUV_UPSTREAM}/t/err`
@@ -50,6 +52,7 @@ When proxied on `/_t/*`, set the `<script>` tag to:
 ```html
 <script defer src="/_t/f.js" data-site="SITE_ID" data-api="/_t" data-release="RELEASE_SHA" data-adguard="shadow"></script>
 ```
+**Post-deploy check**: if `PRISMUV_UPSTREAM` is unset, the Worker returns a ~192B `fail_open` stub and drops telemetry. Verify `/_t/f.js` serves the >= 1KB live SDK without `window.pvuv.track=function(){}` or `mode:'fail_open'`.
 
 ---
 
@@ -75,7 +78,7 @@ const allowAds = window.__prismVerdict ? (window.__prismVerdict.shadow || window
 
 ---
 
-## 4. Open REST API & MCP Usage for AI Agents
+## 4. Open REST API & MCP Usage for AI Agents (26 MCP Tools)
 
 All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`) created under **Settings -> API Tokens**:
 
@@ -94,6 +97,7 @@ All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`)
 - `GET /v1/sites/{site_id}/gsc/queries`, `POST /v1/sites/{site_id}/gsc/sync` — Google Search Console incoming queries correlated with clean human conversions
 - `GET /v1/sites/{site_id}/errors?period=7d` — Release-grouped JS errors & P75 LCP/INP/CLS
 - `GET /v1/billing/status` & `POST /v1/billing/checkout` — Workspace plan quotas & Stripe billing
+- `POST /v1/sites/{site_id}/verify-install` — Live HTML tag & SDK bundle validator (detects Cloudflare Worker `fail_open` stubs; returns `sdk_live`, `sdk_fail_open`, `sdk_url`, `sdk_status_code`)
 - `POST /v1/sites/{site_id}/self-test` — 6-point infrastructure & ingestion diagnostic check
 
 ### Connect PrismUV MCP (`prismuv-mcp`)

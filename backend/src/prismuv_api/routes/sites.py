@@ -512,10 +512,18 @@ def create_sites_router(
         if reachable and has_script:
             sdk_markers = (f"/s/{site_id}/prismuv.js", f"/p/{site_id}.js", "/prismuv.js", "/f.js", "pvuv.js")
             sdk_src = ""
-            for match in re.finditer(r"""<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>""", html, re.IGNORECASE):
-                candidate = match.group(1).strip()
-                if any(marker in candidate for marker in sdk_markers):
-                    sdk_src = candidate
+            patterns = (
+                r"""<script\b[^>]*\bsrc=["']([^"']+)["'][^>]*>""",
+                r"""<link\b[^>]*\bhref=["']([^"']+)["'][^>]*>""",
+                r"""["']((?:https?://[^"'\s<>]+)?/(?:s/[a-z0-9-]+/prismuv\.js|p/[a-z0-9-]+\.js|prismuv\.js|_t/f\.js|f\.js)(?:\?[^"'\s<>]*)?)["']""",
+            )
+            for pat in patterns:
+                for match in re.finditer(pat, html, re.IGNORECASE):
+                    candidate = match.group(1).strip()
+                    if any(marker in candidate for marker in sdk_markers):
+                        sdk_src = candidate
+                        break
+                if sdk_src:
                     break
             if sdk_src:
                 candidate_url = urljoin(target_url, sdk_src)

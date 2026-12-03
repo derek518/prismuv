@@ -41,9 +41,19 @@ docker compose --profile tunnel up -d
 
 ## First-Party Tracking Snippet
 
+Fastest 1-line drop-in integration:
+
 ```html
-<script>(function(q){window.__eq=q;addEventListener('error',function(e){if(!e.target||e.target===window)q.push(['e',e.message,e.filename,e.lineno,e.colno,e.error&&e.error.stack])});addEventListener('unhandledrejection',function(e){q.push(['r',e.reason])})})([]);window.pvuv=window.pvuv||function(){(window.pvuv.q=window.pvuv.q||[]).push(arguments)}</script>
-<script defer src="https://prismuv.com/f.js" data-site="YOUR_SITE_ID" data-api="https://prismuv.com/t" data-release="v1" data-adguard="shadow"></script>
+<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js"></script>
 ```
 
-For maximum AdBlocker resilience, proxy `/_t/*` on your site's Cloudflare Worker directly to your PrismUV gateway (`/f.js`, `/t/in`, `/t/v`, `/t/err`, `/t/edge`) with `X-Prism-Country`, `X-Prism-ASN`, `X-Prism-Client-IP`, and `X-Prism-Edge-Secret`.
+For maximum AdBlocker resilience behind your site's Cloudflare Worker (`/_t/*` proxy):
+
+```html
+<script defer src="/_t/f.js" data-site="YOUR_SITE_ID" data-api="/_t" data-release="v1" data-adguard="shadow"></script>
+```
+
+In the Worker project:
+1. Set `"vars": { "PRISMUV_UPSTREAM": "https://prismuv.com" }` in `wrangler.jsonc`, and upload the secret with `npx wrangler secret put PRISMUV_EDGE_SECRET` (matching `EDGE_INGEST_SECRET` on the API).
+2. Route `/_t/f.js` -> `${PRISMUV_UPSTREAM}/f.js` (plus `/_t/in`, `/_t/v`, `/_t/err`, `/t/edge`) forwarding `X-Prism-Country`, `X-Prism-Region`, `X-Prism-City`, `X-Prism-ASN`, `X-Prism-ASN-Org`, `X-Prism-Client-IP`, and `X-Prism-Edge-Secret`.
+3. Verify `https://YOUR_DOMAIN/_t/f.js` returns the live >= 1KB SDK bundle (not a `fail_open` stub).

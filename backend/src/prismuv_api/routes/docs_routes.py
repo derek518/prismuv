@@ -65,7 +65,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 Zero manual `data-site`, `data-api`, or inline stub required: `/s/{{site_id}}/prismuv.js` (or legacy `/p/{{site_id}}.js`, or `/prismuv.js?site={{site_id}}`) pre-injects your live AdGuard & site config alongside the <4KB tracking + JS error + Web Vitals SDK.
 
 ## Optional First-Party Cloudflare Proxy (`/_t/*`) or Explicit Attributes
-If running behind a custom `/_t/*` Worker proxy, pass `<script defer src="/_t/f.js" data-site="YOUR_SITE_ID" data-api="/_t"></script>`.
+If running behind a custom `/_t/*` Worker proxy, pass `<script defer src="/_t/f.js" data-site="YOUR_SITE_ID" data-api="/_t"></script>`, set `"vars": {{ "PRISMUV_UPSTREAM": "{b}" }}` in `wrangler.jsonc`, and sync `PRISMUV_EDGE_SECRET` (`npx wrangler secret put PRISMUV_EDGE_SECRET`). Without `PRISMUV_UPSTREAM`, `/_t/f.js` serves a `fail_open` stub and drops telemetry.
 
 ## Authentication
 All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens created in Settings -> API Tokens or authenticated session cookies.
@@ -117,7 +117,7 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `GET /v1/sites/{{site_id}}/errors?period=7d`
 - `GET /v1/sites/{{site_id}}/export.csv?period=7d&kind=pages|sources|crawlers|errors`
 - `POST /v1/sites/{{site_id}}/self-test` — 6-point pipeline verification
-- `POST /v1/sites/{{site_id}}/verify-install` — Live HTML tag detector
+- `POST /v1/sites/{{site_id}}/verify-install` — Live HTML tag & SDK bundle validator (detects Worker `fail_open` stubs)
 - `GET /v1/billing/status` | `POST /v1/billing/checkout` | `POST /v1/billing/portal`
 - `GET / POST / PATCH / DELETE /v1/webhooks`
 """

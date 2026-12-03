@@ -176,9 +176,9 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
 
         <div className="panel space-y-4 p-5">
           <div className="border-b border-[var(--border-hairline)] pb-3">
-            <h3 className="text-[15.5px] font-semibold">{tr('Live Production Tag Scanner', '线上网站源码实时探针验真')}</h3>
+            <h3 className="text-[15.5px] font-semibold">{tr('Live Production Tag & SDK Verifier', '线上源码与真实 SDK 探针验真')}</h3>
             <p className="text-[12.5px] text-[var(--ink-secondary)]">
-              {tr('Fetches any live URL server-side and verifies your PrismUV script attributes.', '直接从服务端拉取目标网页 HTML，检测探针脚本与 data-site 是否已上线。')}
+              {tr('Fetches any live URL server-side, checks script/data-site attributes, and validates the delivered SDK bundle (catches Worker fail_open stubs).', '从服务端拉取目标网页，校验探针标签与 data-site，并实际拉取验证 SDK 文件（自动识别 Worker fail_open 降级空桩）。')}
             </p>
           </div>
 
@@ -201,6 +201,14 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
                 <span>HTTP Status: {verifyRes.status_code}</span>
                 <span>SDK Tag: {verifyRes.has_script ? 'FOUND' : 'MISSING'}</span>
                 <span>data-site: {verifyRes.has_site_attr ? 'MATCHED' : 'MISSING'}</span>
+                <span>
+                  SDK Bundle:{' '}
+                  {verifyRes.sdk_fail_open
+                    ? 'FAIL_OPEN STUB'
+                    : verifyRes.sdk_live
+                      ? `LIVE (HTTP ${verifyRes.sdk_status_code || 200})`
+                      : `UNAVAILABLE (${verifyRes.sdk_status_code || 0})`}
+                </span>
                 <span>Error Queue: {verifyRes.has_error_queue ? 'READY' : 'OPTIONAL'}</span>
               </div>
             </div>
