@@ -363,7 +363,7 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
             <button
               type="submit"
               disabled={deleting || confirmDeleteId.trim() !== site.site_id}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-[12.5px] font-semibold text-rose-300 transition-colors hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-45"
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-md border border-rose-500/40 bg-rose-500/15 px-3.5 py-2 text-[12.5px] font-semibold text-[var(--spec-bot)] transition-colors hover:bg-rose-500/25 disabled:cursor-not-allowed disabled:opacity-45"
             >
               <Trash2 className="h-3.5 w-3.5" />
               {deleting ? tr('Deleting...', '删除中...') : tr('Delete Site', '确认删除站点')}

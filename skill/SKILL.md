@@ -89,7 +89,10 @@ All `/v1/*` endpoints accept a scoped read/write Bearer token (`prism_live_...`)
 - `GET /v1/sites/{site_id}/funnels` & `GET /v1/sites/{site_id}/funnels/{funnel_id}/report?period=7d`
 - `GET /v1/sites/{site_id}/quality?period=7d` — Bot score distribution, fired signals, suspicious sessions
 - `GET /v1/sites/{site_id}/crawlers?period=7d` — AI Edge crawlers + ChatGPT/Perplexity/Claude human referral conversions
+- `GET /v1/sites/{site_id}/geo/audits` & `POST /v1/sites/{site_id}/geo/audit` — Live 100-pt GEO citability & AI readiness auditor
+- `GET /v1/sites/{site_id}/keywords?period=30d`, `POST /v1/sites/{site_id}/keywords`, `POST /v1/sites/{site_id}/keywords/check`, `POST /v1/sites/{site_id}/keywords/discover` — Keyword alignment & AI citation monitor
 - `GET /v1/sites/{site_id}/errors?period=7d` — Release-grouped JS errors & P75 LCP/INP/CLS
+- `GET /v1/billing/status` & `POST /v1/billing/checkout` — Workspace plan quotas & Stripe billing
 - `POST /v1/sites/{site_id}/self-test` — 6-point infrastructure & ingestion diagnostic check
 
 ### Connect PrismUV MCP (`prismuv-mcp`)

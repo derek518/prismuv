@@ -348,3 +348,78 @@ CREATE TABLE IF NOT EXISTS webhooks (
 );
 
 CREATE INDEX IF NOT EXISTS idx_webhooks_user ON webhooks(user_id, created_at DESC);
+
+-- 13. Phase 2 Billing, Plan Quotas, GEO Citability Audits & Keyword Monitor
+ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_customer_id TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS stripe_subscription_id TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS subscription_status TEXT NOT NULL DEFAULT 'inactive';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_period_end TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS idx_users_stripe_customer ON users(stripe_customer_id) WHERE stripe_customer_id IS NOT NULL;
+
+CREATE TABLE IF NOT EXISTS billing_events (
+    stripe_event_id TEXT PRIMARY KEY,
+    event_type TEXT NOT NULL,
+    user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    processed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS geo_audits (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    url TEXT NOT NULL,
+    path TEXT NOT NULL DEFAULT '/',
+    overall_score INT NOT NULL DEFAULT 0,
+    access_score INT NOT NULL DEFAULT 0,
+    schema_score INT NOT NULL DEFAULT 0,
+    citability_score INT NOT NULL DEFAULT 0,
+    signal_score INT NOT NULL DEFAULT 0,
+    http_status INT NOT NULL DEFAULT 0,
+    title TEXT NOT NULL DEFAULT '',
+    meta_description TEXT NOT NULL DEFAULT '',
+    word_count INT NOT NULL DEFAULT 0,
+    schema_types JSONB NOT NULL DEFAULT '[]'::jsonb,
+    bot_access JSONB NOT NULL DEFAULT '{}'::jsonb,
+    checks JSONB NOT NULL DEFAULT '[]'::jsonb,
+    recommendations JSONB NOT NULL DEFAULT '[]'::jsonb,
+    metrics JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_geo_audits_site ON geo_audits(site_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS site_keywords (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    keyword TEXT NOT NULL,
+    target_path TEXT NOT NULL DEFAULT '/',
+    intent TEXT NOT NULL DEFAULT 'commercial',
+    target_country TEXT NOT NULL DEFAULT 'US',
+    search_volume INT,
+    last_match_score INT,
+    last_checked_at TIMESTAMPTZ,
+    last_signals JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (site_id, keyword)
+);
+
+CREATE INDEX IF NOT EXISTS idx_site_keywords_site ON site_keywords(site_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS keyword_snapshots (
+    id BIGSERIAL PRIMARY KEY,
+    keyword_id UUID NOT NULL REFERENCES site_keywords(id) ON DELETE CASCADE,
+    site_id TEXT NOT NULL REFERENCES sites(site_id) ON DELETE CASCADE,
+    day DATE NOT NULL DEFAULT CURRENT_DATE,
+    match_score INT NOT NULL DEFAULT 0,
+    clean_uv INT NOT NULL DEFAULT 0,
+    organic_uv INT NOT NULL DEFAULT 0,
+    ai_ref_uv INT NOT NULL DEFAULT 0,
+    ai_crawl_hits INT NOT NULL DEFAULT 0,
+    conversions INT NOT NULL DEFAULT 0,
+    conversion_rate NUMERIC(6,2) NOT NULL DEFAULT 0,
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE (keyword_id, day)
+);
+
+CREATE INDEX IF NOT EXISTS idx_keyword_snapshots_site_day ON keyword_snapshots(site_id, day DESC);

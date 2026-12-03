@@ -128,6 +128,7 @@ export interface DemoPayload {
   ai_referrals: { source: string; clean_uv: number; conversions: number; conversion_rate: number }[];
   js_errors: { release_tag: string; path: string; message: string; occurrences: number; status: string }[];
   adguard_simulation: Record<'loose' | 'balanced' | 'strict', { blocked_pct: number; false_positive_pct: number }>;
+  geo?: GeoCountryRow[];
 }
 
 export interface RealtimeMinuteBucket {
@@ -383,4 +384,107 @@ export interface AdGuardSimulation {
     { blocked_pv: number; blocked_pct: number; est_false_positive_pct: number }
   >;
   top_blocked_asns: { asn_org: string; hits: number }[];
+}
+
+export interface GeoAuditCheck {
+  id: string;
+  category: string;
+  status: 'pass' | 'warn' | 'fail';
+  label: string;
+  detail: string;
+}
+
+export interface GeoAuditRecommendation {
+  priority: 'high' | 'medium' | 'low';
+  title: string;
+  impact: string;
+  action: string;
+}
+
+export interface GeoAuditRecord {
+  id: string;
+  site_id: string;
+  url: string;
+  path: string;
+  overall_score: number;
+  access_score: number;
+  schema_score: number;
+  citability_score: number;
+  signal_score: number;
+  http_status: number;
+  title: string;
+  meta_description: string;
+  word_count: number;
+  schema_types: string[];
+  bot_access: Record<string, string>;
+  checks: GeoAuditCheck[];
+  recommendations: GeoAuditRecommendation[];
+  metrics: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SiteKeywordRow {
+  id: string;
+  site_id: string;
+  keyword: string;
+  target_path: string;
+  intent: string;
+  target_country: string;
+  search_volume: number | null;
+  last_match_score: number | null;
+  match_delta: number | null;
+  last_checked_at: string | null;
+  last_signals: {
+    in_title?: boolean;
+    in_h1?: boolean;
+    in_meta?: boolean;
+    in_headings?: boolean;
+    in_body?: boolean;
+    in_schema?: boolean;
+    suggestion?: string;
+  };
+  clean_uv: number;
+  organic_uv: number;
+  ai_ref_uv: number;
+  ai_crawl_hits: number;
+  conversions: number;
+  conversion_rate: number;
+  created_at: string;
+}
+
+export interface KeywordSuggestion {
+  keyword: string;
+  target_path: string;
+  intent: string;
+}
+
+export interface PlanTierInfo {
+  id: 'free' | 'pro' | 'enterprise';
+  label: string;
+  price_usd: number;
+  max_sites: number;
+  monthly_events: number;
+  max_keywords_per_site: number;
+  daily_geo_audits: number;
+  max_webhooks: number;
+  retention_days: number;
+}
+
+export interface BillingStatusResponse {
+  plan: string;
+  role: string;
+  subscription_status: string;
+  plan_period_end: string | null;
+  has_stripe_customer: boolean;
+  stripe_enabled: boolean;
+  enforce_quotas: boolean;
+  limits: PlanTierInfo;
+  usage: {
+    sites: number;
+    monthly_events: number;
+    keywords: number;
+    geo_audits_today: number;
+    webhooks: number;
+  };
+  plans: PlanTierInfo[];
 }

@@ -2,7 +2,7 @@
 import readline from 'node:readline';
 
 const PROTOCOL_VERSION = '2024-11-05';
-const SERVER_INFO = { name: 'prismuv-mcp', version: '2.0.0' };
+const SERVER_INFO = { name: 'prismuv-mcp', version: '2.1.0' };
 const PERIODS = ['24h', 'today', '7d', '30d', '90d'];
 const DIMS = [
   'source',
@@ -228,6 +228,77 @@ const TOOLS = [
       required: ['site_id'],
     },
   },
+  {
+    name: 'run_geo_audit',
+    description: 'Fetch live SSR HTML, robots.txt, /llms.txt, sitemap.xml, and JSON-LD schema for a site URL and compute a 100-pt GEO citability score + prioritized action plan.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        url: { type: 'string', description: 'Optional specific page URL on the site domain' },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'get_geo_audits',
+    description: 'Fetch historical GEO citability & readiness audit reports for a site.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        limit: { type: 'number' },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'list_keywords',
+    description: 'List tracked SEO/GEO keywords for a site correlated with on-page match score, target page clean UV, AI referrals, AI edge crawls, and conversion rate.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        period: { type: 'string', enum: PERIODS },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'add_keywords',
+    description: 'Register one keyword or a list of keywords mapped to target paths and intent (requires write token).',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        site_id: { type: 'string' },
+        keyword: { type: 'string' },
+        target_path: { type: 'string' },
+        intent: { type: 'string', enum: ['commercial', 'informational', 'transactional', 'navigational'] },
+        items: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              keyword: { type: 'string' },
+              target_path: { type: 'string' },
+              intent: { type: 'string' },
+            },
+            required: ['keyword'],
+          },
+        },
+      },
+      required: ['site_id'],
+    },
+  },
+  {
+    name: 'check_keywords',
+    description: 'Fetch live target pages for tracked keywords and recompute Title/H1/Meta/Headings/Body/Schema alignment scores and daily snapshots (requires write token).',
+    inputSchema: {
+      type: 'object',
+      properties: { site_id: { type: 'string' } },
+      required: ['site_id'],
+    },
+  },
 ];
 
 function config() {
@@ -325,6 +396,20 @@ async function runTool(name, args = {}) {
       return apiGet(`/v1/sites/${sid()}/sessions/${encodeURIComponent(args.session_id)}`);
     case 'run_self_test':
       return apiPost(`/v1/sites/${sid()}/self-test`, {});
+    case 'run_geo_audit':
+      return apiPost(`/v1/sites/${sid()}/geo/audit`, args.url ? { url: args.url } : {});
+    case 'get_geo_audits':
+      return apiGet(`/v1/sites/${sid()}/geo/audits`, { limit: args.limit || 10 });
+    case 'list_keywords':
+      return apiGet(`/v1/sites/${sid()}/keywords`, { period });
+    case 'add_keywords':
+      return apiPost(`/v1/sites/${sid()}/keywords`, args.items ? { items: args.items } : {
+        keyword: args.keyword,
+        target_path: args.target_path || '/',
+        intent: args.intent || 'commercial',
+      });
+    case 'check_keywords':
+      return apiPost(`/v1/sites/${sid()}/keywords/check`, {});
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

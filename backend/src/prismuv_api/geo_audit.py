@@ -1,0 +1,870 @@
+from __future__ import annotations
+
+import json
+import re
+from html.parser import HTMLParser
+from typing import Any
+from urllib.parse import urlparse
+
+from prismuv_api.security import safe_http_request, validate_public_http_url
+
+_TRACKED_BOTS = [
+    "GPTBot",
+    "OAI-SearchBot",
+    "ClaudeBot",
+    "PerplexityBot",
+    "Google-Extended",
+    "Googlebot",
+]
+
+_RICH_SCHEMA_TYPES = {
+    "FAQPage",
+    "SoftwareApplication",
+    "WebApplication",
+    "Article",
+    "TechArticle",
+    "BlogPosting",
+    "HowTo",
+    "Product",
+    "Organization",
+    "WebSite",
+}
+
+_AUDIT_UA = "PrismUV-GEO-Auditor/2.0 (+https://prismuv.com)"
+_WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_'-]*|[\u4e00-\u9fff]")
+_SKIP_TAGS = {"script", "style", "noscript", "svg", "template"}
+
+
+class _GeoHtmlExtractor(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self.title_parts: list[str] = []
+        self.meta_description = ""
+        self.meta_robots = ""
+        self.canonical = ""
+        self.og_tags: dict[str, str] = {}
+        self.h1s: list[str] = []
+        self.h2s: list[str] = []
+        self.h3s: list[str] = []
+        self.json_ld_blocks: list[str] = []
+        self.tables = 0
+        self.lists = 0
+        self.links = 0
+        self.text_parts: list[str] = []
+
+        self._in_title = False
+        self._in_jsonld = False
+        self._jsonld_buf: list[str] = []
+        self._heading_tag: str | None = None
+        self._heading_buf: list[str] = []
+        self._skip_depth = 0
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        t = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs}
+
+        if t == "script":
+            if attr_map.get("type", "").strip().lower() == "application/ld+json":
+                self._in_jsonld = True
+                self._jsonld_buf = []
+            self._skip_depth += 1
+            return
+        if t in _SKIP_TAGS:
+            self._skip_depth += 1
+            return
+
+        if t == "title":
+            self._in_title = True
+        elif t == "meta":
+            name = attr_map.get("name", "").strip().lower()
+            prop = attr_map.get("property", "").strip().lower()
+            content = attr_map.get("content", "").strip()
+            if name == "description" and not self.meta_description:
+                self.meta_description = content
+            elif name == "robots":
+                self.meta_robots = f"{self.meta_robots} {content}".strip()
+            elif prop in {"og:title", "og:description", "og:image"} and content:
+                self.og_tags[prop] = content
+        elif t == "link":
+            rel_tokens = {r.strip().lower() for r in attr_map.get("rel", "").split()}
+            if "canonical" in rel_tokens and attr_map.get("href"):
+                self.canonical = attr_map["href"].strip()
+        elif t in {"h1", "h2", "h3"}:
+            self._heading_tag = t
+            self._heading_buf = []
+        elif t == "table":
+            self.tables += 1
+        elif t in {"ul", "ol"}:
+            self.lists += 1
+        elif t == "a":
+            self.links += 1
+
+    def handle_endtag(self, tag: str) -> None:
+        t = tag.lower()
+        if t == "script" and self._in_jsonld:
+            raw = "".join(self._jsonld_buf).strip()
+            if raw:
+                self.json_ld_blocks.append(raw)
+            self._in_jsonld = False
+            self._jsonld_buf = []
+        if t in _SKIP_TAGS:
+            self._skip_depth = max(0, self._skip_depth - 1)
+            return
+
+        if t == "title":
+            self._in_title = False
+        elif t == self._heading_tag:
+            text = re.sub(r"\s+", " ", "".join(self._heading_buf)).strip()
+            if text:
+                if t == "h1":
+                    self.h1s.append(text)
+                elif t == "h2":
+                    self.h2s.append(text)
+                elif t == "h3":
+                    self.h3s.append(text)
+            self._heading_tag = None
+            self._heading_buf = []
+
+    def handle_data(self, data: str) -> None:
+        if self._in_jsonld:
+            self._jsonld_buf.append(data)
+            return
+        if self._skip_depth > 0:
+            return
+        if self._in_title:
+            self.title_parts.append(data)
+        if self._heading_tag:
+            self._heading_buf.append(data)
+        cleaned = data.strip()
+        if cleaned:
+            self.text_parts.append(cleaned)
+
+
+def _collect_schema_types(node: Any, out: list[str]) -> None:
+    if isinstance(node, list):
+        for item in node:
+            _collect_schema_types(item, out)
+        return
+    if isinstance(node, dict):
+        t_val = node.get("@type")
+        if isinstance(t_val, str) and t_val.strip():
+            if t_val.strip() not in out:
+                out.append(t_val.strip())
+        elif isinstance(t_val, list):
+            for entry in t_val:
+                if isinstance(entry, str) and entry.strip() and entry.strip() not in out:
+                    out.append(entry.strip())
+        if "@graph" in node:
+            _collect_schema_types(node["@graph"], out)
+
+
+def parse_html_for_geo(html: str) -> dict[str, Any]:
+    parser = _GeoHtmlExtractor()
+    parser.feed(html[:524_288])
+    parser.close()
+
+    title = re.sub(r"\s+", " ", "".join(parser.title_parts)).strip()
+    body_text = re.sub(r"\s+", " ", " ".join(parser.text_parts)).strip()
+    words = _WORD_RE.findall(body_text)
+
+    schema_types: list[str] = []
+    invalid_jsonld = 0
+    for block in parser.json_ld_blocks:
+        try:
+            parsed = json.loads(block)
+            _collect_schema_types(parsed, schema_types)
+        except Exception:
+            invalid_jsonld += 1
+
+    return {
+        "title": title,
+        "meta_description": parser.meta_description,
+        "meta_robots": parser.meta_robots.lower(),
+        "canonical": parser.canonical,
+        "og_tags": parser.og_tags,
+        "h1s": parser.h1s,
+        "h2s": parser.h2s,
+        "h3s": parser.h3s,
+        "tables": parser.tables,
+        "lists": parser.lists,
+        "links": parser.links,
+        "body_text": body_text,
+        "word_count": len(words),
+        "schema_types": schema_types,
+        "json_ld_raw": " ".join(parser.json_ld_blocks),
+        "invalid_jsonld": invalid_jsonld,
+    }
+
+
+def parse_robots_txt(text: str | None) -> dict[str, str]:
+    if not text or not text.strip():
+        return {bot: "default_allowed" for bot in _TRACKED_BOTS}
+
+    groups: dict[str, list[tuple[str, str]]] = {}
+    current_agents: list[str] = []
+    saw_rule_in_group = False
+
+    for raw_line in text.splitlines():
+        line = raw_line.split("#", 1)[0].strip()
+        if not line or ":" not in line:
+            continue
+        directive, _, val = line.partition(":")
+        key = directive.strip().lower()
+        value = val.strip()
+
+        if key == "user-agent":
+            agent = value.lower()
+            if saw_rule_in_group:
+                current_agents = [agent]
+                saw_rule_in_group = False
+            else:
+                current_agents.append(agent)
+            groups.setdefault(agent, [])
+        elif key in {"allow", "disallow"} and current_agents:
+            saw_rule_in_group = True
+            for agent in current_agents:
+                groups.setdefault(agent, []).append((key, value))
+
+    def _eval_rules(rules: list[tuple[str, str]]) -> str | None:
+        best_len = -1
+        best_decision: str | None = None
+        for rule_type, pattern in rules:
+            if rule_type == "disallow" and pattern == "":
+                continue
+            if pattern in {"/", "/*"}:
+                plen = len(pattern)
+                if plen > best_len or (plen == best_len and rule_type == "allow"):
+                    best_len = plen
+                    best_decision = "allowed" if rule_type == "allow" else "blocked"
+        return best_decision
+
+    result: dict[str, str] = {}
+    wildcard_rules = groups.get("*", [])
+    for bot in _TRACKED_BOTS:
+        bot_key = bot.lower()
+        if bot_key in groups:
+            decision = _eval_rules(groups[bot_key])
+            result[bot] = decision or "allowed"
+        elif wildcard_rules:
+            decision = _eval_rules(wildcard_rules)
+            result[bot] = decision or "allowed"
+        else:
+            result[bot] = "default_allowed"
+    return result
+
+
+def _safe_probe(url: str, timeout: float = 5.0) -> tuple[int, str, dict[str, str]]:
+    try:
+        resp = safe_http_request(
+            "GET",
+            url,
+            headers={"User-Agent": _AUDIT_UA},
+            timeout=timeout,
+            max_redirects=2,
+        )
+        headers = {k.lower(): v for k, v in resp.headers.items()}
+        return int(resp.status_code), resp.text[:262_144], headers
+    except Exception:
+        return 0, "", {}
+
+
+def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> dict[str, Any]:
+    target_url = validate_public_http_url(url)
+    resp = safe_http_request(
+        "GET",
+        target_url,
+        headers={
+            "User-Agent": _AUDIT_UA,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        },
+        timeout=8.0,
+        max_redirects=3,
+    )
+    final_url = str(resp.url) if resp.url else target_url
+    parsed_url = urlparse(final_url)
+    origin = f"{parsed_url.scheme}://{parsed_url.netloc}"
+    path = parsed_url.path or "/"
+    http_status = int(resp.status_code)
+    x_robots = resp.headers.get("x-robots-tag", "").lower()
+
+    parsed = parse_html_for_geo(resp.text)
+    robots_status, robots_body, _ = _safe_probe(f"{origin}/robots.txt")
+    llms_status, llms_body, _ = _safe_probe(f"{origin}/llms.txt")
+    sitemap_status, sitemap_body, _ = _safe_probe(f"{origin}/sitemap.xml")
+
+    bot_access = parse_robots_txt(robots_body if robots_status == 200 else None)
+    checks: list[dict[str, str]] = []
+    recs: list[dict[str, str]] = []
+
+    def add_check(
+        cid: str,
+        category: str,
+        status_val: str,
+        label: str,
+        detail: str,
+        *,
+        rec_priority: str = "medium",
+        rec_title: str = "",
+        rec_impact: str = "",
+        rec_action: str = "",
+    ) -> None:
+        checks.append({
+            "id": cid,
+            "category": category,
+            "status": status_val,
+            "label": label,
+            "detail": detail,
+        })
+        if status_val != "pass" and rec_title:
+            recs.append({
+                "priority": rec_priority,
+                "title": rec_title,
+                "impact": rec_impact,
+                "action": rec_action,
+            })
+
+    # 1. Access Score (0-25)
+    access_score = 0
+    if 200 <= http_status < 300:
+        access_score += 5
+        add_check("http_ok", "access", "pass", "HTTP Status Reachable", f"HTTP {http_status} returned from {final_url}")
+    else:
+        add_check(
+            "http_ok",
+            "access",
+            "fail",
+            "HTTP Status Unhealthy",
+            f"HTTP {http_status} returned from {final_url}",
+            rec_priority="high",
+            rec_title="Serve HTTP 200 for target landing page",
+            rec_impact="+5 Access pts · AI search engines drop non-200 pages immediately",
+            rec_action="Fix routing, redirects, or server errors so the target URL responds with HTTP 200.",
+        )
+
+    robots_directive = f"{parsed['meta_robots']} {x_robots}"
+    if "noindex" in robots_directive or "noai" in robots_directive or "noimageai" in robots_directive:
+        add_check(
+            "meta_robots",
+            "access",
+            "fail",
+            "Meta / Header Blocking Directives",
+            f"Detected restrictive directive in robots metadata: {robots_directive.strip()}",
+            rec_priority="high",
+            rec_title="Remove noindex / noai restrictions on public pages",
+            rec_impact="+5 Access pts · Unblocks search and LLM citation indexing",
+            rec_action="Allow indexing on public pages in meta[name=robots] and X-Robots-Tag.",
+        )
+    else:
+        access_score += 5
+        add_check("meta_robots", "access", "pass", "Indexable Meta & Headers", "No noindex or noai directive found.")
+
+    blocked_bots = [b for b, st in bot_access.items() if st == "blocked"]
+    search_bots_blocked = [b for b in ("OAI-SearchBot", "ClaudeBot", "PerplexityBot", "Googlebot") if bot_access.get(b) == "blocked"]
+    if not blocked_bots:
+        access_score += 7
+        add_check("robots_ai", "access", "pass", "AI Crawlers Allowed in robots.txt", "All key AI & Search bots allowed.")
+    elif not search_bots_blocked:
+        access_score += 4
+        add_check(
+            "robots_ai",
+            "access",
+            "warn",
+            "Training Bots Restricted in robots.txt",
+            f"Search bots allowed; blocked: {', '.join(blocked_bots)}",
+            rec_priority="low",
+            rec_title="Review blocked bots in robots.txt",
+            rec_impact="+3 Access pts",
+            rec_action=f"Currently blocking {', '.join(blocked_bots)} while keeping AI search bots open.",
+        )
+    else:
+        add_check(
+            "robots_ai",
+            "access",
+            "fail",
+            "AI Search Bots Blocked in robots.txt",
+            f"Blocked AI/search bots: {', '.join(blocked_bots)}",
+            rec_priority="high",
+            rec_title="Unblock AI Search crawlers in /robots.txt",
+            rec_impact="+7 Access pts · Restores citation eligibility in ChatGPT/Claude/Perplexity",
+            rec_action=f"Add Allow: / rules in /robots.txt for {', '.join(search_bots_blocked)}.",
+        )
+
+    if llms_status == 200 and len(llms_body.strip()) >= 80:
+        access_score += 5
+        add_check("llms_txt", "access", "pass", "/llms.txt Present", f"/llms.txt returned HTTP 200 ({len(llms_body.strip())} chars).")
+    elif llms_status == 200:
+        access_score += 2
+        add_check(
+            "llms_txt",
+            "access",
+            "warn",
+            "/llms.txt Too Sparse",
+            "/llms.txt exists but is under 80 characters.",
+            rec_priority="medium",
+            rec_title="Expand /llms.txt with canonical summary & doc links",
+            rec_impact="+3 Access pts",
+            rec_action="Add concise product summary, key feature bullets, and markdown/doc URLs to /llms.txt.",
+        )
+    else:
+        add_check(
+            "llms_txt",
+            "access",
+            "fail",
+            "/llms.txt Missing",
+            f"GET /llms.txt returned HTTP {llms_status or 'unreachable'}",
+            rec_priority="medium",
+            rec_title="Publish /llms.txt at site root",
+            rec_impact="+5 Access pts · Gives AI agents clean structured site navigation",
+            rec_action="Serve a concise Markdown /llms.txt listing core pages, capabilities, and docs URLs.",
+        )
+
+    if sitemap_status == 200 and ("<urlset" in sitemap_body.lower() or "<sitemapindex" in sitemap_body.lower() or len(sitemap_body.strip()) > 30):
+        access_score += 3
+        add_check("sitemap_xml", "access", "pass", "/sitemap.xml Valid", "/sitemap.xml returned HTTP 200.")
+    else:
+        add_check(
+            "sitemap_xml",
+            "access",
+            "warn",
+            "/sitemap.xml Missing or Invalid",
+            f"GET /sitemap.xml returned HTTP {sitemap_status or 'unreachable'}",
+            rec_priority="medium",
+            rec_title="Expose valid XML /sitemap.xml",
+            rec_impact="+3 Access pts",
+            rec_action="Serve an up-to-date /sitemap.xml covering all public landing and tool pages.",
+        )
+
+    # 2. Schema & Metadata Score (0-25)
+    schema_score = 0
+    t_len = len(parsed["title"])
+    if 20 <= t_len <= 70:
+        schema_score += 5
+        add_check("title_tag", "schema", "pass", "Title Tag Optimized", f"{t_len} chars: \"{parsed['title'][:64]}\"")
+    elif t_len > 0:
+        schema_score += 3
+        add_check(
+            "title_tag",
+            "schema",
+            "warn",
+            "Title Length Suboptimal",
+            f"{t_len} chars (recommended 20-70 chars).",
+            rec_priority="medium",
+            rec_title="Tune <title> length to 20-70 characters",
+            rec_impact="+2 Schema pts",
+            rec_action="Keep primary keyword early in a concise 35-65 char <title> without duplicate suffixes.",
+        )
+    else:
+        add_check(
+            "title_tag",
+            "schema",
+            "fail",
+            "Missing <title>",
+            "No <title> tag rendered in SSR HTML.",
+            rec_priority="high",
+            rec_title="Add descriptive SSR <title> tag",
+            rec_impact="+5 Schema pts",
+            rec_action="Render a unique keyword-aligned <title> tag in server HTML.",
+        )
+
+    d_len = len(parsed["meta_description"])
+    if 50 <= d_len <= 170:
+        schema_score += 4
+        add_check("meta_desc", "schema", "pass", "Meta Description Optimized", f"{d_len} chars.")
+    elif d_len > 0:
+        schema_score += 2
+        add_check(
+            "meta_desc",
+            "schema",
+            "warn",
+            "Meta Description Length Suboptimal",
+            f"{d_len} chars (recommended 50-170 chars).",
+            rec_priority="low",
+            rec_title="Adjust meta description to 70-160 characters",
+            rec_impact="+2 Schema pts",
+            rec_action="Summarize concrete value and target terms inside meta[name=description].",
+        )
+    else:
+        add_check(
+            "meta_desc",
+            "schema",
+            "fail",
+            "Missing Meta Description",
+            "No meta[name=description] found.",
+            rec_priority="medium",
+            rec_title="Add meta description tag",
+            rec_impact="+4 Schema pts",
+            rec_action="Provide a 110-155 character factual summary in meta[name=description].",
+        )
+
+    if parsed["canonical"]:
+        schema_score += 3
+        add_check("canonical", "schema", "pass", "Canonical Link Set", parsed["canonical"][:100])
+    else:
+        add_check(
+            "canonical",
+            "schema",
+            "warn",
+            "Missing Canonical Link",
+            "No <link rel=\"canonical\"> found.",
+            rec_priority="low",
+            rec_title="Add self-referencing rel=canonical",
+            rec_impact="+3 Schema pts",
+            rec_action="Prevent duplicate URL splitting by setting <link rel=\"canonical\" href=\"...\">.",
+        )
+
+    if parsed["og_tags"].get("og:title") and (parsed["og_tags"].get("og:description") or parsed["og_tags"].get("og:image")):
+        schema_score += 3
+        add_check("open_graph", "schema", "pass", "OpenGraph Social Cards Ready", ", ".join(sorted(parsed["og_tags"].keys())))
+    else:
+        add_check(
+            "open_graph",
+            "schema",
+            "warn",
+            "Incomplete OpenGraph Metadata",
+            "Missing og:title, og:description, or og:image.",
+            rec_priority="low",
+            rec_title="Complete OpenGraph og:title / og:description / og:image",
+            rec_impact="+3 Schema pts",
+            rec_action="Add OpenGraph tags for clean social and AI link previews.",
+        )
+
+    schema_types = parsed["schema_types"]
+    if schema_types:
+        rich_hits = [s for s in schema_types if s in _RICH_SCHEMA_TYPES]
+        if rich_hits:
+            schema_score += 10
+            add_check("json_ld", "schema", "pass", "Rich JSON-LD Schema Found", f"Types: {', '.join(schema_types)}")
+        else:
+            schema_score += 6
+            add_check(
+                "json_ld",
+                "schema",
+                "warn",
+                "Basic JSON-LD Only",
+                f"Detected {', '.join(schema_types)}; consider FAQPage / SoftwareApplication / TechArticle.",
+                rec_priority="medium",
+                rec_title="Add FAQPage or SoftwareApplication JSON-LD",
+                rec_impact="+4 Schema pts · Strongly boosts AI citation extraction",
+                rec_action="Embed FAQPage Q&A pairs and SoftwareApplication schema in SSR JSON-LD.",
+            )
+    else:
+        add_check(
+            "json_ld",
+            "schema",
+            "fail",
+            "No JSON-LD Structured Data",
+            f"0 valid JSON-LD blocks detected (invalid={parsed['invalid_jsonld']}).",
+            rec_priority="high",
+            rec_title="Add valid JSON-LD structured data",
+            rec_impact="+10 Schema pts · Machine-readable entity graph for search & LLMs",
+            rec_action="Include <script type=\"application/ld+json\"> with SoftwareApplication and FAQPage.",
+        )
+
+    # 3. Citability Density Score (0-25)
+    citability_score = 0
+    wc = parsed["word_count"]
+    if wc >= 150:
+        citability_score += 8
+        add_check("ssr_words", "citability", "pass", "Substantial SSR Content", f"{wc} visible SSR tokens parsed without JS execution.")
+    elif wc >= 60:
+        citability_score += 4
+        add_check(
+            "ssr_words",
+            "citability",
+            "warn",
+            "Moderate SSR Content",
+            f"{wc} visible tokens in SSR HTML (target >= 150 for strong citability).",
+            rec_priority="medium",
+            rec_title="Enrich SSR visible copy above 150 words",
+            rec_impact="+4 Citability pts",
+            rec_action="Ensure definitions, factual claims, and comparisons render server-side rather than client-only.",
+        )
+    else:
+        add_check(
+            "ssr_words",
+            "citability",
+            "fail",
+            "Thin or Client-Only HTML Shell",
+            f"Only {wc} visible tokens in SSR HTML — non-JS AI crawlers see nearly empty page.",
+            rec_priority="high",
+            rec_title="Render primary copy via SSR/SSG instead of client JS",
+            rec_impact="+8 Citability pts · Critical for GPTBot/ClaudeBot extraction",
+            rec_action="Move hero copy, feature specs, and FAQ answers into server-rendered HTML.",
+        )
+
+    h1_count = len(parsed["h1s"])
+    if h1_count == 1:
+        citability_score += 5
+        add_check("h1_structure", "citability", "pass", "Single Clear H1", f"\"{parsed['h1s'][0][:70]}\"")
+    elif h1_count > 1:
+        citability_score += 3
+        add_check(
+            "h1_structure",
+            "citability",
+            "warn",
+            "Multiple H1 Tags",
+            f"Found {h1_count} H1 elements; prefer exactly one main topic H1.",
+            rec_priority="low",
+            rec_title="Consolidate to a single H1 heading",
+            rec_impact="+2 Citability pts",
+            rec_action="Convert secondary H1 tags to H2.",
+        )
+    else:
+        add_check(
+            "h1_structure",
+            "citability",
+            "fail",
+            "Missing H1 Heading",
+            "No <h1> tag found in SSR HTML.",
+            rec_priority="high",
+            rec_title="Add primary <h1> headline",
+            rec_impact="+5 Citability pts",
+            rec_action="Render a descriptive <h1> summarizing the core page topic.",
+        )
+
+    h2_count = len(parsed["h2s"])
+    if h2_count >= 2:
+        citability_score += 5
+        add_check("h2_structure", "citability", "pass", "Section Hierarchy Clear", f"{h2_count} H2 and {len(parsed['h3s'])} H3 headings.")
+    elif h2_count == 1:
+        citability_score += 3
+        add_check(
+            "h2_structure",
+            "citability",
+            "warn",
+            "Minimal Subheadings",
+            "Only 1 H2 subheading found.",
+            rec_priority="low",
+            rec_title="Break long sections into >= 2 H2 subheadings",
+            rec_impact="+2 Citability pts",
+            rec_action="Add answer-style H2 headings so LLMs can extract cleanly scoped chunks.",
+        )
+    else:
+        add_check(
+            "h2_structure",
+            "citability",
+            "fail",
+            "No H2 Subheadings",
+            "0 <h2> tags found in SSR HTML.",
+            rec_priority="medium",
+            rec_title="Add structured H2 topic headings",
+            rec_impact="+5 Citability pts",
+            rec_action="Organize page blocks with clear <h2> question or feature headings.",
+        )
+
+    has_lists_or_tables = (parsed["lists"] + parsed["tables"]) >= 1
+    qa_headings = sum(1 for h in (parsed["h2s"] + parsed["h3s"]) if "?" in h or "？" in h or "faq" in h.lower())
+    if has_lists_or_tables or qa_headings >= 1:
+        citability_score += 4
+        add_check(
+            "structured_blocks",
+            "citability",
+            "pass",
+            "Citable Lists / Tables / Q&A Present",
+            f"lists={parsed['lists']}, tables={parsed['tables']}, Q&A headings={qa_headings}",
+        )
+    else:
+        add_check(
+            "structured_blocks",
+            "citability",
+            "warn",
+            "Lacks Lists, Tables, or Q&A Headings",
+            "No bulleted lists, comparison tables, or Q&A headings detected.",
+            rec_priority="medium",
+            rec_title="Add comparison table, bullet specs, or FAQ section",
+            rec_impact="+4 Citability pts · LLMs cite concise structured blocks most often",
+            rec_action="Include feature tables or crisp question-and-answer headings in SSR HTML.",
+        )
+
+    if len(parsed["body_text"]) >= 240 and h1_count >= 1:
+        citability_score += 3
+
+    # 4. Observed Signal Score (0-25) from live PrismUV DB
+    tel = telemetry or {}
+    edge_ai = int(tel.get("edge_ai_crawls_30d") or 0)
+    ai_ref_uv = int(tel.get("ai_ref_uv_30d") or 0)
+    lcp_p75 = tel.get("lcp_p75_ms")
+    clean_uv_30d = int(tel.get("clean_uv_30d") or 0)
+
+    signal_score = 0
+    if edge_ai >= 10:
+        signal_score += 10
+    elif edge_ai >= 1:
+        signal_score += 6
+
+    if ai_ref_uv >= 5:
+        signal_score += 8
+    elif ai_ref_uv >= 1:
+        signal_score += 5
+
+    if lcp_p75 is None or int(lcp_p75) <= 2500:
+        signal_score += 7
+    elif int(lcp_p75) <= 4000:
+        signal_score += 4
+    else:
+        signal_score += 1
+
+    if edge_ai > 0 and ai_ref_uv > 0:
+        add_check(
+            "observed_ai_signal",
+            "signal",
+            "pass",
+            "Verified AI Crawl & Referral Activity",
+            f"30d observed: {edge_ai} AI edge crawls, {ai_ref_uv} human AI referral UV, LCP P75={lcp_p75 or 'OK'}.",
+        )
+    else:
+        add_check(
+            "observed_ai_signal",
+            "signal",
+            "warn",
+            "Low Observed AI Signal Yet",
+            f"30d observed: {edge_ai} AI edge crawls, {ai_ref_uv} human AI referral UV (LCP P75={lcp_p75 if lcp_p75 is not None else '—'} ms).",
+            rec_priority="medium",
+            rec_title="Grow AI crawl frequency & edge capture coverage",
+            rec_impact="+up to 18 Signal pts as crawls & AI citations arrive",
+            rec_action="Verify edge crawler reporting (/t/edge or Next.js middleware) and submit /sitemap.xml & /llms.txt.",
+        )
+
+    access_score = min(25, access_score)
+    schema_score = min(25, schema_score)
+    citability_score = min(25, citability_score)
+    signal_score = min(25, signal_score)
+    overall_score = access_score + schema_score + citability_score + signal_score
+
+    priority_rank = {"high": 0, "medium": 1, "low": 2}
+    recs.sort(key=lambda r: priority_rank.get(r["priority"], 9))
+
+    return {
+        "url": final_url,
+        "path": path,
+        "overall_score": overall_score,
+        "access_score": access_score,
+        "schema_score": schema_score,
+        "citability_score": citability_score,
+        "signal_score": signal_score,
+        "http_status": http_status,
+        "title": parsed["title"],
+        "meta_description": parsed["meta_description"],
+        "word_count": wc,
+        "schema_types": schema_types,
+        "bot_access": bot_access,
+        "checks": checks,
+        "recommendations": recs,
+        "metrics": {
+            "robots_status": robots_status,
+            "llms_status": llms_status,
+            "llms_chars": len(llms_body.strip()),
+            "sitemap_status": sitemap_status,
+            "h1_count": h1_count,
+            "h2_count": h2_count,
+            "tables": parsed["tables"],
+            "lists": parsed["lists"],
+            "edge_ai_crawls_30d": edge_ai,
+            "ai_ref_uv_30d": ai_ref_uv,
+            "clean_uv_30d": clean_uv_30d,
+            "lcp_p75_ms": lcp_p75,
+        },
+        "parsed_html": parsed,
+    }
+
+
+def _zone_match(keyword_lower: str, tokens: list[str], text: str) -> bool:
+    hay = (text or "").lower()
+    if not hay:
+        return False
+    if keyword_lower in hay:
+        return True
+    if not tokens:
+        return False
+    hits = sum(1 for t in tokens if t in hay)
+    return hits / len(tokens) >= 0.75
+
+
+def evaluate_keyword_on_page(keyword: str, parsed_html: dict[str, Any]) -> dict[str, Any]:
+    kw_lower = keyword.strip().lower()
+    tokens = [t for t in _WORD_RE.findall(kw_lower) if len(t) >= 2]
+
+    in_title = _zone_match(kw_lower, tokens, parsed_html.get("title", ""))
+    in_h1 = _zone_match(kw_lower, tokens, " ".join(parsed_html.get("h1s") or []))
+    in_meta = _zone_match(kw_lower, tokens, parsed_html.get("meta_description", ""))
+    in_headings = _zone_match(kw_lower, tokens, " ".join((parsed_html.get("h2s") or []) + (parsed_html.get("h3s") or [])))
+    in_body = _zone_match(kw_lower, tokens, parsed_html.get("body_text", ""))
+    in_schema = _zone_match(kw_lower, tokens, parsed_html.get("json_ld_raw", ""))
+
+    score = (
+        (30 if in_title else 0)
+        + (25 if in_h1 else 0)
+        + (15 if in_meta else 0)
+        + (15 if in_headings else 0)
+        + (10 if in_body else 0)
+        + (5 if in_schema else 0)
+    )
+
+    missing: list[str] = []
+    if not in_title:
+        missing.append("<title>")
+    if not in_h1:
+        missing.append("<h1>")
+    if not in_meta:
+        missing.append("meta description")
+    if not in_headings:
+        missing.append("H2/H3")
+    if not in_schema:
+        missing.append("JSON-LD")
+
+    if not missing and in_body:
+        suggestion = "Strong alignment across title, H1, metadata, and structured schema."
+    elif score == 0:
+        suggestion = f"Keyword not found in SSR HTML; add '{keyword}' cleanly to title, H1, and intro copy."
+    else:
+        suggestion = f"Add '{keyword}' naturally into {', '.join(missing[:3])} to strengthen ranking & AI relevance."
+
+    return {
+        "match_score": score,
+        "in_title": in_title,
+        "in_h1": in_h1,
+        "in_meta": in_meta,
+        "in_headings": in_headings,
+        "in_body": in_body,
+        "in_schema": in_schema,
+        "suggestion": suggestion,
+    }
+
+
+def extract_candidate_keywords(parsed_html: dict[str, Any], path: str = "/") -> list[dict[str, str]]:
+    candidates: list[tuple[str, str]] = []
+    title = parsed_html.get("title") or ""
+    for seg in re.split(r"[|—·\-:]", title):
+        candidates.append((seg, "commercial"))
+    for h1 in (parsed_html.get("h1s") or [])[:3]:
+        candidates.append((h1, "commercial"))
+    for h2 in (parsed_html.get("h2s") or [])[:6]:
+        candidates.append((h2, "informational"))
+
+    seen: set[str] = set()
+    results: list[dict[str, str]] = []
+    for raw, intent in candidates:
+        cleaned = re.sub(r"[^\w\s\u4e00-\u9fff-]", " ", raw)
+        cleaned = re.sub(r"\s+", " ", cleaned).strip()
+        if len(cleaned) < 4 or len(cleaned) > 64:
+            continue
+        words = cleaned.split()
+        if len(words) > 6:
+            cleaned = " ".join(words[:5])
+        key = cleaned.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        inferred_intent = intent
+        if any(q in key for q in ("how ", "what ", "why ", "guide", "docs")):
+            inferred_intent = "informational"
+        elif any(c in key for c in ("pricing", "tool", "generator", "converter", "compressor", "analytics")):
+            inferred_intent = "commercial"
+        results.append({
+            "keyword": cleaned,
+            "target_path": path or "/",
+            "intent": inferred_intent,
+        })
+        if len(results) >= 12:
+            break
+    return results

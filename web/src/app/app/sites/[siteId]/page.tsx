@@ -13,6 +13,7 @@ import { AdGuardSimulator } from '@/components/AdGuardSimulator';
 import { SessionTimelineDrawer } from '@/components/SessionTimelineDrawer';
 import { SocialProofCardModal } from '@/components/SocialProofCardModal';
 import { SiteFunnelsTab } from '@/components/site/SiteFunnelsTab';
+import { SiteGeoTab } from '@/components/site/SiteGeoTab';
 import { SiteIntegrateTab } from '@/components/site/SiteIntegrateTab';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, csvExportUrl, formatCompact, formatDuration } from '@/lib/api';
@@ -489,48 +490,8 @@ export default function SiteObservatoryPage({
         )}
 
         {/* TAB 5: AI & GEO RADAR */}
-        {tab === 'geo' && (
-          <div className="space-y-6">
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div className="panel overflow-hidden">
-                <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
-                  <h2 className="text-[15.5px] font-semibold">{tr('Edge AI & Search Crawlers', '边缘 AI 与搜索引擎爬虫')}</h2>
-                  <a href={csvExportUrl(siteId, 'crawlers', period)} className="btn-secondary text-[12px]">
-                    <Download className="h-3.5 w-3.5" />
-                    CSV
-                  </a>
-                </div>
-                <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
-                  {(crawlers?.edge_crawlers || []).map((c) => (
-                    <div key={c.crawler} className="flex items-center justify-between px-4 py-2.5">
-                      <div>
-                        <div className="font-semibold">{c.crawler}</div>
-                        <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">{c.category} · {c.unique_paths} paths</div>
-                      </div>
-                      <div className="tabular font-mono font-semibold text-[var(--spec-crawler)]">{c.hits} hits</div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              <div className="panel overflow-hidden">
-                <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
-                  <h2 className="text-[15.5px] font-semibold">{tr('AI Engine Human Referrals & Conversions', '大模型引用带来的人类访客与转化')}</h2>
-                </div>
-                <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
-                  {(crawlers?.ai_referrals || []).map((r) => (
-                    <div key={r.source} className="flex items-center justify-between px-4 py-2.5">
-                      <span className="font-semibold capitalize">{r.source}</span>
-                      <span className="tabular">
-                        {formatCompact(r.clean_uv)} UV ·{' '}
-                        <span className="font-semibold text-[var(--spec-human)]">{r.conversion_rate}% conv</span>
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            </div>
-          </div>
+        {tab === 'geo' && site && (
+          <SiteGeoTab site={site} period={period} crawlers={crawlers} />
         )}
 
         {/* TAB 6: RUNTIME HEALTH */}

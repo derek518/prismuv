@@ -5,6 +5,7 @@ import io
 import json
 import re
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
@@ -14,6 +15,13 @@ from pydantic import BaseModel, Field
 from prismuv_api.auth import generate_api_token
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
+from prismuv_api.geo_audit import (
+    evaluate_keyword_on_page,
+    extract_candidate_keywords,
+    parse_html_for_geo,
+    run_live_geo_audit,
+)
+from prismuv_api.plans import check_quota_or_402
 from prismuv_api.scheduler import sync_telemetry_to_autosite_hub
 from prismuv_api.security import safe_http_request, validate_public_http_url
 from prismuv_api.webhooks import send_single_webhook
@@ -84,6 +92,27 @@ class UpdateWebhookRequest(BaseModel):
     enabled: bool
 
 
+class GeoAuditRequest(BaseModel):
+    url: str | None = None
+
+
+class KeywordItemInput(BaseModel):
+    keyword: str = Field(min_length=1, max_length=120)
+    target_path: str = "/"
+    intent: Literal["commercial", "informational", "transactional", "navigational"] = "commercial"
+    target_country: str = "US"
+    search_volume: int | None = None
+
+
+class CreateKeywordsRequest(BaseModel):
+    keyword: str | None = None
+    target_path: str = "/"
+    intent: Literal["commercial", "informational", "transactional", "navigational"] = "commercial"
+    target_country: str = "US"
+    search_volume: int | None = None
+    items: list[KeywordItemInput] = Field(default_factory=list, max_length=50)
+
+
 def _require_write_token(user: dict[str, Any]) -> None:
     if user.get("token_scope") == "read":
         raise HTTPException(status_code=403, detail="Read-only API token cannot mutate resources")
@@ -127,6 +156,12 @@ def create_sites_router(
     ) -> dict[str, Any]:
         if user.get("token_scope") == "read":
             raise HTTPException(status_code=403, detail="Read-only API token cannot create sites")
+        check_quota_or_402(
+            user,
+            settings,
+            resource="sites",
+            current_count=len(repo.list_sites_for_user(user["id"])),
+        )
         clean_domains = [d.strip().lower().removeprefix("https://").removeprefix("http://").split("/")[0] for d in body.domains if d.strip()]
         if not clean_domains:
             raise HTTPException(status_code=400, detail="At least one domain is required")
@@ -549,6 +584,201 @@ def create_sites_router(
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
 
+    # ---------------- Phase 2: GEO Citability Audit & Keyword Monitor ----------------
+
+    def _site_default_url(site: dict[str, Any], path: str = "/") -> str:
+        domains = site.get("domains") or []
+        if not domains:
+            raise HTTPException(status_code=400, detail="Site has no configured domain")
+        raw_host = str(domains[0]).strip().removeprefix("https://").removeprefix("http://").split("/")[0]
+        norm_path = path if path.startswith("/") else f"/{path}"
+        return f"https://{raw_host}{norm_path}"
+
+    @router.get("/sites/{site_id}/geo/audits")
+    def list_site_geo_audits(
+        site_id: str,
+        limit: int = Query(default=15, ge=1, le=50),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=False)
+        return {"site_id": site_id, "audits": repo.list_geo_audits(site_id, limit=limit)}
+
+    @router.post("/sites/{site_id}/geo/audit")
+    def run_site_geo_audit(
+        site_id: str,
+        body: GeoAuditRequest | None = Body(default=None),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        check_quota_or_402(
+            user,
+            settings,
+            resource="geo_audits",
+            current_count=repo.count_user_geo_audits_today(user["id"]),
+        )
+        raw_url = (body.url if body and body.url else "").strip()
+        if not raw_url:
+            raw_url = _site_default_url(site, "/")
+        elif not raw_url.startswith(("http://", "https://")):
+            raw_url = f"https://{raw_url}"
+        target_url = validate_public_http_url(raw_url)
+        target_path = urlparse(target_url).path or "/"
+        telemetry = repo.get_site_geo_telemetry(site_id, target_path)
+        try:
+            audit = run_live_geo_audit(target_url, telemetry=telemetry)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not fetch target page: {exc}") from exc
+        saved = repo.save_geo_audit(site_id, audit)
+        return {"audit": saved}
+
+    @router.get("/sites/{site_id}/keywords")
+    def list_site_keywords(
+        site_id: str,
+        period: str = Query(default="30d"),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=False)
+        return {"site_id": site_id, "period": period, "keywords": repo.list_site_keywords(site_id, period=period)}
+
+    @router.post("/sites/{site_id}/keywords", status_code=201)
+    def add_site_keywords(
+        site_id: str,
+        body: CreateKeywordsRequest,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        raw_items: list[dict[str, Any]] = [item.model_dump() for item in body.items]
+        if body.keyword and body.keyword.strip():
+            raw_items.append({
+                "keyword": body.keyword.strip(),
+                "target_path": body.target_path,
+                "intent": body.intent,
+                "target_country": body.target_country,
+                "search_volume": body.search_volume,
+            })
+        if not raw_items:
+            raise HTTPException(status_code=400, detail="Provide keyword or items list")
+        check_quota_or_402(
+            user,
+            settings,
+            resource="keywords",
+            current_count=repo.count_site_keywords(site_id),
+            adding=len(raw_items),
+        )
+        created = repo.upsert_site_keywords(site_id, raw_items)
+        return {"keywords": created}
+
+    @router.delete("/sites/{site_id}/keywords/{keyword_id}")
+    def remove_site_keyword(
+        site_id: str,
+        keyword_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        if not repo.delete_site_keyword(site_id, keyword_id):
+            raise HTTPException(status_code=404, detail="Keyword not found")
+        return {"deleted": True}
+
+    @router.post("/sites/{site_id}/keywords/check")
+    def check_site_keywords(
+        site_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+        kw_rows = repo.list_site_keywords(site_id, period="30d")
+        if not kw_rows:
+            return {"checked": 0, "keywords": []}
+
+        parsed_cache: dict[str, dict[str, Any] | None] = {}
+        unique_paths: list[str] = []
+        for row in kw_rows:
+            p = row["target_path"] or "/"
+            if p not in unique_paths:
+                unique_paths.append(p)
+            if len(unique_paths) >= 20:
+                break
+
+        for p in unique_paths:
+            try:
+                url = validate_public_http_url(_site_default_url(site, p))
+                resp = safe_http_request(
+                    "GET",
+                    url,
+                    headers={"User-Agent": "PrismUV-GEO-Auditor/2.0 (+https://prismuv.com)"},
+                    timeout=6.0,
+                )
+                parsed_cache[p] = parse_html_for_geo(resp.text) if resp.status_code < 400 else None
+            except HTTPException:
+                raise
+            except Exception:
+                parsed_cache[p] = None
+
+        checked = 0
+        for row in kw_rows:
+            p = row["target_path"] or "/"
+            parsed = parsed_cache.get(p)
+            if not parsed:
+                continue
+            ev = evaluate_keyword_on_page(row["keyword"], parsed)
+            repo.save_keyword_snapshot(
+                row["id"],
+                site_id,
+                match_score=ev["match_score"],
+                signals=ev,
+                metrics=row,
+            )
+            checked += 1
+
+        return {"checked": checked, "keywords": repo.list_site_keywords(site_id, period="30d")}
+
+    @router.post("/sites/{site_id}/keywords/discover")
+    def discover_site_keywords(
+        site_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=False)
+        candidate_paths = ["/"]
+        try:
+            for pg in repo.get_site_pages(site_id, period="30d", limit=3):
+                p = pg.get("path") or "/"
+                if p not in candidate_paths:
+                    candidate_paths.append(p)
+        except Exception:
+            pass
+
+        existing = {row["keyword"].lower() for row in repo.list_site_keywords(site_id, period="30d")}
+        seen: set[str] = set(existing)
+        suggestions: list[dict[str, str]] = []
+
+        for p in candidate_paths[:4]:
+            try:
+                url = validate_public_http_url(_site_default_url(site, p))
+                resp = safe_http_request(
+                    "GET",
+                    url,
+                    headers={"User-Agent": "PrismUV-GEO-Auditor/2.0 (+https://prismuv.com)"},
+                    timeout=6.0,
+                )
+                if resp.status_code >= 400:
+                    continue
+                parsed = parse_html_for_geo(resp.text)
+                for cand in extract_candidate_keywords(parsed, path=p):
+                    key = cand["keyword"].lower()
+                    if key not in seen:
+                        seen.add(key)
+                        suggestions.append(cand)
+            except HTTPException:
+                raise
+            except Exception:
+                continue
+        return {"site_id": site_id, "suggestions": suggestions[:20]}
+
     # ---------------- Webhooks ----------------
 
     @router.get("/webhooks")
@@ -561,6 +791,12 @@ def create_sites_router(
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
         _require_write_token(user)
+        check_quota_or_402(
+            user,
+            settings,
+            resource="webhooks",
+            current_count=len(repo.list_webhooks(user["id"])),
+        )
         if body.site_id:
             require_site_access(body.site_id, user, write=True)
         clean_url = validate_public_http_url(body.url)

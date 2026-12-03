@@ -9,9 +9,60 @@ from apscheduler.triggers.cron import CronTrigger
 
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
+from prismuv_api.geo_audit import evaluate_keyword_on_page, parse_html_for_geo
+from prismuv_api.security import safe_http_request, validate_public_http_url
 from prismuv_api.webhooks import dispatch_webhooks_for_event
 
 logger = logging.getLogger(__name__)
+
+
+def refresh_daily_keyword_snapshots(repo: PrismRepository) -> int:
+    list_fn = getattr(repo, "list_all_active_sites_with_keywords", None)
+    if not list_fn:
+        return 0
+    total_checked = 0
+    for site in list_fn():
+        site_id = site["site_id"]
+        domains = site.get("domains") or []
+        if not domains:
+            continue
+        raw_host = str(domains[0]).strip().removeprefix("https://").removeprefix("http://").split("/")[0]
+        if not raw_host:
+            continue
+        try:
+            rows = repo.list_site_keywords(site_id, period="30d")
+            parsed_cache: dict[str, dict | None] = {}
+            for row in rows[:50]:
+                p = row.get("target_path") or "/"
+                if not p.startswith("/"):
+                    p = f"/{p}"
+                if p not in parsed_cache:
+                    try:
+                        url = validate_public_http_url(f"https://{raw_host}{p}")
+                        resp = safe_http_request(
+                            "GET",
+                            url,
+                            headers={"User-Agent": "PrismUV-GEO-Auditor/2.0 (+https://prismuv.com)"},
+                            timeout=6.0,
+                        )
+                        parsed_cache[p] = parse_html_for_geo(resp.text) if resp.status_code < 400 else None
+                    except Exception:
+                        parsed_cache[p] = None
+                parsed = parsed_cache.get(p)
+                if not parsed:
+                    continue
+                ev = evaluate_keyword_on_page(row["keyword"], parsed)
+                repo.save_keyword_snapshot(
+                    row["id"],
+                    site_id,
+                    match_score=ev["match_score"],
+                    signals=ev,
+                    metrics=row,
+                )
+                total_checked += 1
+        except Exception:
+            logger.exception("Daily keyword check failed for site=%s", site_id)
+    return total_checked
 
 
 def sync_telemetry_to_autosite_hub(repo: PrismRepository, settings: Settings) -> int:
@@ -63,6 +114,7 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
         next_month = datetime.now(timezone.utc) + timedelta(days=32)
         repo.ensure_partition_for(next_month)
         synced = sync_telemetry_to_autosite_hub(repo, settings)
+        kw_checked = refresh_daily_keyword_snapshots(repo)
         for item in repo.get_daily_digest_summaries():
             dispatch_webhooks_for_event(
                 repo,
@@ -75,7 +127,7 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
                 ),
                 extra=item,
             )
-        logger.info("Daily maintenance completed: clusters=%s autosite_synced=%s", clusters, synced)
+        logger.info("Daily maintenance completed: clusters=%s autosite_synced=%s keywords=%s", clusters, synced, kw_checked)
     except Exception:
         logger.exception("Daily maintenance failed")
 

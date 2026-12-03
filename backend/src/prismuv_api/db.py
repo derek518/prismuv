@@ -2620,3 +2620,475 @@ class PrismRepository:
 
         self.refresh_rollups(days_back=2)
         return {"events_seeded": len(rows), "edge_crawls_seeded": sum(x[4] for x in ai_bots)}
+
+    # ---------------- Phase 2: Billing & Quota Usage ----------------
+
+    def get_user_by_id(self, user_id: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT id::text AS id, email, name, avatar_url, plan, role,
+                       stripe_customer_id, stripe_subscription_id,
+                       COALESCE(subscription_status, 'inactive') AS subscription_status,
+                       plan_period_end, created_at
+                FROM users
+                WHERE id = %s::uuid
+                """,
+                (user_id,),
+            ).fetchone()
+
+    def get_user_by_stripe_customer(self, customer_id: str) -> dict[str, Any] | None:
+        if not customer_id:
+            return None
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT id::text AS id, email, name, avatar_url, plan, role,
+                       stripe_customer_id, stripe_subscription_id,
+                       COALESCE(subscription_status, 'inactive') AS subscription_status,
+                       plan_period_end, created_at
+                FROM users
+                WHERE stripe_customer_id = %s
+                """,
+                (customer_id,),
+            ).fetchone()
+
+    def update_user_billing(
+        self,
+        user_id: str,
+        *,
+        plan: str | None = None,
+        stripe_customer_id: str | None = None,
+        stripe_subscription_id: str | None = None,
+        subscription_status: str | None = None,
+        plan_period_end: datetime | None = None,
+        clear_subscription: bool = False,
+    ) -> dict[str, Any] | None:
+        clauses: list[str] = []
+        vals: list[Any] = []
+        if plan is not None:
+            clauses.append("plan = %s")
+            vals.append(plan)
+        if stripe_customer_id is not None:
+            clauses.append("stripe_customer_id = %s")
+            vals.append(stripe_customer_id)
+        if clear_subscription:
+            clauses.append("stripe_subscription_id = NULL")
+        elif stripe_subscription_id is not None:
+            clauses.append("stripe_subscription_id = %s")
+            vals.append(stripe_subscription_id)
+        if subscription_status is not None:
+            clauses.append("subscription_status = %s")
+            vals.append(subscription_status)
+        if plan_period_end is not None:
+            clauses.append("plan_period_end = %s")
+            vals.append(plan_period_end)
+        if not clauses:
+            return self.get_user_by_id(user_id)
+        vals.append(user_id)
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                f"""
+                UPDATE users SET {', '.join(clauses)}
+                WHERE id = %s::uuid
+                RETURNING id::text AS id, email, name, avatar_url, plan, role,
+                          stripe_customer_id, stripe_subscription_id, subscription_status, plan_period_end
+                """,
+                tuple(vals),
+            ).fetchone()
+            conn.commit()
+        return row
+
+    def record_billing_event(
+        self,
+        stripe_event_id: str,
+        event_type: str,
+        user_id: str | None,
+        payload: dict[str, Any],
+    ) -> bool:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO billing_events (stripe_event_id, event_type, user_id, payload)
+                VALUES (%s, %s, %s::uuid, %s::jsonb)
+                ON CONFLICT (stripe_event_id) DO NOTHING
+                RETURNING stripe_event_id
+                """,
+                (stripe_event_id, event_type, user_id, json.dumps(payload)),
+            ).fetchone()
+            conn.commit()
+        return row is not None
+
+    def get_user_usage(self, user_id: str) -> dict[str, int]:
+        month_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        with self.pool.connection() as conn:
+            sites_cnt = conn.execute(
+                "SELECT COUNT(*)::int AS c FROM sites WHERE owner_user_id = %s::uuid AND status = 'active'",
+                (user_id,),
+            ).fetchone()["c"]
+            events_cnt = conn.execute(
+                """
+                SELECT COUNT(*)::int AS c
+                FROM events e
+                JOIN sites s ON s.site_id = e.site_id
+                WHERE s.owner_user_id = %s::uuid AND s.status = 'active' AND e.ts >= %s
+                """,
+                (user_id, month_start),
+            ).fetchone()["c"]
+            kw_cnt = conn.execute(
+                """
+                SELECT COUNT(*)::int AS c
+                FROM site_keywords k
+                JOIN sites s ON s.site_id = k.site_id
+                WHERE s.owner_user_id = %s::uuid AND s.status = 'active'
+                """,
+                (user_id,),
+            ).fetchone()["c"]
+            audits_cnt = conn.execute(
+                """
+                SELECT COUNT(*)::int AS c
+                FROM geo_audits g
+                JOIN sites s ON s.site_id = g.site_id
+                WHERE s.owner_user_id = %s::uuid AND g.created_at >= CURRENT_DATE
+                """,
+                (user_id,),
+            ).fetchone()["c"]
+            wh_cnt = conn.execute(
+                "SELECT COUNT(*)::int AS c FROM webhooks WHERE user_id = %s::uuid",
+                (user_id,),
+            ).fetchone()["c"]
+        return {
+            "sites": int(sites_cnt),
+            "monthly_events": int(events_cnt),
+            "keywords": int(kw_cnt),
+            "geo_audits_today": int(audits_cnt),
+            "webhooks": int(wh_cnt),
+        }
+
+    def count_site_keywords(self, site_id: str) -> int:
+        with self.pool.connection() as conn:
+            return int(
+                conn.execute("SELECT COUNT(*)::int AS c FROM site_keywords WHERE site_id = %s", (site_id,)).fetchone()["c"]
+            )
+
+    def count_user_geo_audits_today(self, user_id: str) -> int:
+        with self.pool.connection() as conn:
+            return int(
+                conn.execute(
+                    """
+                    SELECT COUNT(*)::int AS c
+                    FROM geo_audits g
+                    JOIN sites s ON s.site_id = g.site_id
+                    WHERE s.owner_user_id = %s::uuid AND g.created_at >= CURRENT_DATE
+                    """,
+                    (user_id,),
+                ).fetchone()["c"]
+            )
+
+    # ---------------- Phase 2: GEO Citability Audits ----------------
+
+    def get_site_geo_telemetry(self, site_id: str, path: str = "/") -> dict[str, Any]:
+        since = datetime.now(timezone.utc) - timedelta(days=30)
+        norm_path = path if path.startswith("/") else f"/{path}"
+        with self.pool.connection() as conn:
+            if norm_path == "/":
+                edge_ai = conn.execute(
+                    """
+                    SELECT COUNT(*)::int AS c FROM edge_crawls
+                    WHERE site_id = %s AND crawler_category IN ('ai_search', 'ai_training') AND ts >= %s
+                    """,
+                    (site_id, since),
+                ).fetchone()["c"]
+                ev_stats = conn.execute(
+                    """
+                    SELECT
+                        COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean' AND ai_ref_source IS NOT NULL)::int AS ai_ref_uv,
+                        COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean')::int AS clean_uv,
+                        percentile_cont(0.75) WITHIN GROUP (ORDER BY lcp_ms) FILTER (WHERE lcp_ms IS NOT NULL)::int AS lcp_p75
+                    FROM events
+                    WHERE site_id = %s AND ts >= %s
+                    """,
+                    (site_id, since),
+                ).fetchone() or {}
+            else:
+                edge_ai = conn.execute(
+                    """
+                    SELECT COUNT(*)::int AS c FROM edge_crawls
+                    WHERE site_id = %s AND path = %s AND crawler_category IN ('ai_search', 'ai_training') AND ts >= %s
+                    """,
+                    (site_id, norm_path, since),
+                ).fetchone()["c"]
+                ev_stats = conn.execute(
+                    """
+                    SELECT
+                        COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean' AND ai_ref_source IS NOT NULL)::int AS ai_ref_uv,
+                        COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean')::int AS clean_uv,
+                        percentile_cont(0.75) WITHIN GROUP (ORDER BY lcp_ms) FILTER (WHERE lcp_ms IS NOT NULL)::int AS lcp_p75
+                    FROM events
+                    WHERE site_id = %s AND path = %s AND ts >= %s
+                    """,
+                    (site_id, norm_path, since),
+                ).fetchone() or {}
+        return {
+            "edge_ai_crawls_30d": int(edge_ai or 0),
+            "ai_ref_uv_30d": int(ev_stats.get("ai_ref_uv") or 0),
+            "clean_uv_30d": int(ev_stats.get("clean_uv") or 0),
+            "lcp_p75_ms": ev_stats.get("lcp_p75"),
+        }
+
+    def save_geo_audit(self, site_id: str, audit: dict[str, Any]) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO geo_audits (
+                    site_id, url, path, overall_score, access_score, schema_score,
+                    citability_score, signal_score, http_status, title, meta_description,
+                    word_count, schema_types, bot_access, checks, recommendations, metrics
+                )
+                VALUES (
+                    %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s,
+                    %s::jsonb, %s::jsonb, %s::jsonb, %s::jsonb, %s::jsonb
+                )
+                RETURNING id::text AS id, site_id, url, path, overall_score, access_score,
+                          schema_score, citability_score, signal_score, http_status, title,
+                          meta_description, word_count, schema_types, bot_access, checks,
+                          recommendations, metrics, created_at
+                """,
+                (
+                    site_id,
+                    audit["url"],
+                    audit.get("path") or "/",
+                    int(audit["overall_score"]),
+                    int(audit["access_score"]),
+                    int(audit["schema_score"]),
+                    int(audit["citability_score"]),
+                    int(audit["signal_score"]),
+                    int(audit.get("http_status") or 0),
+                    (audit.get("title") or "")[:300],
+                    (audit.get("meta_description") or "")[:500],
+                    int(audit.get("word_count") or 0),
+                    json.dumps(audit.get("schema_types") or []),
+                    json.dumps(audit.get("bot_access") or {}),
+                    json.dumps(audit.get("checks") or []),
+                    json.dumps(audit.get("recommendations") or []),
+                    json.dumps(audit.get("metrics") or {}),
+                ),
+            ).fetchone()
+            conn.commit()
+        assert row is not None
+        return {**row, "created_at": row["created_at"].isoformat()}
+
+    def list_geo_audits(self, site_id: str, limit: int = 15) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT id::text AS id, site_id, url, path, overall_score, access_score,
+                       schema_score, citability_score, signal_score, http_status, title,
+                       meta_description, word_count, schema_types, bot_access, checks,
+                       recommendations, metrics, created_at
+                FROM geo_audits
+                WHERE site_id = %s
+                ORDER BY created_at DESC
+                LIMIT %s
+                """,
+                (site_id, limit),
+            ).fetchall()
+        return [{**r, "created_at": r["created_at"].isoformat()} for r in rows]
+
+    # ---------------- Phase 2: Keyword & AI Citation Monitor ----------------
+
+    def list_site_keywords(self, site_id: str, period: str = "30d") -> list[dict[str, Any]]:
+        start, end, _, _, _ = resolve_period(period)
+        site = self.get_site(site_id)
+        goal_ev = (site or {}).get("primary_goal_event") or "tool_run_success"
+        with self.pool.connection() as conn:
+            kw_rows = conn.execute(
+                """
+                SELECT id::text AS id, site_id, keyword, target_path, intent, target_country,
+                       search_volume, last_match_score, last_checked_at, last_signals, created_at
+                FROM site_keywords
+                WHERE site_id = %s
+                ORDER BY created_at DESC
+                """,
+                (site_id,),
+            ).fetchall()
+            if not kw_rows:
+                return []
+
+            path_stats = conn.execute(
+                """
+                SELECT path,
+                       COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean')::int AS clean_uv,
+                       COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean' AND channel_group = 'Organic Search')::int AS organic_uv,
+                       COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean' AND ai_ref_source IS NOT NULL)::int AS ai_ref_uv,
+                       COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean' AND event = %s)::int AS conversions
+                FROM events
+                WHERE site_id = %s AND ts >= %s AND ts <= %s
+                GROUP BY path
+                """,
+                (goal_ev, site_id, start, end),
+            ).fetchall()
+            stats_by_path = {r["path"]: r for r in path_stats}
+
+            crawl_rows = conn.execute(
+                """
+                SELECT path, COUNT(*)::int AS hits
+                FROM edge_crawls
+                WHERE site_id = %s AND crawler_category IN ('ai_search', 'ai_training')
+                  AND ts >= %s AND ts <= %s
+                GROUP BY path
+                """,
+                (site_id, start, end),
+            ).fetchall()
+            crawls_by_path = {r["path"]: int(r["hits"]) for r in crawl_rows}
+
+            snap_rows = conn.execute(
+                """
+                SELECT keyword_id::text AS keyword_id, match_score
+                FROM (
+                    SELECT keyword_id, match_score,
+                           ROW_NUMBER() OVER (PARTITION BY keyword_id ORDER BY day DESC) AS rn
+                    FROM keyword_snapshots
+                    WHERE site_id = %s
+                ) t
+                WHERE rn = 2
+                """,
+                (site_id,),
+            ).fetchall()
+            prev_score_map = {r["keyword_id"]: int(r["match_score"]) for r in snap_rows}
+
+        out: list[dict[str, Any]] = []
+        for k in kw_rows:
+            p = k["target_path"] or "/"
+            if not p.startswith("/"):
+                p = f"/{p}"
+            st = stats_by_path.get(p, {})
+            clean_uv = int(st.get("clean_uv") or 0)
+            conversions = int(st.get("conversions") or 0)
+            conv_rate = round((conversions / clean_uv) * 100.0, 2) if clean_uv > 0 else 0.0
+            cur_score = k["last_match_score"]
+            prev_score = prev_score_map.get(k["id"])
+            delta = (int(cur_score) - int(prev_score)) if (cur_score is not None and prev_score is not None) else None
+            out.append({
+                "id": k["id"],
+                "site_id": k["site_id"],
+                "keyword": k["keyword"],
+                "target_path": p,
+                "intent": k["intent"],
+                "target_country": k["target_country"],
+                "search_volume": k["search_volume"],
+                "last_match_score": cur_score,
+                "match_delta": delta,
+                "last_checked_at": k["last_checked_at"].isoformat() if k["last_checked_at"] else None,
+                "last_signals": k["last_signals"] or {},
+                "clean_uv": clean_uv,
+                "organic_uv": int(st.get("organic_uv") or 0),
+                "ai_ref_uv": int(st.get("ai_ref_uv") or 0),
+                "ai_crawl_hits": crawls_by_path.get(p, 0),
+                "conversions": conversions,
+                "conversion_rate": conv_rate,
+                "created_at": k["created_at"].isoformat(),
+            })
+        return out
+
+    def upsert_site_keywords(self, site_id: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        inserted_ids: list[str] = []
+        with self.pool.connection() as conn:
+            for item in items:
+                kw = str(item.get("keyword") or "").strip()
+                if not kw:
+                    continue
+                tpath = str(item.get("target_path") or "/").strip() or "/"
+                if not tpath.startswith("/"):
+                    tpath = f"/{tpath}"
+                intent = str(item.get("intent") or "commercial").strip()[:32]
+                country = str(item.get("target_country") or "US").strip().upper()[:8] or "US"
+                vol = item.get("search_volume")
+                row = conn.execute(
+                    """
+                    INSERT INTO site_keywords (site_id, keyword, target_path, intent, target_country, search_volume)
+                    VALUES (%s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (site_id, keyword) DO UPDATE SET
+                        target_path = EXCLUDED.target_path,
+                        intent = EXCLUDED.intent,
+                        target_country = EXCLUDED.target_country,
+                        search_volume = COALESCE(EXCLUDED.search_volume, site_keywords.search_volume)
+                    RETURNING id::text AS id
+                    """,
+                    (site_id, kw[:120], tpath[:200], intent, country, vol),
+                ).fetchone()
+                if row:
+                    inserted_ids.append(row["id"])
+            conn.commit()
+        all_kws = self.list_site_keywords(site_id, period="30d")
+        id_set = set(inserted_ids)
+        return [k for k in all_kws if k["id"] in id_set]
+
+    def delete_site_keyword(self, site_id: str, keyword_id: str) -> bool:
+        with self.pool.connection() as conn:
+            cur = conn.execute("DELETE FROM site_keywords WHERE site_id = %s AND id = %s::uuid", (site_id, keyword_id))
+            conn.commit()
+            return cur.rowcount > 0
+
+    def save_keyword_snapshot(
+        self,
+        keyword_id: str,
+        site_id: str,
+        *,
+        match_score: int,
+        signals: dict[str, Any],
+        metrics: dict[str, Any],
+    ) -> None:
+        today_utc = datetime.now(timezone.utc).date()
+        with self.pool.connection() as conn:
+            conn.execute(
+                """
+                UPDATE site_keywords
+                SET last_match_score = %s, last_checked_at = NOW(), last_signals = %s::jsonb
+                WHERE id = %s::uuid AND site_id = %s
+                """,
+                (int(match_score), json.dumps(signals), keyword_id, site_id),
+            )
+            conn.execute(
+                """
+                INSERT INTO keyword_snapshots (
+                    keyword_id, site_id, day, match_score, clean_uv, organic_uv,
+                    ai_ref_uv, ai_crawl_hits, conversions, conversion_rate, details
+                )
+                VALUES (%s::uuid, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s::jsonb)
+                ON CONFLICT (keyword_id, day) DO UPDATE SET
+                    match_score = EXCLUDED.match_score,
+                    clean_uv = EXCLUDED.clean_uv,
+                    organic_uv = EXCLUDED.organic_uv,
+                    ai_ref_uv = EXCLUDED.ai_ref_uv,
+                    ai_crawl_hits = EXCLUDED.ai_crawl_hits,
+                    conversions = EXCLUDED.conversions,
+                    conversion_rate = EXCLUDED.conversion_rate,
+                    details = EXCLUDED.details
+                """,
+                (
+                    keyword_id,
+                    site_id,
+                    today_utc,
+                    int(match_score),
+                    int(metrics.get("clean_uv") or 0),
+                    int(metrics.get("organic_uv") or 0),
+                    int(metrics.get("ai_ref_uv") or 0),
+                    int(metrics.get("ai_crawl_hits") or 0),
+                    int(metrics.get("conversions") or 0),
+                    float(metrics.get("conversion_rate") or 0.0),
+                    json.dumps(signals),
+                ),
+            )
+            conn.commit()
+
+    def list_all_active_sites_with_keywords(self) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT DISTINCT s.site_id, s.domains
+                FROM sites s
+                JOIN site_keywords k ON k.site_id = s.site_id
+                WHERE s.status = 'active'
+                """
+            ).fetchall()

@@ -39,6 +39,9 @@ class FakeRepo:
         self.funnels: dict[str, dict[str, Any]] = {}
         self.goals: dict[str, dict[str, Any]] = {}
         self.webhooks: dict[str, dict[str, Any]] = {}
+        self.billing_events: set[str] = set()
+        self.geo_audits: dict[str, list[dict[str, Any]]] = {}
+        self.site_keywords: dict[str, dict[str, dict[str, Any]]] = {}
 
     def close(self) -> None:
         pass
@@ -153,7 +156,28 @@ class FakeRepo:
         return None
 
     def list_sites_for_user(self, user_id: str) -> list[dict[str, Any]]:
-        return [s for s in self.sites.values() if s["owner_user_id"] == user_id]
+        return [s for s in self.sites.values() if s["owner_user_id"] == user_id and s.get("status", "active") == "active"]
+
+    def create_site(self, **kwargs: Any) -> dict[str, Any]:
+        sid = kwargs["site_id"]
+        site = {
+            "site_id": sid,
+            "owner_user_id": kwargs["owner_user_id"],
+            "name": kwargs["name"],
+            "domains": kwargs["domains"],
+            "timezone": kwargs.get("timezone_name", "UTC"),
+            "group_tag": kwargs.get("group_tag", "Default"),
+            "adguard_mode": kwargs.get("adguard_mode", "shadow"),
+            "adguard_config": {},
+            "adclient": kwargs.get("adclient", ""),
+            "public_share_slug": kwargs.get("public_share_slug"),
+            "public_share_enabled": bool(kwargs.get("public_share_enabled")),
+            "primary_goal_event": kwargs.get("primary_goal_event", "tool_run_success"),
+            "autosite_sync_enabled": bool(kwargs.get("autosite_sync_enabled")),
+            "status": "active",
+        }
+        self.sites[sid] = site
+        return site
 
     def get_site(self, site_id: str) -> dict[str, Any] | None:
         return self.sites.get(site_id)
@@ -376,6 +400,121 @@ class FakeRepo:
 
     def get_site_errors(self, site_id: str, period: str = "7d") -> dict[str, Any]:
         return {"site_id": site_id, "period": period, "errors": [{"id": 1, "release_tag": "v1.0.2", "path": "/tools/merge-pdf", "message": "TypeError: foo", "occurrences": 3, "status": "open", "last_seen_at": "2026-12-02T17:00:00+00:00"}], "vitals": {"lcp_p75": 980, "inp_p75": 42, "cls_p75": 0.02}, "vitals_by_release": [], "releases": []}
+
+    # ---- Phase 2: Billing, GEO Audits & Keywords Stubs ----
+
+    def get_user_by_id(self, user_id: str) -> dict[str, Any] | None:
+        for u in self.users.values():
+            if u["id"] == user_id:
+                return u
+        return None
+
+    def get_user_by_stripe_customer(self, customer_id: str) -> dict[str, Any] | None:
+        for u in self.users.values():
+            if u.get("stripe_customer_id") == customer_id:
+                return u
+        return None
+
+    def update_user_billing(self, user_id: str, **kwargs: Any) -> dict[str, Any] | None:
+        u = self.get_user_by_id(user_id)
+        if not u:
+            return None
+        for k in ("plan", "stripe_customer_id", "subscription_status"):
+            if kwargs.get(k) is not None:
+                u[k] = kwargs[k]
+        if kwargs.get("clear_subscription"):
+            u["stripe_subscription_id"] = None
+        elif kwargs.get("stripe_subscription_id") is not None:
+            u["stripe_subscription_id"] = kwargs["stripe_subscription_id"]
+        if kwargs.get("plan_period_end") is not None:
+            u["plan_period_end"] = kwargs["plan_period_end"]
+        return u
+
+    def record_billing_event(self, stripe_event_id: str, event_type: str, user_id: str | None, payload: dict[str, Any]) -> bool:
+        if stripe_event_id in self.billing_events:
+            return False
+        self.billing_events.add(stripe_event_id)
+        return True
+
+    def get_user_usage(self, user_id: str) -> dict[str, int]:
+        user_sites = {s["site_id"] for s in self.list_sites_for_user(user_id)}
+        return {
+            "sites": len(user_sites),
+            "monthly_events": sum(1 for e in self.events if e.get("site_id") in user_sites),
+            "keywords": sum(len(self.site_keywords.get(sid, {})) for sid in user_sites),
+            "geo_audits_today": sum(len(self.geo_audits.get(sid, [])) for sid in user_sites),
+            "webhooks": len(self.list_webhooks(user_id)),
+        }
+
+    def count_site_keywords(self, site_id: str) -> int:
+        return len(self.site_keywords.get(site_id, {}))
+
+    def count_user_geo_audits_today(self, user_id: str) -> int:
+        user_sites = {s["site_id"] for s in self.list_sites_for_user(user_id)}
+        return sum(len(self.geo_audits.get(sid, [])) for sid in user_sites)
+
+    def get_site_geo_telemetry(self, site_id: str, path: str = "/") -> dict[str, Any]:
+        return {"edge_ai_crawls_30d": 12, "ai_ref_uv_30d": 6, "clean_uv_30d": 120, "lcp_p75_ms": 1150}
+
+    def save_geo_audit(self, site_id: str, audit: dict[str, Any]) -> dict[str, Any]:
+        arr = self.geo_audits.setdefault(site_id, [])
+        rec = {
+            "id": f"geo-{len(arr) + 1}",
+            "site_id": site_id,
+            **{k: v for k, v in audit.items() if k != "parsed_html"},
+            "created_at": "2026-12-03T07:00:00+00:00",
+        }
+        arr.insert(0, rec)
+        return rec
+
+    def list_geo_audits(self, site_id: str, limit: int = 15) -> list[dict[str, Any]]:
+        return (self.geo_audits.get(site_id) or [])[:limit]
+
+    def list_site_keywords(self, site_id: str, period: str = "30d") -> list[dict[str, Any]]:
+        return list((self.site_keywords.get(site_id) or {}).values())
+
+    def upsert_site_keywords(self, site_id: str, items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        bucket = self.site_keywords.setdefault(site_id, {})
+        out: list[dict[str, Any]] = []
+        for item in items:
+            kw_text = str(item.get("keyword") or "").strip()
+            if not kw_text:
+                continue
+            existing = next((v for v in bucket.values() if v["keyword"].lower() == kw_text.lower()), None)
+            kid = existing["id"] if existing else f"kw-{len(bucket) + 1}"
+            rec = {
+                "id": kid,
+                "site_id": site_id,
+                "keyword": kw_text,
+                "target_path": item.get("target_path") or "/",
+                "intent": item.get("intent") or "commercial",
+                "target_country": item.get("target_country") or "US",
+                "search_volume": item.get("search_volume"),
+                "last_match_score": existing["last_match_score"] if existing else None,
+                "match_delta": None,
+                "last_checked_at": existing["last_checked_at"] if existing else None,
+                "last_signals": existing["last_signals"] if existing else {},
+                "clean_uv": 24,
+                "organic_uv": 11,
+                "ai_ref_uv": 5,
+                "ai_crawl_hits": 8,
+                "conversions": 4,
+                "conversion_rate": 16.7,
+                "created_at": "2026-12-03T07:00:00+00:00",
+            }
+            bucket[kid] = rec
+            out.append(rec)
+        return out
+
+    def delete_site_keyword(self, site_id: str, keyword_id: str) -> bool:
+        return (self.site_keywords.get(site_id) or {}).pop(keyword_id, None) is not None
+
+    def save_keyword_snapshot(self, keyword_id: str, site_id: str, *, match_score: int, signals: dict[str, Any], metrics: dict[str, Any]) -> None:
+        rec = (self.site_keywords.get(site_id) or {}).get(keyword_id)
+        if rec:
+            rec["last_match_score"] = match_score
+            rec["last_checked_at"] = "2026-12-03T07:05:00+00:00"
+            rec["last_signals"] = signals
 
 
 def test_scoring_layers_and_crawlers() -> None:
@@ -708,3 +847,203 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
             ).status_code
             == 409
         )
+
+
+def test_geo_audit_scoring_and_robots_parser() -> None:
+    import socket as _socket
+    from unittest.mock import MagicMock, patch
+    from prismuv_api.geo_audit import parse_robots_txt, run_live_geo_audit
+
+    robots_allow = "User-agent: *\nAllow: /\nUser-agent: GPTBot\nAllow: /\n"
+    parsed_allow = parse_robots_txt(robots_allow)
+    assert parsed_allow["GPTBot"] == "allowed"
+    assert parsed_allow["OAI-SearchBot"] == "allowed"
+
+    robots_block = "User-agent: GPTBot\nDisallow: /\nUser-agent: ClaudeBot\nDisallow: /\n"
+    parsed_block = parse_robots_txt(robots_block)
+    assert parsed_block["GPTBot"] == "blocked"
+    assert parsed_block["ClaudeBot"] == "blocked"
+    assert parsed_block["Googlebot"] == "default_allowed"
+
+    rich_words = " ".join(["optical analytics telemetry human verification"] * 45)
+    rich_html = f"""<!doctype html>
+<html><head>
+<title>Optical Web Analytics & AI Search GEO Radar Engine</title>
+<meta name="description" content="Separate real humans from headless bots and monitor AI citation crawlers without sacrificing performance or privacy." />
+<link rel="canonical" href="https://example.com/" />
+<meta property="og:title" content="PrismUV" />
+<meta property="og:description" content="Optical Analytics" />
+<script type="application/ld+json">{{"@context":"https://schema.org","@type":"SoftwareApplication","name":"PrismUV"}}</script>
+</head><body>
+<h1>Optical Web Analytics & AI Search GEO Radar</h1>
+<h2>How optical purity filtering works?</h2>
+<h2>Why AI crawlers require SSR copy?</h2>
+<ul><li>Clean Human UV</li><li>Edge Crawler Logs</li></ul>
+<p>{rich_words}</p>
+</body></html>"""
+
+    thin_html = "<!doctype html><html><head><title>App</title><meta name='robots' content='noindex' /></head><body><div id='root'></div></body></html>"
+
+    def make_resp(url: str, status: int, text: str, headers: dict[str, str] | None = None):
+        r = MagicMock()
+        r.url = url
+        r.status_code = status
+        r.text = text
+        r.headers = headers or {}
+        return r
+
+    def fake_rich_http(method: str, url: str, **kwargs: Any):
+        if url.endswith("/robots.txt"):
+            return make_resp(url, 200, robots_allow)
+        if url.endswith("/llms.txt"):
+            return make_resp(url, 200, "# PrismUV\n\nOptical web analytics & GEO citability monitor documentation summary " + ("x" * 60))
+        if url.endswith("/sitemap.xml"):
+            return make_resp(url, 200, "<urlset><url><loc>https://example.com/</loc></url></urlset>")
+        return make_resp(url, 200, rich_html)
+
+    def fake_thin_http(method: str, url: str, **kwargs: Any):
+        if url.endswith("/robots.txt"):
+            return make_resp(url, 200, "User-agent: *\nDisallow: /\n")
+        return make_resp(url, 200, thin_html)
+
+    with patch("prismuv_api.security.socket.getaddrinfo", return_value=[(_socket.AF_INET, _socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]):
+        with patch("prismuv_api.geo_audit.safe_http_request", side_effect=fake_rich_http):
+            strong = run_live_geo_audit("https://example.com/", telemetry={"edge_ai_crawls_30d": 15, "ai_ref_uv_30d": 7, "lcp_p75_ms": 1200})
+        with patch("prismuv_api.geo_audit.safe_http_request", side_effect=fake_thin_http):
+            weak = run_live_geo_audit("https://example.com/", telemetry={"edge_ai_crawls_30d": 0, "ai_ref_uv_30d": 0, "lcp_p75_ms": 4500})
+
+    assert strong["overall_score"] >= 88
+    assert strong["schema_types"] == ["SoftwareApplication"]
+    assert weak["overall_score"] < 35
+    assert any(r["priority"] == "high" for r in weak["recommendations"])
+
+
+def test_keywords_monitor_and_alignment(tmp_path: Path) -> None:
+    import socket as _socket
+    from unittest.mock import MagicMock, patch
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        admin_email="owner@prismuv.com",
+        admin_password="dev-password-123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    sample_html = """<!doctype html><html><head>
+<title>Online PDF Redactor · Private Browser Tool</title>
+<meta name="description" content="Use our online pdf redactor locally in Chrome." />
+<script type="application/ld+json">{"@type":"WebApplication","name":"Online PDF Redactor"}</script>
+</head><body>
+<h1>Online PDF Redactor</h1>
+<h2>Why online pdf redactor keeps files local</h2>
+<p>Fast client-side online pdf redactor without server uploads.</p>
+</body></html>"""
+    fake_resp = MagicMock()
+    fake_resp.status_code = 200
+    fake_resp.text = sample_html
+
+    with TestClient(app) as client:
+        client.post("/auth/login", json={"email": "owner@prismuv.com", "password": "dev-password-123"})
+        add_res = client.post(
+            "/v1/sites/lokadrop/keywords",
+            json={"keyword": "online pdf redactor", "target_path": "/tools/pdf-redactor", "intent": "commercial"},
+        )
+        assert add_res.status_code == 201
+        kw_id = add_res.json()["keywords"][0]["id"]
+
+        with (
+            patch("prismuv_api.security.socket.getaddrinfo", return_value=[(_socket.AF_INET, _socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]),
+            patch("prismuv_api.routes.sites.safe_http_request", return_value=fake_resp),
+        ):
+            chk = client.post("/v1/sites/lokadrop/keywords/check")
+            assert chk.status_code == 200
+            assert chk.json()["checked"] == 1
+            kw_row = chk.json()["keywords"][0]
+            assert kw_row["last_match_score"] == 100
+            assert kw_row["last_signals"]["in_title"] is True
+            assert kw_row["last_signals"]["in_h1"] is True
+
+            disc = client.post("/v1/sites/lokadrop/keywords/discover")
+            assert disc.status_code == 200
+            assert any(s["target_path"] == "/" for s in disc.json()["suggestions"])
+
+        assert client.delete(f"/v1/sites/lokadrop/keywords/{kw_id}").status_code == 200
+        assert client.get("/v1/sites/lokadrop/keywords").json()["keywords"] == []
+
+
+def test_plan_quotas_and_stripe_webhook(tmp_path: Path) -> None:
+    import hashlib
+    import hmac
+    import time
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    wh_secret = "whsec_test_secret_123"
+    cfg = Settings(
+        admin_email="owner@prismuv.com",
+        admin_password="dev-password-123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+        enforce_plan_quotas=True,
+        stripe_webhook_secret=wh_secret,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    def sign_stripe(body_bytes: bytes) -> str:
+        ts = str(int(time.time()))
+        digest = hmac.new(wh_secret.encode("utf-8"), f"{ts}.".encode("utf-8") + body_bytes, hashlib.sha256).hexdigest()
+        return f"t={ts},v1={digest}"
+
+    with TestClient(app) as client:
+        reg = client.post("/auth/register", json={"email": "indie@prismuv.com", "password": "strong-password-1", "name": "Indie"})
+        assert reg.status_code == 201
+        user_id = reg.json()["user"]["id"]
+
+        st = client.get("/v1/billing/status")
+        assert st.status_code == 200
+        assert st.json()["plan"] == "free"
+        assert st.json()["limits"]["max_sites"] == 3
+
+        for idx in range(3):
+            r = client.post("/v1/sites", json={"name": f"Tool {idx}", "domains": [f"tool{idx}.example.com"]})
+            assert r.status_code == 201
+
+        r_over = client.post("/v1/sites", json={"name": "Tool 4", "domains": ["tool3.example.com"]})
+        assert r_over.status_code == 402
+
+        # Invalid Stripe signature rejected cleanly
+        bad_wh = client.post("/v1/billing/webhook", content=b'{"id":"evt_bad","type":"checkout.session.completed"}', headers={"stripe-signature": "t=1,v1=deadbeef"})
+        assert bad_wh.status_code == 400
+
+        # Valid checkout.session.completed upgrades plan free -> pro
+        up_payload = json.dumps({
+            "id": "evt_upgrade_1",
+            "type": "checkout.session.completed",
+            "data": {"object": {"client_reference_id": user_id, "customer": "cus_123", "subscription": "sub_123", "metadata": {"user_id": user_id, "target_plan": "pro"}}},
+        }).encode("utf-8")
+        wh_ok = client.post("/v1/billing/webhook", content=up_payload, headers={"stripe-signature": sign_stripe(up_payload)})
+        assert wh_ok.status_code == 200
+        assert wh_ok.json()["duplicate"] is False
+
+        # Replay is idempotent
+        wh_dup = client.post("/v1/billing/webhook", content=up_payload, headers={"stripe-signature": sign_stripe(up_payload)})
+        assert wh_dup.status_code == 200
+        assert wh_dup.json()["duplicate"] is True
+
+        assert client.get("/v1/billing/status").json()["plan"] == "pro"
+        # 4th site now succeeds on Pro
+        assert client.post("/v1/sites", json={"name": "Tool 4", "domains": ["tool3.example.com"]}).status_code == 201
+
+        # Subscription deletion downgrades pro -> free
+        del_payload = json.dumps({
+            "id": "evt_cancel_1",
+            "type": "customer.subscription.deleted",
+            "data": {"object": {"id": "sub_123", "customer": "cus_123"}},
+        }).encode("utf-8")
+        assert client.post("/v1/billing/webhook", content=del_payload, headers={"stripe-signature": sign_stripe(del_payload)}).status_code == 200
+        assert client.get("/v1/billing/status").json()["plan"] == "free"

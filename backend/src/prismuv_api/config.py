@@ -30,6 +30,12 @@ class Settings(BaseSettings):
 
     raw_retention_days: int = 90
     scheduler_enabled: bool = True
+    enforce_plan_quotas: bool = True
+
+    stripe_secret_key: str = ""
+    stripe_webhook_secret: str = ""
+    stripe_price_pro: str = ""
+    stripe_price_enterprise: str = ""
 
     autosite_hub_url: str = ""
     autosite_hub_token: str = ""
@@ -44,6 +50,13 @@ class Settings(BaseSettings):
     @property
     def google_oauth_enabled(self) -> bool:
         return bool(self.google_client_id.strip() and self.google_client_secret.strip())
+
+    @property
+    def stripe_enabled(self) -> bool:
+        return bool(
+            self.stripe_secret_key.strip()
+            and (self.stripe_price_pro.strip() or self.stripe_price_enterprise.strip())
+        )
 
     @property
     def effective_google_redirect_uri(self) -> str:

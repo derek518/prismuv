@@ -2,11 +2,11 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BellRing, Check, Copy, KeyRound, Plus, Send, Trash2 } from 'lucide-react';
+import { BellRing, Check, Copy, CreditCard, KeyRound, Plus, Send, ShieldCheck, Trash2 } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { useI18n } from '@/components/I18nProvider';
-import { apiFetch, formatRelativeTime } from '@/lib/api';
-import type { ApiTokenRow, SiteConfig, UserProfile, WebhookConfig } from '@/lib/types';
+import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
+import type { ApiTokenRow, BillingStatusResponse, SiteConfig, UserProfile, WebhookConfig } from '@/lib/types';
 
 export default function WorkspaceSettingsPage() {
   const router = useRouter();
@@ -15,6 +15,9 @@ export default function WorkspaceSettingsPage() {
   const [sites, setSites] = useState<SiteConfig[]>([]);
   const [tokens, setTokens] = useState<ApiTokenRow[]>([]);
   const [webhooks, setWebhooks] = useState<WebhookConfig[]>([]);
+  const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
+  const [billingNotice, setBillingNotice] = useState('');
+  const [billingBusy, setBillingBusy] = useState('');
   const [origin, setOrigin] = useState('https://prismuv.example.com');
 
   const [tokName, setTokName] = useState('');
@@ -30,26 +33,60 @@ export default function WorkspaceSettingsPage() {
   const [copied, setCopied] = useState('');
 
   const loadAll = async () => {
-    const [meRes, sitesRes, tokRes, whRes] = await Promise.all([
+    const [meRes, sitesRes, tokRes, whRes, bilRes] = await Promise.all([
       apiFetch<{ user: UserProfile }>('/auth/me'),
       apiFetch<{ sites: SiteConfig[] }>('/v1/sites'),
       apiFetch<{ tokens: ApiTokenRow[] }>('/v1/tokens'),
       apiFetch<{ webhooks: WebhookConfig[] }>('/v1/webhooks'),
+      apiFetch<BillingStatusResponse>('/v1/billing/status'),
     ]);
     setUser(meRes.user);
     setSites(sitesRes.sites);
     setTokens(tokRes.tokens);
     setWebhooks(whRes.webhooks);
+    setBilling(bilRes);
   };
 
   useEffect(() => {
     try {
       setOrigin(window.location.origin);
+      const q = new URLSearchParams(window.location.search).get('billing');
+      if (q === 'success') setBillingNotice(tr('Subscription checkout completed. Updating plan...', '订阅付款已完成，套餐正在刷新生效。'));
+      if (q === 'cancelled') setBillingNotice(tr('Checkout cancelled.', '已取消支付跳转。'));
     } catch {}
     loadAll().catch((e: Error) => {
       if (e.message === 'UNAUTHORIZED') router.replace('/login');
     });
   }, [router]);
+
+  const startCheckout = async (planId: 'pro' | 'enterprise') => {
+    setBillingBusy(planId);
+    setBillingNotice('');
+    try {
+      const res = await apiFetch<{ url?: string }>('/v1/billing/checkout', {
+        method: 'POST',
+        body: JSON.stringify({ plan: planId }),
+      });
+      if (res.url) window.location.href = res.url;
+    } catch (err: unknown) {
+      setBillingNotice(err instanceof Error ? err.message : tr('Checkout unavailable', '无法创建支付会话'));
+    } finally {
+      setBillingBusy('');
+    }
+  };
+
+  const openPortal = async () => {
+    setBillingBusy('portal');
+    setBillingNotice('');
+    try {
+      const res = await apiFetch<{ url?: string }>('/v1/billing/portal', { method: 'POST' });
+      if (res.url) window.location.href = res.url;
+    } catch (err: unknown) {
+      setBillingNotice(err instanceof Error ? err.message : tr('Portal unavailable', '无法打开账单中心'));
+    } finally {
+      setBillingBusy('');
+    }
+  };
 
   const createToken = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -160,6 +197,140 @@ export default function WorkspaceSettingsPage() {
       )}
     >
       <div className="space-y-6">
+        {/* 0. Plan, Quotas & Stripe Billing */}
+        {billing && (
+          <section className="panel space-y-5 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+              <div className="flex items-center gap-2.5">
+                <CreditCard className="h-5 w-5 text-[var(--spec-human)]" />
+                <div>
+                  <h2 className="text-[16px] font-semibold">
+                    {tr('Plan, Usage Quotas & Billing', '订阅套餐、配额用量与 Stripe 账单')}
+                  </h2>
+                  <p className="text-[12.5px] text-[var(--ink-secondary)]">
+                    {tr(
+                      'Real-time resource usage against your active workspace plan quotas.',
+                      '当前工作区各模块资源已用量与套餐上限明细。'
+                    )}
+                  </p>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded-full bg-[var(--spec-human-soft)] px-3 py-1 font-mono text-[12px] font-bold uppercase text-[var(--spec-human)]">
+                  {billing.limits.label} ({billing.plan})
+                </span>
+                {billing.role === 'admin' && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--spec-crawler-soft)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--spec-crawler)]">
+                    <ShieldCheck className="h-3.5 w-3.5" />
+                    Admin Override
+                  </span>
+                )}
+                {billing.has_stripe_customer && billing.stripe_enabled && (
+                  <button
+                    type="button"
+                    disabled={billingBusy === 'portal'}
+                    onClick={openPortal}
+                    className="btn-secondary text-[12px]"
+                  >
+                    {tr('Manage Billing', '管理订阅账单')}
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {billingNotice && (
+              <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--spec-crawler)]">
+                {billingNotice}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] sm:grid-cols-5 sm:divide-x sm:divide-y-0">
+              {(
+                [
+                  [tr('Tracked Sites', '站点数'), billing.usage.sites, billing.limits.max_sites],
+                  [tr('Monthly Events', '本月事件数'), billing.usage.monthly_events, billing.limits.monthly_events],
+                  [tr('Keywords', '追踪关键词'), billing.usage.keywords, billing.limits.max_keywords_per_site],
+                  [tr('GEO Audits / Day', '今日 GEO 体检'), billing.usage.geo_audits_today, billing.limits.daily_geo_audits],
+                  [tr('Webhooks', '告警通道'), billing.usage.webhooks, billing.limits.max_webhooks],
+                ] as const
+              ).map(([label, used, limit]) => {
+                const pct = Math.min(100, limit > 0 ? Math.round((used / limit) * 100) : 0);
+                return (
+                  <div key={label} className="space-y-1.5 p-3.5">
+                    <div className="text-[11.5px] text-[var(--ink-muted)]">{label}</div>
+                    <div className="tabular font-mono text-[13px] font-semibold text-[var(--ink-primary)]">
+                      {formatCompact(used)} / {formatCompact(limit)}
+                    </div>
+                    <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-inset)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--spec-human)]"
+                        style={{ width: `${pct}%` }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="grid gap-4 md:grid-cols-3">
+              {billing.plans.map((tier) => {
+                const isCurrent = billing.plan === tier.id;
+                return (
+                  <div
+                    key={tier.id}
+                    className={`flex flex-col justify-between rounded-md border p-4 ${
+                      isCurrent
+                        ? 'border-[var(--spec-human)] bg-[var(--bg-inset)]'
+                        : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between">
+                        <span className="font-semibold text-[var(--ink-primary)]">{tier.label}</span>
+                        <span className="font-display tabular text-[1.1rem] font-bold">
+                          ${tier.price_usd}
+                          {tier.price_usd > 0 && <span className="text-[11.5px] font-normal text-[var(--ink-muted)]">/mo</span>}
+                        </span>
+                      </div>
+                      <ul className="mt-2.5 space-y-1 font-mono text-[11.5px] text-[var(--ink-secondary)]">
+                        <li>{tier.max_sites} sites · {formatCompact(tier.monthly_events)} events/mo</li>
+                        <li>{tier.max_keywords_per_site} keywords/site · {tier.daily_geo_audits} GEO audits/day</li>
+                        <li>{tier.max_webhooks} webhooks · {tier.retention_days}d retention</li>
+                      </ul>
+                    </div>
+                    <div className="mt-4">
+                      {isCurrent ? (
+                        <div className="rounded border border-[var(--spec-human)] bg-[var(--spec-human-soft)] py-1.5 text-center text-[12px] font-semibold text-[var(--spec-human)]">
+                          {tr('Current Plan', '当前方案')}
+                        </div>
+                      ) : tier.id === 'free' ? (
+                        <div className="py-1.5 text-center text-[12px] text-[var(--ink-muted)]">
+                          {tr('Core Free Tier', '基础免费档位')}
+                        </div>
+                      ) : billing.stripe_enabled ? (
+                        <button
+                          type="button"
+                          disabled={billingBusy === tier.id}
+                          onClick={() => startCheckout(tier.id === 'enterprise' ? 'enterprise' : 'pro')}
+                          className="btn-primary w-full justify-center text-[12px]"
+                        >
+                          {billingBusy === tier.id
+                            ? tr('Redirecting...', '跳转 Stripe...')
+                            : tr(`Upgrade to ${tier.id.toUpperCase()}`, `升级至 ${tier.id.toUpperCase()}`)}
+                        </button>
+                      ) : (
+                        <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-center text-[11.5px] text-[var(--ink-muted)]">
+                          {tr('Configure STRIPE_* env to activate', '配置 STRIPE_* 环境变量即可启用在线支付')}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
+
         {/* 1. Scoped API Tokens */}
         <section className="panel space-y-4 p-5 sm:p-6">
           <div className="flex items-center gap-2 border-b border-[var(--border-hairline)] pb-3">

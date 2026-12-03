@@ -110,10 +110,13 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `GET /v1/sites/{{site_id}}/sessions/{{session_id}}`
 - `GET /v1/sites/{{site_id}}/adguard/simulate?period=7d`
 - `GET /v1/sites/{{site_id}}/crawlers?period=7d`
+- `GET /v1/sites/{{site_id}}/geo/audits` | `POST /v1/sites/{{site_id}}/geo/audit` — GEO citability score & recommendations
+- `GET /v1/sites/{{site_id}}/keywords?period=30d` | `POST /v1/sites/{{site_id}}/keywords` | `POST /v1/sites/{{site_id}}/keywords/check` | `POST /v1/sites/{{site_id}}/keywords/discover`
 - `GET /v1/sites/{{site_id}}/errors?period=7d`
 - `GET /v1/sites/{{site_id}}/export.csv?period=7d&kind=pages|sources|crawlers|errors`
 - `POST /v1/sites/{{site_id}}/self-test` — 6-point pipeline verification
 - `POST /v1/sites/{{site_id}}/verify-install` — Live HTML tag detector
+- `GET /v1/billing/status` | `POST /v1/billing/checkout` | `POST /v1/billing/portal`
 - `GET / POST / PATCH / DELETE /v1/webhooks`
 """
         return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
@@ -150,8 +153,8 @@ Works natively with Claude Code, Cursor, Windsurf, and OpenAI Codex CLI:
 }}
 ```
 
-## 3. Available MCP Tools (18 Tools)
-- `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`.
+## 3. Available MCP Tools (23 Tools)
+- `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`, `run_geo_audit`, `get_geo_audits`, `list_keywords`, `add_keywords`, `check_keywords`.
 
 ## 4. One-Shot AI Coding Prompt
 Paste this prompt into Cursor / Claude Code / Codex:

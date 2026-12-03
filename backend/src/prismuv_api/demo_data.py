@@ -103,4 +103,14 @@ def build_public_demo_payload() -> dict[str, Any]:
             "balanced": {"blocked_pct": 15.9, "false_positive_pct": 0.42},
             "strict": {"blocked_pct": 21.4, "false_positive_pct": 2.35},
         },
+        "geo": [
+            {"country": "US", "clean_uv": 2840, "raw_pv": 4910, "bot_pv": 1120, "edge_crawls": 312},
+            {"country": "JP", "clean_uv": 1140, "raw_pv": 1560, "bot_pv": 185, "edge_crawls": 64},
+            {"country": "GB", "clean_uv": 890, "raw_pv": 1210, "bot_pv": 140, "edge_crawls": 58},
+            {"country": "DE", "clean_uv": 760, "raw_pv": 1180, "bot_pv": 260, "edge_crawls": 42},
+            {"country": "SG", "clean_uv": 540, "raw_pv": 790, "bot_pv": 110, "edge_crawls": 38},
+            {"country": "CA", "clean_uv": 480, "raw_pv": 640, "bot_pv": 74, "edge_crawls": 26},
+            {"country": "FR", "clean_uv": 390, "raw_pv": 520, "bot_pv": 68, "edge_crawls": 19},
+            {"country": "AU", "clean_uv": 310, "raw_pv": 410, "bot_pv": 42, "edge_crawls": 14},
+        ],
     }

@@ -620,7 +620,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               </Link>
             </div>
 
-            <LiveWorldPulseMap countries={FALLBACK_GEO} headingAs="h3" />
+            <LiveWorldPulseMap countries={demo?.geo?.length ? demo.geo : FALLBACK_GEO} headingAs="h3" />
 
             <div className="mt-6 grid gap-6 md:grid-cols-2">
               <div className="marine-card p-5">
