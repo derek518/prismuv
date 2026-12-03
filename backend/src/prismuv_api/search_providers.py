@@ -847,6 +847,7 @@ def run_dataforseo_chatgpt_citation_check(
             "user_prompt": prompt[:500],
             "model_name": model_name,
             "web_search": True,
+            "force_web_search": True,
             "web_search_country_iso_code": iso,
             "max_output_tokens": 450,
         }
