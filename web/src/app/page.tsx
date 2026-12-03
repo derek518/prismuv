@@ -101,7 +101,7 @@ export default function HomePage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify([softwareSchema, orgSchema, faqSchema]),
+          __html: JSON.stringify([softwareSchema, orgSchema, faqSchema]).replace(/</g, '\\u003c'),
         }}
       />
       <LandingClient faqItems={FAQ_ITEMS} />

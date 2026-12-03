@@ -35,7 +35,9 @@ export default function DocsPortalPage() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(techArticleSchema) }}
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify(techArticleSchema).replace(/</g, '\\u003c'),
+        }}
       />
       <DocsClient />
     </>

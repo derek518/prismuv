@@ -184,20 +184,30 @@ body {
   100% { transform: translateX(-50%); }
 }
 
-/* Expressive refracted keyword shine inside Hero headline */
+@keyframes refractUnderline {
+  0% { background-position: 0% 100%; }
+  50% { background-position: 100% 100%; }
+  100% { background-position: 0% 100%; }
+}
+
+/* Expressive refracted keyword accent inside Hero headline */
 .prism-headline-refract {
-  background: linear-gradient(100deg, #10F5A0 0%, #22D3EE 28%, #FFFFFF 50%, #FBBF24 76%, #10F5A0 100%);
-  background-size: 220% auto;
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-  animation: beamSpin 7s ease infinite;
+  color: #10F5A0;
+  text-shadow: 0 0 28px rgba(16, 245, 160, 0.28);
+  padding-bottom: 0.08em;
+  background-image: linear-gradient(95deg, #10F5A0 0%, #22D3EE 32%, #FBBF24 68%, #FB7185 100%);
+  background-repeat: no-repeat;
+  background-position: 0% 100%;
+  background-size: 220% 3px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+  animation: refractUnderline 6s ease infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
   .prism-headline-refract {
     animation: none;
-    background-position: 25% 50%;
+    background-position: 25% 100%;
   }
 }
 
