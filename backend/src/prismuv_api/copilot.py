@@ -367,8 +367,26 @@ def synthesize_growth_recommendations(
                 "code_snippet": assets["json_ld_app"],
             })
 
+        meta_chk = next((checks.get(k) for k in ("meta_desc", "meta_description") if k in checks), None)
+        meta_label = str((meta_chk or {}).get("label") or "").lower()
+        meta_detail = str((meta_chk or {}).get("detail") or "").lower()
+        meta_suboptimal = "suboptimal" in meta_label or "chars" in meta_detail or bool(latest_audit.get("meta_description"))
+        meta_title = (
+            "Tighten SSR meta description to 50–170 chars"
+            if meta_suboptimal
+            else "Add a compelling SSR meta description (~140–160 chars)"
+        )
+
+        title_chk = checks.get("title_tag")
+        title_title = (
+            "Tighten SSR <title> length to 20–70 chars"
+            if latest_audit.get("title")
+            else "Add a descriptive SSR <title> tag (20–70 chars)"
+        )
+
         for check_keys, canonical_id, prio, title, msg in [
-            (("meta_desc", "meta_description"), "meta_description", "P1", "Add a compelling SSR meta description (~140–160 chars)", "Missing or thin meta description reduces search click-through rate."),
+            (("title_tag",), "title_tag", "P2", title_title, "Search titles outside 20–70 chars may truncate in SERPs and AI cards."),
+            (("meta_desc", "meta_description"), "meta_description", "P1", meta_title, "Missing or suboptimal meta description reduces search click-through rate."),
             (("ssr_words",), "ssr_words", "P1", "Expand SSR above-the-fold prose & FAQ copy (150+ tokens)", "Current HTML word count is thin for AI summarization and Google relevance."),
             (("h1_structure", "h1_tag"), "h1_tag", "P2", "Add a single clear H1 heading in SSR HTML", "Landing HTML H1 structure should have one concise descriptive heading."),
         ]:
@@ -540,20 +558,35 @@ def synthesize_growth_recommendations(
             "code_snippet": "",
         })
 
-    # 6. AdGuard IVT Shield upgrade when heavy noise detected in shadow/off
+    # 6. AdGuard IVT Shield upgrade when heavy bot/suspect IVT is detected in shadow/off
     raw_pv = int(overview.get("raw_pv") or 0)
+    bot_pv = int(overview.get("bot_pv") or 0)
+    suspect_pv = int(overview.get("suspect_pv") or 0)
+    ivt_pv = bot_pv + suspect_pv
+    ivt_pct = round((ivt_pv / raw_pv) * 100.0, 1) if raw_pv > 0 else 0.0
     purity = float(overview.get("purity_pct") or 100.0)
-    if raw_pv >= 20 and purity < 80.0 and (site.get("adguard_mode") in ("off", "shadow")):
+    if raw_pv >= 20 and ivt_pv >= 5 and ivt_pct >= 15.0 and (site.get("adguard_mode") in ("off", "shadow")):
         tasks.append({
             "fingerprint": _fp("adguard_ivt", "enable_balanced_shield"),
             "category": "adguard_ivt",
             "priority": "P1",
             "status": "open",
             "target_path": "/",
-            "title": f"Raise AdGuard from '{site.get('adguard_mode')}' to 'balanced' ({purity:.1f}% purity)",
-            "summary": f"Optical Purity is {purity:.1f}% across {raw_pv} raw hits over 30d. Switching AdGuard from `{site.get('adguard_mode')}` to `balanced` suppresses ads on confirmed bot sessions while staying Fail-Open.",
+            "title": f"Raise AdGuard from '{site.get('adguard_mode')}' to 'balanced' ({ivt_pct:.1f}% IVT)",
+            "summary": (
+                f"Detected {ivt_pct:.1f}% IVT ({bot_pv} bot, {suspect_pv} suspect) across {raw_pv} raw hits over 30d "
+                f"(Optical Purity {purity:.1f}%). Switching AdGuard from `{site.get('adguard_mode')}` to `balanced` "
+                "suppresses ads on confirmed bot sessions while staying Fail-Open."
+            ),
             "expected_impact": "Protects AdSense RPM & account standing against IVT",
-            "evidence": {"purity_pct": purity, "raw_pv": raw_pv, "adguard_mode": site.get("adguard_mode")},
+            "evidence": {
+                "ivt_pct": ivt_pct,
+                "bot_pv": bot_pv,
+                "suspect_pv": suspect_pv,
+                "purity_pct": purity,
+                "raw_pv": raw_pv,
+                "adguard_mode": site.get("adguard_mode"),
+            },
             "action_steps": [
                 "Open AdGuard & IVT and preview the Balanced vs Strict simulation.",
                 "Apply Balanced policy on confirmed automated sessions before enabling high-density AdSense slots.",

@@ -20,7 +20,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
         try:
             ua = request.headers.get("user-agent") or ""
             match = classify_crawler(ua)
-            if not match:
+            if not match or match.category == "generic_bot":
                 return
             raw_ip = (
                 request.headers.get("cf-connecting-ip")

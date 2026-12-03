@@ -45,7 +45,7 @@ export default function OpenGraphImage() {
             Split noisy requests into pure human truth.
           </div>
           <div style={{ fontSize: 24, color: '#9DB5BC' }}>
-            1-line JS telemetry (&lt;4KB) · Fail-Open AdGuard · AI Crawler GEO Radar · 18-Tool MCP
+            1-line JS telemetry (&lt;4KB) · Fail-Open AdGuard · GEO Radar · 30-Tool MCP · Growth Copilot
           </div>
         </div>
 

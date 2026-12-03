@@ -121,7 +121,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     siteId: 'your-site',
     origin,
     adguardMode: 'shadow',
-    releaseTag: 'v3.1.0',
+    releaseTag: 'v3.2.0',
   });
 
   const liveEvents = [
@@ -187,14 +187,14 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
       lite: tr('Not supported', '不支持'),
     },
     {
-      label: tr('GEO AI Crawlers & AI Citation Conversions', 'GEO AI 爬虫雷达与大模型引流归因'),
-      prism: tr('GPTBot/OAI/ClaudeBot + ChatGPT/Perplexity conv', '边缘 AI 抓取 + ChatGPT 引流转化直连'),
-      ga4: tr('Session referrer only, zero edge crawls', '仅记录极少数引荐来源，无边缘爬虫监控'),
+      label: tr('GEO AI Radar, SERP & Growth Copilot', 'GEO AI 雷达 · 搜索词库 · 增长副驾'),
+      prism: tr('Edge AI crawls + DataForSEO/Serper/GSC + 1-click llms.txt & JSON-LD', '边缘 AI 抓取 + 搜索量/排名/GSC + 一键生成 llms.txt / JSON-LD'),
+      ga4: tr('Session referrer only, zero edge crawls or AI audits', '仅记录极少数引荐来源，无边缘爬虫监控或 GEO 体检'),
       lite: tr('Referral list only', '仅浅层来源展示'),
     },
     {
       label: tr('AI Agent Ecosystem (MCP + SKILL.md + /llms.txt)', '面向 AI 编程助手的开放体系'),
-      prism: tr('18 MCP tools + SKILL.md + Markdown REST API', '内置 18 项 MCP 工具 + SKILL.md + OpenAPI'),
+      prism: tr('30 MCP tools + Growth Copilot + SKILL.md + Markdown API', '内置 30 项 MCP 工具 + Growth Copilot + SKILL.md + OpenAPI'),
       ga4: tr('Heavy OAuth + complex Data API', '鉴权极重，AI 极难自配'),
       lite: tr('REST API only, no native MCP/Skill', '无原生 MCP 或 Agent Skill'),
     },
@@ -309,7 +309,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
           <div className="relative z-20 mx-auto max-w-6xl px-4 pb-14 pt-4 text-center sm:px-6 sm:pt-8">
             <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-[#22D3EE]/35 bg-[#22D3EE]/10 px-3.5 py-1.5 text-[12px] font-semibold text-[#67E8F9] backdrop-blur">
               <span className="h-2 w-2 rounded-full bg-[var(--chamber-emerald)]" />
-              <span>{tr('PRISMUV 3.0 · 1-LINE SINGLE JS (<4KB) + FAIL-OPEN ADGUARD', 'PrismUV 3.0 · 一行单文件 JS 极速接码 + 光学流量实验室')}</span>
+              <span>{tr('PRISMUV 3.2 · 1-LINE SINGLE JS (<4KB) + GROWTH COPILOT', 'PrismUV 3.2 · 一行单文件 JS + AI 增长副驾')}</span>
             </div>
 
             <h1 className="font-display mx-auto mt-5 max-w-[20ch] text-[clamp(2.2rem,5vw,3.9rem)] font-bold leading-[1.06] tracking-[-0.03em] text-white">
@@ -326,8 +326,8 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
             <p className="mx-auto mt-5 max-w-[60ch] text-[15.5px] leading-relaxed text-[#B2CBD2]">
               {tr(
-                'Split real humans, AI crawlers (GPTBot, ClaudeBot, PerplexityBot), and malicious bots at optical speed. Deploy with one single <script> line, shield AdSense Fail-Open, and feed 18 telemetry tools straight to your AI agents.',
-                '实时将真实人类访客、GPTBot/ClaudeBot 大模型爬虫与恶意机房脚本折射隔离。只需粘贴一行 JS 文件即可开箱启用，Fail-Open 护航 AdSense 并直连 18 项 MCP 工具。'
+                'Split real humans, AI crawlers (GPTBot, ClaudeBot, PerplexityBot), and malicious bots at optical speed. Deploy with one single <script> line, shield AdSense Fail-Open, run SERP/GSC & Growth Copilot audits, and ship 30 MCP tools straight to your AI agents.',
+                '实时将真实人类访客、GPTBot/ClaudeBot 大模型爬虫与恶意机房脚本折射隔离。只需一行 JS 开箱启用，Fail-Open 护航 AdSense、打通 GSC/搜索排名情报与 Growth Copilot 优化工单，并直连 30 项 MCP 工具。'
               )}
             </p>
 
@@ -547,16 +547,16 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
               <div className="bento-aurora border-t-2 border-t-[#22D3EE] p-6 md:col-span-5">
                 <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[var(--chamber-cyan)]">
-                  <span>{tr('GEO AI Search Radar', 'GEO 大模型收录雷达')}</span>
+                  <span>{tr('GEO AI Radar · SERP & GSC Intel', 'GEO 雷达 · 搜索量 · GSC 进站词')}</span>
                   <Bot className="h-4 w-4" />
                 </div>
                 <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                  {tr('Link AI crawls directly to ChatGPT & Perplexity revenue', '打通 AI 抓取收录与对话引流转化闭环')}
+                  {tr('Link AI crawls, DataForSEO/Serper ranks & GSC Quick Wins', '打通 AI 抓取、Google 排名/CPC 与 GSC 快速提排名词')}
                 </h3>
                 <p className="mt-2 max-w-[60ch] text-[14px] leading-relaxed text-[#ADC4CC]">
                   {tr(
-                    'Log OAI-SearchBot, GPTBot, ClaudeBot, and PerplexityBot fetches on your edge proxy, then track downstream human conversion rates.',
-                    '自动捕捉各大 AI 检索爬虫边缘访问，并精准归因 ChatGPT、Perplexity、Claude 引流访客的站内转化表现。'
+                    'Log OAI-SearchBot, GPTBot, and ClaudeBot on edge proxies, enrich keywords with DataForSEO volume/CPC and Serper live ranks, and generate deployable llms.txt + JSON-LD.',
+                    '捕捉各大 AI 爬虫边缘访问，直查 DataForSEO 月搜索量与 CPC 单价、Serper 实时排名及 GSC 真实曝光，并一键生成 llms.txt 与 JSON-LD。'
                   )}
                 </p>
               </div>
@@ -579,16 +579,16 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
               <div className="bento-aurora border-t-2 border-t-[#FB7185] p-6 md:col-span-7">
                 <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[var(--chamber-coral)]">
-                  <span>{tr('1-Line /s/SITE/prismuv.js · 18 MCP Tools · Webhooks', '一行极简 JS · 18 项 MCP 工具 · 告警推送')}</span>
+                  <span>{tr('1-Line /s/SITE/prismuv.js · 30 MCP Tools · Growth Copilot', '一行极简 JS · 30 项 MCP 工具 · Growth Copilot')}</span>
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                  {tr('Zero-config 1-line install for builders & AI agents', '一行单文件直接上站，Claude / Cursor / Codex 也能秒级读懂')}
+                  {tr('Growth Copilot work orders & 30 MCP tools for AI agents', 'AI 增长副驾自动化工单，Claude / Cursor / Codex 秒级协作')}
                 </h3>
                 <p className="mt-2 max-w-[64ch] text-[14px] leading-relaxed text-[#ADC4CC]">
                   {tr(
-                    'One pre-configured /s/{site_id}/prismuv.js tag carries SDK + error queue + AdGuard settings. Exposes /llms.txt, /docs/prismuv-skill.md, 18 MCP tools, CSV export, and webhooks.',
-                    '仅凭 /s/{site_id}/prismuv.js 即可零配置完成接入，同时提供 /llms.txt、Agent Skill、18 项 MCP 查询诊断工具、CSV 导出与 Discord/飞书推送。'
+                    'One /s/{site_id}/prismuv.js tag carries SDK + daily fail_open monitoring + AdGuard. Growth Copilot synthesizes P0–P2 fixes and 1-click assets alongside 30 MCP tools, CSV export, and webhooks.',
+                    '仅凭 /s/{site_id}/prismuv.js 即可零配置上线并每日巡检 fail_open 断联；Growth Copilot 自动产出错题工单与可复制资产，配合 30 项 MCP 工具、CSV 导出与 Discord/飞书推送。'
                   )}
                 </p>
               </div>
@@ -745,7 +745,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   <p className="mt-1 max-w-[54ch] text-[13px] text-[var(--ink-secondary)]">
                     {tr(
                       'Give coding assistants one URL to read installation rules, query funnels via MCP, and verify ingestion.',
-                      '支持标准 /llms.txt、Agent SKILL.md、OpenAPI JSON 与 18 项 MCP 工具。'
+                      '支持标准 /llms.txt、Agent SKILL.md、OpenAPI JSON 与 30 项 MCP 工具。'
                     )}
                   </p>
                 </div>
@@ -799,7 +799,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[12px] uppercase tracking-wider text-[var(--ink-muted)]">
                     <tr>
                       <th className="px-3 py-3 sm:px-4">{tr('Capability', '核心维度')}</th>
-                      <th className="px-3 py-3 font-bold text-[var(--spec-human)] sm:px-4">PrismUV 3.1</th>
+                      <th className="px-3 py-3 font-bold text-[var(--spec-human)] sm:px-4">PrismUV 3.2</th>
                       <th className="px-3 py-3 sm:px-4">Google Analytics 4</th>
                       <th className="px-3 py-3 sm:px-4">Plausible / Umami</th>
                     </tr>
@@ -874,7 +874,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   <ul className="mt-5 space-y-2 text-[13.5px] text-[var(--ink-secondary)]">
                     <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('1-Line /s/{site}/prismuv.js + AdGuard Simulator', '单行极简接入与 AdGuard 沙盒模拟器')}</li>
                     <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('Cloudflare /_t Proxy + GEO Radar', '第一方代理与 AI 爬虫雷达')}</li>
-                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('18-Tool MCP + Webhooks + Funnels', '18 工具 MCP + Webhook + 漏斗分析')}</li>
+                    <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-[var(--spec-human)]" />{tr('30-Tool MCP + Growth Copilot + Webhooks', '30 工具 MCP + Growth Copilot + 告警推送')}</li>
                   </ul>
                 </div>
                 <Link

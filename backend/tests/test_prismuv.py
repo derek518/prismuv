@@ -803,7 +803,41 @@ def test_scoring_layers_and_crawlers() -> None:
         signals={"wd": 1, "hi": 0},
         had_interaction=False,
     )
-    assert wd.verdict == "crawler" or wd.score == 100
+    assert wd.verdict == "bot"
+    assert wd.score == 100
+    assert wd.crawler_name is None
+
+    curl_bot = score_hit(
+        user_agent="curl/8.7.1",
+        sec_fetch_site=None,
+        signals=None,
+        had_interaction=False,
+    )
+    assert curl_bot.verdict == "bot"
+    assert curl_bot.score == 100
+    assert curl_bot.crawler_name is None
+
+    vpn_human = score_hit(
+        user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+        sec_fetch_site="same-origin",
+        signals={"wd": 0, "au": 0, "cv": 0, "sm": 0, "hi": 1, "hp": 0},
+        had_interaction=True,
+        asn=31898,
+        asn_org="Oracle Corporation",
+    )
+    assert vpn_human.score == 25
+    assert vpn_human.verdict == "clean"
+
+    dc_non_interactive = score_hit(
+        user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+        sec_fetch_site="same-origin",
+        signals={"wd": 0, "au": 0, "cv": 0, "sm": 0, "hi": 0, "hp": 0},
+        had_interaction=False,
+        asn=31898,
+        asn_org="Oracle Corporation",
+    )
+    assert dc_non_interactive.score >= 50
+    assert dc_non_interactive.verdict in {"suspect", "bot"}
 
     wd_only = score_hit(
         user_agent="Mozilla/5.0 Chrome/131.0.0.0 Safari/537.36",
@@ -1410,6 +1444,12 @@ def test_fernet_secret_roundtrip_and_serper_dataforseo_parsing() -> None:
     )
     assert matched == "sc-domain:lokadrop.com"
 
+    unmatched = match_gsc_property(
+        [{"site_url": "sc-domain:other.com", "permission_level": "siteOwner"}],
+        ["prismuv.com"],
+    )
+    assert unmatched == ""
+
 
 def test_search_intel_endpoints_and_gsc_flow(tmp_path: Path) -> None:
     from unittest.mock import AsyncMock, MagicMock, patch
@@ -1774,3 +1814,59 @@ def test_growth_copilot_generate_apply_and_assets() -> None:
             ),
         ):
             assert check_active_sites_sdk_health(repo) >= 1
+
+
+def test_copilot_ivt_and_meta_suboptimal_checks() -> None:
+    from prismuv_api.copilot import synthesize_growth_recommendations
+
+    site = {
+        "site_id": "prismuv",
+        "name": "PrismUV",
+        "domains": ["prismuv.com"],
+        "adguard_mode": "shadow",
+        "primary_goal_event": "signup",
+    }
+    audit_warn = {
+        "path": "/",
+        "url": "https://prismuv.com/",
+        "overall_score": 84,
+        "title": "Some very long homepage title that should be tightened",
+        "meta_description": "Existing meta description over 170 chars.",
+        "word_count": 950,
+        "schema_types": ["SoftwareApplication"],
+        "bot_access": {"GPTBot": "allowed"},
+        "checks": [
+            {"id": "title_tag", "label": "Title Length Suboptimal", "status": "warn", "detail": "89 chars (recommended 20-70 chars)."},
+            {"id": "meta_desc", "label": "Meta Description Length Suboptimal", "status": "warn", "detail": "208 chars (recommended 50-170 chars)."},
+            {"id": "ssr_words", "label": "Substantial SSR Content", "status": "pass", "detail": "950 tokens"},
+            {"id": "h1_structure", "label": "Single Clear H1", "status": "pass", "detail": "OK"},
+        ],
+    }
+
+    # Benign crawlers driving down purity_pct with 0 bot/suspect hits must NOT trigger adguard_ivt
+    crawl_only_tasks = synthesize_growth_recommendations(
+        site,
+        overview={"raw_pv": 100, "clean_pv": 15, "crawler_pv": 85, "bot_pv": 0, "suspect_pv": 0, "purity_pct": 15.0},
+        pages=[],
+        geo_audits=[audit_warn],
+        keywords=[],
+        gsc_queries=[],
+        errors=[],
+    )
+    assert "adguard_ivt" not in {t["category"] for t in crawl_only_tasks}
+    titles_str = " ".join(t["title"] for t in crawl_only_tasks)
+    assert "Tighten SSR meta description" in titles_str
+    assert "Add a compelling SSR meta description" not in titles_str
+    assert "Tighten SSR <title> length" in titles_str
+
+    # High bot_pv MUST trigger adguard_ivt
+    bot_tasks = synthesize_growth_recommendations(
+        site,
+        overview={"raw_pv": 30, "clean_pv": 15, "crawler_pv": 5, "bot_pv": 10, "suspect_pv": 0, "purity_pct": 50.0},
+        pages=[],
+        geo_audits=[audit_warn],
+        keywords=[],
+        gsc_queries=[],
+        errors=[],
+    )
+    assert "adguard_ivt" in {t["category"] for t in bot_tasks}

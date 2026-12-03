@@ -299,17 +299,33 @@ def score_hit(
 ) -> ScoreResult:
     asn_type = classify_asn_type(asn, asn_org)
     crawler = classify_crawler(user_agent)
+    sig = signals or {}
     if crawler is not None:
+        if crawler.category != "generic_bot":
+            return ScoreResult(
+                score=0,
+                verdict="crawler",
+                flags=0,
+                crawler_name=crawler.name,
+                crawler_category=crawler.category,
+                asn_type=asn_type,
+            )
+        bot_flags = FLAG_AUTOMATION
+        if sig.get("wd"):
+            bot_flags |= FLAG_WEBDRIVER
+        if asn_type == "datacenter":
+            bot_flags |= FLAG_DATACENTER_ASN
+        if sig.get("hp"):
+            bot_flags |= FLAG_HONEYPOT
         return ScoreResult(
-            score=0,
-            verdict="crawler",
-            flags=0,
-            crawler_name=crawler.name,
-            crawler_category=crawler.category,
+            score=100,
+            verdict="bot",
+            flags=bot_flags,
+            crawler_name=None,
+            crawler_category=None,
             asn_type=asn_type,
         )
 
-    sig = signals or {}
     flags = 0
     score = 0
 
@@ -343,6 +359,10 @@ def score_hit(
         score += 40
 
     if asn_type == "residential" and (had_interaction or sig.get("hi") == 1):
+        score -= 10
+    elif asn_type == "datacenter" and (had_interaction or sig.get("hi") == 1) and flags == FLAG_DATACENTER_ASN:
+        # Interactive browser sessions behind a corporate proxy or consumer VPN
+        # without any browser/header anomalies should not be penalized as IVT.
         score -= 10
 
     score = max(0, min(100, score))

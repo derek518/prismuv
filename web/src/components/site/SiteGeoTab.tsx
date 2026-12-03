@@ -43,6 +43,26 @@ function scoreTone(score: number): string {
   return 'text-[var(--spec-bot)]';
 }
 
+function gscPropertyMatchesDomains(propertyUrl: string, domains: string[]): boolean {
+  if (!propertyUrl || !domains?.length) return false;
+  const cleanProp = propertyUrl
+    .trim()
+    .toLowerCase()
+    .replace(/^sc-domain:/, '')
+    .replace(/^https?:\/\//, '')
+    .split('/')[0]
+    .replace(/^www\./, '');
+  return domains.some((d) => {
+    const cleanDom = String(d || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .split('/')[0]
+      .replace(/^www\./, '');
+    return Boolean(cleanDom) && (cleanProp === cleanDom || cleanProp.endsWith(`.${cleanDom}`));
+  });
+}
+
 export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
   const { lang, tr } = useI18n();
   const defaultDomain = site.domains[0] || '';
@@ -93,6 +113,14 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
         setGscBanner({
           kind: 'ok',
           text: tr('Google Search Console connected & synced.', 'Google Search Console 授权连接并同步成功！'),
+        });
+      } else if (gOk === 'no_match') {
+        setGscBanner({
+          kind: 'err',
+          text: tr(
+            'Google account connected, but no verified Search Console property matched this site domain yet. Verify your domain in Google Search Console or select a property manually.',
+            '已连接 Google 账号，但名下暂无与当前站点域名匹配的已验证 GSC 资源；请先在 Search Console 完成验证，或手动选择资源。'
+          ),
         });
       } else if (gErr === 'api_not_enabled') {
         setGscBanner({
@@ -192,6 +220,7 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
   };
 
   const changeGscProperty = async (propUrl: string) => {
+    if (!propUrl) return;
     setBusyAction('gsc-prop');
     try {
       const res = await apiFetch<{ queries: GscQueryRow[] }>(`/v1/sites/${site.site_id}/gsc/property`, {
@@ -312,6 +341,9 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
   const paaPool = keywords
     .flatMap((k) => (k.paa_questions || []).map((q) => ({ keyword: k.keyword, ...q })))
     .slice(0, 6);
+  const gscPropertyMatchesSite = intelStatus?.gsc.connected
+    ? gscPropertyMatchesDomains(intelStatus.gsc.property_url, site.domains)
+    : true;
 
   return (
     <div className="space-y-6">
@@ -411,6 +443,11 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
                     onChange={(e) => changeGscProperty(e.target.value)}
                     className="min-h-[36px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 font-mono text-[11.5px]"
                   >
+                    {!intelStatus.gsc.property_url && (
+                      <option value="" disabled>
+                        {tr('-- Select matching GSC property --', '-- 请选择匹配的 GSC 资源 --')}
+                      </option>
+                    )}
                     {intelStatus.gsc.available_properties.map((p) => (
                       <option key={p.site_url} value={p.site_url}>
                         {p.site_url}
@@ -456,6 +493,31 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             )}
+          </div>
+        )}
+
+        {intelStatus?.gsc.connected && !gscPropertyMatchesSite && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-[var(--spec-suspect-soft)] px-3.5 py-2.5 text-[12.5px] text-[var(--spec-suspect)]">
+            <span>
+              {!intelStatus.gsc.property_url
+                ? tr(
+                    `No verified GSC property matches ${site.domains[0] || site.site_id} yet. Verify ownership in Google Search Console first so unrelated domains are never mixed into your reports.`,
+                    `当前 Google 账号下尚未验证 ${site.domains[0] || site.site_id} 对应的 GSC 资源，系统已阻止自动绑定其他域名，以免污染关键词与 Copilot 建议。`
+                  )
+                : tr(
+                    `Selected GSC property (${intelStatus.gsc.property_url}) does not match ${site.domains[0] || site.site_id}. Switch to a matching property or disconnect.`,
+                    `当前选中的 GSC 资源（${intelStatus.gsc.property_url}）与站点域名 ${site.domains[0] || site.site_id} 不匹配，请切换到对应域名或先断开连接。`
+                  )}
+            </span>
+            <a
+              href="https://search.google.com/search-console"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 font-semibold underline"
+            >
+              {tr('Open Google Search Console', '前往 Google Search Console 验证')}
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
           </div>
         )}
 

@@ -18,7 +18,7 @@ export default function WorkspaceSettingsPage() {
   const [billing, setBilling] = useState<BillingStatusResponse | null>(null);
   const [billingNotice, setBillingNotice] = useState('');
   const [billingBusy, setBillingBusy] = useState('');
-  const [origin, setOrigin] = useState('https://prismuv.example.com');
+  const [origin, setOrigin] = useState('https://prismuv.com');
 
   const [tokName, setTokName] = useState('');
   const [tokScope, setTokScope] = useState<'read' | 'write'>('read');

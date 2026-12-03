@@ -25,6 +25,7 @@ from prismuv_api.search_providers import (
     fetch_gsc_search_analytics,
     fetch_serper_rank,
     list_gsc_properties,
+    match_gsc_property,
 )
 
 
@@ -346,7 +347,7 @@ def create_search_intel_router(
         site_id: str,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
-        require_site_access(site_id, user, write=True)
+        site = require_site_access(site_id, user, write=True)
         _require_write_token(user)
         conn = repo.get_gsc_connection(site_id)
         if not conn or not conn.get("refresh_token_enc"):
@@ -356,9 +357,12 @@ def create_search_intel_router(
             rt = decrypt_secret(conn["refresh_token_enc"], settings.session_secret)
             at = exchange_gsc_refresh_token(rt, settings)
             props = list_gsc_properties(at)
-            prop_url = conn.get("property_url") or (props[0]["site_url"] if props else "")
+            prop_url = (conn.get("property_url") or "").strip() or match_gsc_property(props, site.get("domains") or [])
             if not prop_url:
-                raise HTTPException(status_code=400, detail="No verified Search Console property selected")
+                raise HTTPException(
+                    status_code=400,
+                    detail="No matching verified Search Console property found for this site. Verify the domain in Google Search Console or select a property manually.",
+                )
             rows = fetch_gsc_search_analytics(at, prop_url, days=28, row_limit=500)
             synced_rows = repo.replace_gsc_query_metrics(site_id, rows, window_days=28)
             repo.upsert_gsc_connection(

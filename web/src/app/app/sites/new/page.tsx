@@ -33,7 +33,7 @@ export default function NewSiteWizardPage() {
   const [err, setErr] = useState('');
   const [createdSite, setCreatedSite] = useState<SiteConfig | null>(null);
 
-  const [origin, setOrigin] = useState('https://prismuv.example.com');
+  const [origin, setOrigin] = useState('https://prismuv.com');
   const [fwTab, setFwTab] = useState<FrameworkTab>('html');
   const [copied, setCopied] = useState('');
   const [verifyRes, setVerifyRes] = useState<InstallVerifyResponse | null>(null);

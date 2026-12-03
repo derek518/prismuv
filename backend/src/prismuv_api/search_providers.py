@@ -398,7 +398,7 @@ def match_gsc_property(properties: list[dict[str, str]], domains: list[str]) -> 
             for p_url in pool:
                 if p_url.lower() == cand.lower():
                     return p_url
-    return pool[0]
+    return ""
 
 
 def fetch_gsc_search_analytics(

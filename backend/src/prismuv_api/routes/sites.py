@@ -84,7 +84,7 @@ class CreateWebhookRequest(BaseModel):
     site_id: str | None = None
     url: str = Field(min_length=8, max_length=500)
     channel_type: Literal["generic", "slack", "discord", "feishu"] = "generic"
-    events: list[str] = Field(default_factory=lambda: ["ivt_spike", "js_error_new", "daily_digest"])
+    events: list[str] = Field(default_factory=lambda: ["ivt_spike", "js_error_new", "sdk_fail_open", "daily_digest"])
     secret: str = ""
 
 

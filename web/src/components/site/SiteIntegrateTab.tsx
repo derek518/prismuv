@@ -27,7 +27,7 @@ interface SiteIntegrateTabProps {
 export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps) {
   const router = useRouter();
   const { lang, tr } = useI18n();
-  const [origin, setOrigin] = useState('https://prismuv.example.com');
+  const [origin, setOrigin] = useState('https://prismuv.com');
   const [fwTab, setFwTab] = useState<FrameworkTab>('html');
   const [copied, setCopied] = useState('');
 

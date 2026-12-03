@@ -233,6 +233,23 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
                 return resp
 
             chosen = match_gsc_property(props, site.get("domains") or [])
+            if not chosen:
+                repo.upsert_gsc_connection(
+                    gsc_site_id,
+                    user_id=gsc_user_id,
+                    google_email=email,
+                    property_url="",
+                    available_properties=props,
+                    refresh_token_enc=enc_tok,
+                    last_error=(
+                        "No verified Search Console property matches this site's domain yet. "
+                        "Verify your domain in Google Search Console or select a property manually."
+                    ),
+                )
+                resp = RedirectResponse(url=f"/app/sites/{gsc_site_id}?tab=geo&gsc=no_match", status_code=302)
+                resp.delete_cookie(PKCE_COOKIE, path="/auth/google")
+                return resp
+
             repo.upsert_gsc_connection(
                 gsc_site_id,
                 user_id=gsc_user_id,
@@ -242,12 +259,11 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
                 refresh_token_enc=enc_tok,
                 last_error="",
             )
-            if chosen:
-                try:
-                    rows = fetch_gsc_search_analytics(str(access_token), chosen, days=28, row_limit=500)
-                    repo.replace_gsc_query_metrics(gsc_site_id, rows, window_days=28)
-                except Exception as exc:
-                    repo.update_gsc_sync_status(gsc_site_id, last_error=str(exc))
+            try:
+                rows = fetch_gsc_search_analytics(str(access_token), chosen, days=28, row_limit=500)
+                repo.replace_gsc_query_metrics(gsc_site_id, rows, window_days=28)
+            except Exception as exc:
+                repo.update_gsc_sync_status(gsc_site_id, last_error=str(exc))
 
             resp = RedirectResponse(url=f"/app/sites/{gsc_site_id}?tab=geo&gsc=connected", status_code=302)
             resp.delete_cookie(PKCE_COOKIE, path="/auth/google")
