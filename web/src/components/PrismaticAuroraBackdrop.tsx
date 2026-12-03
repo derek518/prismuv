@@ -4,14 +4,75 @@ import React, { useEffect, useRef } from 'react';
 
 interface PrismaticAuroraBackdropProps {
   className?: string;
+  variant?: 'hero' | 'section';
 }
 
-export function PrismaticAuroraBackdrop({ className = '' }: PrismaticAuroraBackdropProps) {
+interface AuroraOrb {
+  x: number;
+  y: number;
+  r: number;
+  rgb: string;
+  alpha: number;
+  sx: number;
+  sy: number;
+}
+
+interface SilkCurtain {
+  yRatio: number;
+  ampRatio: number;
+  heightRatio: number;
+  freq: number;
+  speed: number;
+  rgb: string;
+  alpha: number;
+  phaseOffset: number;
+}
+
+interface PrismShaft {
+  base: number;
+  speed: number;
+  width: number;
+  rgb: string;
+  alpha: number;
+}
+
+interface OpticalConduit {
+  sx: number;
+  sy: number;
+  cx: number;
+  cy: number;
+  ex: number;
+  ey: number;
+  rgb: string;
+}
+
+function quadPoint(
+  x0: number,
+  y0: number,
+  cx: number,
+  cy: number,
+  x1: number,
+  y1: number,
+  t: number
+): [number, number] {
+  const mt = 1 - t;
+  return [mt * mt * x0 + 2 * mt * t * cx + t * t * x1, mt * mt * y0 + 2 * mt * t * cy + t * t * y1];
+}
+
+/**
+ * Full-bleed kinetic aurora, 26.5deg Logo A light shafts, flowing optical traffic
+ * conduits, and rising photon motes rendered behind dark PrismUV chambers.
+ */
+export function PrismaticAuroraBackdrop({
+  className = '',
+  variant = 'hero',
+}: PrismaticAuroraBackdropProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   useEffect(() => {
     const canvas = canvasRef.current;
-    if (!canvas || !canvas.parentElement) return;
+    const parent = canvas?.parentElement;
+    if (!canvas || !parent) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
@@ -19,16 +80,23 @@ export function PrismaticAuroraBackdrop({ className = '' }: PrismaticAuroraBackd
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
+    const isHero = variant === 'hero';
     let w = 1280;
-    let h = 760;
+    let h = isHero ? 860 : 540;
+    let inView = true;
+    let rafId = 0;
+    let phase = reduced ? 1.4 : 0;
+
+    let targetPx = 0;
+    let targetPy = 0;
+    let curPx = 0;
+    let curPy = 0;
 
     const resize = () => {
-      const parent = canvas.parentElement;
-      if (!parent) return;
       const rect = parent.getBoundingClientRect();
       w = Math.max(320, rect.width);
-      h = Math.max(460, rect.height);
-      const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+      h = Math.max(isHero ? 560 : 380, rect.height);
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
       canvas.width = Math.floor(w * dpr);
       canvas.height = Math.floor(h * dpr);
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -36,96 +104,370 @@ export function PrismaticAuroraBackdrop({ className = '' }: PrismaticAuroraBackd
     resize();
 
     const ro = new ResizeObserver(resize);
-    ro.observe(canvas.parentElement);
+    ro.observe(parent);
 
-    const orbs = [
-      { x: 0.2, y: 0.24, r: 0.36, c: 'rgba(16, 245, 160, 0.14)', sx: 0.38, sy: 0.27 },
-      { x: 0.78, y: 0.2, r: 0.38, c: 'rgba(34, 211, 238, 0.14)', sx: -0.31, sy: 0.42 },
-      { x: 0.5, y: 0.56, r: 0.32, c: 'rgba(59, 130, 246, 0.12)', sx: 0.24, sy: -0.35 },
-      { x: 0.16, y: 0.78, r: 0.26, c: 'rgba(251, 191, 36, 0.085)', sx: 0.32, sy: 0.22 },
-      { x: 0.85, y: 0.75, r: 0.27, c: 'rgba(251, 113, 133, 0.095)', sx: -0.22, sy: -0.29 },
+    const onMouseMove = (e: MouseEvent) => {
+      if (!isHero || reduced) return;
+      targetPx = (e.clientX / Math.max(1, window.innerWidth) - 0.5) * 56;
+      targetPy = (e.clientY / Math.max(1, window.innerHeight) - 0.5) * 40;
+    };
+    if (isHero) {
+      window.addEventListener('mousemove', onMouseMove, { passive: true });
+    }
+
+    const orbs: AuroraOrb[] = isHero
+      ? [
+          { x: 0.16, y: 0.2, r: 0.36, rgb: '16, 245, 160', alpha: 0.28, sx: 0.65, sy: 0.45 },
+          { x: 0.84, y: 0.16, r: 0.38, rgb: '34, 211, 238', alpha: 0.27, sx: -0.52, sy: 0.62 },
+          { x: 0.52, y: 0.44, r: 0.34, rgb: '59, 130, 246', alpha: 0.23, sx: 0.44, sy: -0.55 },
+          { x: 0.18, y: 0.52, r: 0.29, rgb: '251, 191, 36', alpha: 0.22, sx: 0.58, sy: 0.42 },
+          { x: 0.85, y: 0.54, r: 0.31, rgb: '251, 113, 133', alpha: 0.24, sx: -0.46, sy: -0.5 },
+        ]
+      : [
+          { x: 0.18, y: 0.24, r: 0.36, rgb: '16, 245, 160', alpha: 0.25, sx: 0.55, sy: 0.4 },
+          { x: 0.82, y: 0.26, r: 0.38, rgb: '34, 211, 238', alpha: 0.25, sx: -0.48, sy: 0.52 },
+          { x: 0.5, y: 0.52, r: 0.34, rgb: '59, 130, 246', alpha: 0.22, sx: 0.38, sy: -0.45 },
+          { x: 0.24, y: 0.76, r: 0.32, rgb: '251, 191, 36', alpha: 0.22, sx: 0.46, sy: 0.34 },
+          { x: 0.8, y: 0.78, r: 0.34, rgb: '251, 113, 133', alpha: 0.23, sx: -0.4, sy: -0.42 },
+        ];
+
+    const curtains: SilkCurtain[] = isHero
+      ? [
+          { yRatio: 0.15, ampRatio: 0.032, heightRatio: 0.13, freq: 2.1, speed: 1.05, rgb: '16, 245, 160', alpha: 0.2, phaseOffset: 0 },
+          { yRatio: 0.26, ampRatio: 0.038, heightRatio: 0.15, freq: 1.7, speed: -0.88, rgb: '34, 211, 238', alpha: 0.19, phaseOffset: 1.6 },
+          { yRatio: 0.39, ampRatio: 0.034, heightRatio: 0.14, freq: 2.4, speed: 0.76, rgb: '251, 191, 36', alpha: 0.15, phaseOffset: 3.1 },
+          { yRatio: 0.52, ampRatio: 0.036, heightRatio: 0.15, freq: 1.9, speed: -0.96, rgb: '251, 113, 133', alpha: 0.17, phaseOffset: 4.5 },
+        ]
+      : [
+          { yRatio: 0.22, ampRatio: 0.04, heightRatio: 0.16, freq: 2.0, speed: 0.9, rgb: '16, 245, 160', alpha: 0.18, phaseOffset: 0.4 },
+          { yRatio: 0.42, ampRatio: 0.045, heightRatio: 0.18, freq: 1.6, speed: -0.8, rgb: '34, 211, 238', alpha: 0.18, phaseOffset: 2.0 },
+          { yRatio: 0.62, ampRatio: 0.04, heightRatio: 0.16, freq: 2.2, speed: 0.72, rgb: '251, 191, 36', alpha: 0.15, phaseOffset: 3.7 },
+          { yRatio: 0.78, ampRatio: 0.038, heightRatio: 0.16, freq: 1.8, speed: -0.84, rgb: '251, 113, 133', alpha: 0.16, phaseOffset: 5.1 },
+        ];
+
+    const shafts: PrismShaft[] = [
+      { base: 0.1, speed: 0.032, width: 145, rgb: '16, 245, 160', alpha: 0.13 },
+      { base: 0.48, speed: 0.025, width: 170, rgb: '34, 211, 238', alpha: 0.14 },
+      { base: 0.84, speed: 0.028, width: 120, rgb: '251, 191, 36', alpha: 0.1 },
+      { base: 1.18, speed: 0.022, width: 135, rgb: '251, 113, 133', alpha: 0.11 },
     ];
 
-    const motes = Array.from({ length: 40 }, () => ({
-      x: Math.random(),
+    // Thematic incoming web request conduits sweeping around Hero margins into prism observatory
+    const conduits: OpticalConduit[] = isHero
+      ? [
+          { sx: -0.04, sy: 0.14, cx: 0.17, cy: 0.07, ex: 0.44, ey: 0.55, rgb: '16, 245, 160' },
+          { sx: -0.05, sy: 0.31, cx: 0.14, cy: 0.25, ex: 0.47, ey: 0.56, rgb: '34, 211, 238' },
+          { sx: -0.03, sy: 0.48, cx: 0.19, cy: 0.44, ex: 0.45, ey: 0.58, rgb: '251, 191, 36' },
+          { sx: 1.04, sy: 0.13, cx: 0.83, cy: 0.08, ex: 0.56, ey: 0.55, rgb: '34, 211, 238' },
+          { sx: 1.05, sy: 0.3, cx: 0.86, cy: 0.26, ex: 0.53, ey: 0.56, rgb: '251, 113, 133' },
+          { sx: 1.03, sy: 0.47, cx: 0.81, cy: 0.43, ex: 0.55, ey: 0.58, rgb: '16, 245, 160' },
+        ]
+      : [];
+
+    const packets = conduits.flatMap((c, ci) =>
+      [0, 1, 2].map((pi) => ({
+        c,
+        ci,
+        t: (pi / 3 + ci * 0.11) % 1,
+        speed: 0.0046 + ((ci + pi) % 4) * 0.0009,
+      }))
+    );
+
+    const motePalette = ['235, 248, 245', '16, 245, 160', '34, 211, 238', '251, 191, 36'];
+    const motes = Array.from({ length: 55 }, (_, idx) => ({
+      x: (idx * 0.0618 + Math.random() * 0.04) % 1,
       y: Math.random(),
-      s: 0.00035 + Math.random() * 0.0007,
-      r: 0.9 + Math.random() * 1.5,
-      a: 0.25 + Math.random() * 0.4,
+      s: 0.00075 + Math.random() * 0.00085,
+      r: 1.0 + Math.random() * 1.6,
+      a: 0.32 + Math.random() * 0.48,
+      twinkleOffset: idx * 0.7,
+      rgb: motePalette[idx % motePalette.length],
     }));
 
-    let phase = 0;
-    let rafId = 0;
-
-    const draw = () => {
-      phase += 0.012;
-      ctx.clearRect(0, 0, w, h);
-
-      // 1. Multi-spectral prismatic aurora clouds
+    const drawClouds = () => {
       for (let i = 0; i < orbs.length; i++) {
         const o = orbs[i];
-        const cx = (o.x + Math.sin(phase * o.sx + i) * 0.085) * w;
-        const cy = (o.y + Math.cos(phase * o.sy + i) * 0.085) * h;
+        const cx = (o.x + Math.sin(phase * o.sx + i * 1.1) * 0.14) * w + curPx * 0.7;
+        const cy = (o.y + Math.cos(phase * o.sy + i * 0.9) * 0.11) * h + curPy * 0.6;
         const rad = o.r * Math.max(w, h);
         const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, rad);
-        grad.addColorStop(0, o.c);
-        grad.addColorStop(1, 'rgba(5, 9, 20, 0)');
+        grad.addColorStop(0, `rgba(${o.rgb}, ${o.alpha})`);
+        grad.addColorStop(0.5, `rgba(${o.rgb}, ${(o.alpha * 0.42).toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${o.rgb}, 0)`);
         ctx.fillStyle = grad;
         ctx.fillRect(0, 0, w, h);
       }
+    };
 
-      // 2. Collimated 26.5deg optical refraction sheen bands echoing Logo A
-      ctx.save();
-      const beamShifts = [0.22, 0.56, 0.84];
-      const beamColors = ['rgba(16, 245, 160, 0.04)', 'rgba(34, 211, 238, 0.04)', 'rgba(251, 191, 36, 0.025)'];
-      beamShifts.forEach((bx, idx) => {
-        const drift = Math.sin(phase * 0.4 + idx * 1.8) * 35;
-        const x0 = bx * w + drift;
-        const dx = h * 0.5;
-        const grad = ctx.createLinearGradient(x0, 0, x0 - dx + 140, h);
-        grad.addColorStop(0, 'transparent');
-        grad.addColorStop(0.5, beamColors[idx]);
-        grad.addColorStop(1, 'transparent');
+    const drawCurtains = () => {
+      const steps = 22;
+      for (let i = 0; i < curtains.length; i++) {
+        const c = curtains[i];
+        const baseY = c.yRatio * h + curPy * 0.45;
+        const bandH = c.heightRatio * h;
+        const amp = c.ampRatio * h;
+
+        const topPts: Array<[number, number]> = [];
+        let minY = h;
+        let maxY = 0;
+
+        for (let s = 0; s <= steps; s++) {
+          const u = s / steps;
+          const x = u * w;
+          const wave =
+            Math.sin(u * Math.PI * c.freq + phase * c.speed + c.phaseOffset) * amp +
+            Math.cos(u * Math.PI * (c.freq * 1.45) - phase * c.speed * 0.65) * (amp * 0.42);
+          const y = baseY + wave;
+          topPts.push([x, y]);
+          if (y < minY) minY = y;
+          if (y + bandH > maxY) maxY = y + bandH;
+        }
+
+        const grad = ctx.createLinearGradient(0, minY, 0, maxY);
+        grad.addColorStop(0, `rgba(${c.rgb}, 0)`);
+        grad.addColorStop(0.45, `rgba(${c.rgb}, ${c.alpha})`);
+        grad.addColorStop(1, `rgba(${c.rgb}, 0)`);
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.moveTo(topPts[0][0], topPts[0][1]);
+        for (let s = 1; s <= steps; s++) {
+          ctx.lineTo(topPts[s][0], topPts[s][1]);
+        }
+        for (let s = steps; s >= 0; s--) {
+          const ridgeVar = Math.sin(s * 0.35 + phase * c.speed) * 10;
+          ctx.lineTo(topPts[s][0], topPts[s][1] + bandH + ridgeVar);
+        }
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = `rgba(${c.rgb}, ${(c.alpha * 1.15).toFixed(3)})`;
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.moveTo(topPts[0][0], topPts[0][1] + bandH * 0.45);
+        for (let s = 1; s <= steps; s++) {
+          ctx.lineTo(topPts[s][0], topPts[s][1] + bandH * 0.45);
+        }
+        ctx.stroke();
+      }
+    };
+
+    const drawShafts = () => {
+      const dx = h * 0.5;
+      for (let i = 0; i < shafts.length; i++) {
+        const s = shafts[i];
+        const progress = ((s.base + phase * s.speed) % 1.5 + 1.5) % 1.5;
+        const x0 = (progress - 0.25) * w + curPx * 0.5;
+        const grad = ctx.createLinearGradient(x0, 0, x0 + s.width, 0);
+        grad.addColorStop(0, `rgba(${s.rgb}, 0)`);
+        grad.addColorStop(0.5, `rgba(${s.rgb}, ${s.alpha})`);
+        grad.addColorStop(1, `rgba(${s.rgb}, 0)`);
+
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.moveTo(x0, 0);
-        ctx.lineTo(x0 + 130, 0);
-        ctx.lineTo(x0 + 130 - dx, h);
+        ctx.lineTo(x0 + s.width, 0);
+        ctx.lineTo(x0 + s.width - dx, h);
         ctx.lineTo(x0 - dx, h);
         ctx.closePath();
         ctx.fill();
-      });
-      ctx.restore();
 
-      // 3. Ascending optical photon motes
-      for (const m of motes) {
+        const cx = x0 + s.width * 0.5;
+        ctx.strokeStyle = `rgba(${s.rgb}, 0.2)`;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(cx, 0);
+        ctx.lineTo(cx - dx, h);
+        ctx.stroke();
+      }
+    };
+
+    const drawConduitsAndGrid = () => {
+      const gridStep = 44;
+      ctx.strokeStyle = 'rgba(34, 211, 238, 0.045)';
+      ctx.lineWidth = 1;
+      for (let gx = (curPx * 0.2) % gridStep; gx < w; gx += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(gx, 0);
+        ctx.lineTo(gx, h);
+        ctx.stroke();
+      }
+      for (let gy = (curPy * 0.2) % gridStep; gy < h; gy += gridStep) {
+        ctx.beginPath();
+        ctx.moveTo(0, gy);
+        ctx.lineTo(w, gy);
+        ctx.stroke();
+      }
+
+      const scanY = ((phase * 0.14) % 1.2) * h - h * 0.1;
+      const scanGrad = ctx.createLinearGradient(0, scanY - 40, 0, scanY + 40);
+      scanGrad.addColorStop(0, 'rgba(34, 211, 238, 0)');
+      scanGrad.addColorStop(0.5, 'rgba(34, 211, 238, 0.075)');
+      scanGrad.addColorStop(1, 'rgba(34, 211, 238, 0)');
+      ctx.fillStyle = scanGrad;
+      ctx.fillRect(0, Math.max(0, scanY - 40), w, 80);
+
+      if (!isHero) return;
+
+      for (let i = 0; i < conduits.length; i++) {
+        const c = conduits[i];
+        const x0 = c.sx * w;
+        const y0 = c.sy * h;
+        const cx = c.cx * w + curPx * 0.35;
+        const cy = c.cy * h + curPy * 0.35;
+        const x1 = c.ex * w;
+        const y1 = c.ey * h;
+
+        ctx.strokeStyle = `rgba(${c.rgb}, 0.12)`;
+        ctx.lineWidth = 1.25;
+        ctx.beginPath();
+        ctx.moveTo(x0, y0);
+        ctx.quadraticCurveTo(cx, cy, x1, y1);
+        ctx.stroke();
+
+        const edgeX = c.sx < 0 ? 18 : w - 18;
+        const edgeY = y0 + (y1 - y0) * 0.08;
+        const pulseA = 0.32 + 0.36 * Math.sin(phase * 2.5 + i);
+        ctx.fillStyle = `rgba(${c.rgb}, ${pulseA.toFixed(3)})`;
+        ctx.beginPath();
+        ctx.arc(edgeX, edgeY, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      for (let i = 0; i < packets.length; i++) {
+        const p = packets[i];
+        if (!reduced) {
+          p.t = (p.t + p.speed) % 1;
+        }
+        const { c } = p;
+        const x0 = c.sx * w;
+        const y0 = c.sy * h;
+        const cx = c.cx * w + curPx * 0.35;
+        const cy = c.cy * h + curPy * 0.35;
+        const x1 = c.ex * w;
+        const y1 = c.ey * h;
+
+        const [hx, hy] = quadPoint(x0, y0, cx, cy, x1, y1, p.t);
+        const tTail = Math.max(0, p.t - 0.055);
+        const [tx, ty] = quadPoint(x0, y0, cx, cy, x1, y1, tTail);
+
+        const trailGrad = ctx.createLinearGradient(tx, ty, hx, hy);
+        trailGrad.addColorStop(0, `rgba(${c.rgb}, 0)`);
+        trailGrad.addColorStop(1, `rgba(${c.rgb}, 0.85)`);
+        ctx.strokeStyle = trailGrad;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(tx, ty);
+        ctx.lineTo(hx, hy);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(${c.rgb}, 0.32)`;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 6.5, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.fillStyle = `rgba(${c.rgb}, 0.95)`;
+        ctx.beginPath();
+        ctx.arc(hx, hy, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    };
+
+    const drawFrame = () => {
+      if (!reduced) {
+        phase += 0.024;
+        curPx += (targetPx - curPx) * 0.06;
+        curPy += (targetPy - curPy) * 0.06;
+      }
+
+      ctx.globalCompositeOperation = 'source-over';
+      ctx.clearRect(0, 0, w, h);
+
+      ctx.globalCompositeOperation = 'lighter';
+      drawClouds();
+      drawCurtains();
+      drawShafts();
+      drawConduitsAndGrid();
+
+      for (let i = 0; i < motes.length; i++) {
+        const m = motes[i];
         if (!reduced) {
           m.y -= m.s;
           if (m.y < -0.02) m.y = 1.02;
         }
-        ctx.fillStyle = `rgba(235, 248, 245, ${m.a})`;
+        const twinkle = 0.55 + 0.45 * Math.sin(phase * 2.2 + m.twinkleOffset);
+        const alpha = (m.a * twinkle).toFixed(3);
+        ctx.fillStyle = `rgba(${m.rgb}, ${alpha})`;
         ctx.beginPath();
         ctx.arc(m.x * w, m.y * h, m.r, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      if (!reduced) {
-        rafId = requestAnimationFrame(draw);
+      ctx.globalCompositeOperation = 'source-over';
+      if (isHero) {
+        const scX = w * 0.5;
+        const scY = h * 0.23;
+        const scR = Math.max(260, w * 0.36);
+        const scrim = ctx.createRadialGradient(scX, scY, 0, scX, scY, scR);
+        scrim.addColorStop(0, 'rgba(5, 9, 20, 0.46)');
+        scrim.addColorStop(0.65, 'rgba(5, 9, 20, 0.2)');
+        scrim.addColorStop(1, 'rgba(5, 9, 20, 0)');
+        ctx.fillStyle = scrim;
+        ctx.fillRect(0, 0, w, h);
       }
     };
 
-    draw();
-    return () => {
-      cancelAnimationFrame(rafId);
-      ro.disconnect();
+    const tick = () => {
+      drawFrame();
+      if (!reduced && inView) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        rafId = 0;
+      }
     };
-  }, []);
+
+    const startLoop = () => {
+      if (!reduced && inView && rafId === 0) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.some((entry) => entry.isIntersecting);
+        if (visible && !inView) {
+          inView = true;
+          startLoop();
+        } else if (!visible && inView) {
+          inView = false;
+          if (rafId !== 0) {
+            cancelAnimationFrame(rafId);
+            rafId = 0;
+          }
+        }
+      },
+      { threshold: 0.01 }
+    );
+    io.observe(parent);
+
+    drawFrame();
+    startLoop();
+
+    return () => {
+      if (rafId !== 0) cancelAnimationFrame(rafId);
+      io.disconnect();
+      ro.disconnect();
+      if (isHero) {
+        window.removeEventListener('mousemove', onMouseMove);
+      }
+    };
+  }, [variant]);
 
   return (
     <canvas
       ref={canvasRef}
       aria-hidden="true"
-      className={`pointer-events-none absolute inset-0 h-full w-full ${className}`}
+      className={`pointer-events-none absolute inset-0 z-0 h-full w-full ${className}`}
     />
   );
 }

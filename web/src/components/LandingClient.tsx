@@ -129,7 +129,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
       {/* 1. PRISMATIC AURORA HERO CHAMBER */}
       <section className="aurora-hero relative overflow-hidden">
-        <PrismaticAuroraBackdrop />
+        <PrismaticAuroraBackdrop variant="hero" />
 
         {/* Sticky Floating Pill Glass Navbar */}
         <div className="relative z-30 mx-auto max-w-6xl px-4 pt-4 sm:px-6">
@@ -354,6 +354,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
       {/* 3. MULTI-HUE IRIDESCENT BENTO MATRIX */}
       <section id="features" className="aurora-hero relative overflow-hidden border-b border-[#112438] py-16">
+        <PrismaticAuroraBackdrop variant="section" />
         <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
           <div className="mb-9">
             <h2 className="font-display text-[clamp(1.65rem,2.7vw,2.25rem)] font-bold text-white">
