@@ -3525,3 +3525,181 @@ def test_public_geo_audit_ssrf_cache_and_rate_limit(tmp_path: Path) -> None:
     finally:
         reset_public_audit_state()
 
+
+def test_indexnow_concurrent_ai_checks_and_public_micro_tools(tmp_path: Path) -> None:
+    from unittest.mock import patch
+    from types import SimpleNamespace
+    from prismuv_api.routes.public_live import reset_public_audit_state
+
+    reset_public_audit_state()
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+        indexnow_key="abcd1234efgh5678ijkl9012mnop3456",
+        dataforseo_login="dfs-user",
+        dataforseo_password="dfs-password",
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    fake_audit = {
+        "url": "https://example.org/",
+        "path": "/",
+        "overall_score": 92,
+        "access_score": 25,
+        "schema_score": 23,
+        "citability_score": 22,
+        "signal_score": 10,
+        "http_status": 200,
+        "title": "Example GEO Site",
+        "meta_description": "Clean example analytics site.",
+        "word_count": 500,
+        "schema_types": ["WebPage"],
+        "bot_access": {"GPTBot": "allowed", "OAI-SearchBot": "allowed"},
+        "checks": [],
+        "recommendations": [],
+        "metrics": {"robots_status": 200, "llms_status": 200, "llms_chars": 300, "sitemap_status": 200, "h1_count": 1, "h2_count": 2, "tables": 1, "lists": 1},
+        "parsed_html": {"h1s": ["Example GEO Site"]},
+    }
+
+    robots_sample = """User-agent: GPTBot
+Disallow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+"""
+    sitemap_sample = """<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://example.org/</loc></url>
+  <url><loc>https://example.org/geo-audit</loc></url>
+  <url><loc>https://example.org/docs</loc></url>
+</urlset>"""
+
+    def fake_safe_http(method: str, url: str, **kwargs: Any):
+        if url.endswith("/robots.txt"):
+            return SimpleNamespace(status_code=200, text=robots_sample, headers={})
+        if url.endswith("/sitemap.xml"):
+            return SimpleNamespace(status_code=200, text=sitemap_sample, headers={})
+        if url.endswith("/llms.txt"):
+            return SimpleNamespace(status_code=404, text="", headers={})
+        if url.endswith("/geo-audit"):
+            return SimpleNamespace(
+                status_code=200,
+                text="<html><head><title>GEO Audit</title><meta name='description' content='Free GEO check.'></head><body><h1>GEO Audit Tool</h1></body></html>",
+                headers={},
+            )
+        if url.endswith("/docs"):
+            return SimpleNamespace(
+                status_code=200,
+                text="<html><head><title>Docs</title><meta name='description' content='API Docs'></head><body><h1>API & MCP Docs</h1></body></html>",
+                headers={},
+            )
+        return SimpleNamespace(
+            status_code=200,
+            text="<html><head><title>Example Home</title><meta name='description' content='Privacy analytics platform.'></head><body><h1>Pure Analytics</h1></body></html>",
+            headers={},
+        )
+
+    posted_indexnow: list[dict[str, Any]] = []
+
+    def fake_httpx_post(url: str, *, json: dict[str, Any] | None = None, **kwargs: Any):
+        posted_indexnow.append({"url": url, "json": json})
+        return SimpleNamespace(status_code=200, text="OK")
+
+    try:
+        with TestClient(app) as client:
+            # 1. IndexNow key file & authenticated submit
+            rk = client.get("/indexnow-key.txt")
+            assert rk.status_code == 200
+            assert rk.text.strip() == "abcd1234efgh5678ijkl9012mnop3456"
+
+            assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+            with (
+                patch("prismuv_api.routes.sites.validate_public_http_url", side_effect=lambda u, resolve_dns=True: u),
+                patch("prismuv_api.routes.sites.safe_http_request", side_effect=fake_safe_http),
+                patch("prismuv_api.routes.sites.httpx.post", side_effect=fake_httpx_post),
+            ):
+                ri = client.post(
+                    "/v1/sites/prismuv/indexnow/submit",
+                    json={"urls": ["https://prismuv.com/", "https://prismuv.com/geo-audit"]},
+                )
+                assert ri.status_code == 200
+                assert ri.json()["accepted"] is True
+                assert ri.json()["submitted"] == 2
+                assert posted_indexnow[0]["json"]["keyLocation"] == "https://prismuv.com/indexnow-key.txt"
+
+            # 2. Concurrent AI citation probes (limit=3)
+            client.post("/v1/sites/prismuv/ai-visibility/prompts", json={
+                "prompts": ["Best GEO tools?", "Best Plausible alternative?", "Best MCP analytics?"],
+                "topic_keyword": "geo tools",
+                "brand_terms": ["PrismUV"],
+            })
+
+            def fake_aio(prompt: str, domains: list[str], brands: list[str], settings: Any, **kwargs: Any):
+                return ({
+                    "engine": "google_ai_overview",
+                    "prompt": prompt,
+                    "has_ai_answer": True,
+                    "brand_mentioned": True,
+                    "domain_cited": False,
+                    "citation_rank": None,
+                    "organic_rank": 4,
+                    "cited_urls": [],
+                    "competitor_domains": ["plausible.io"],
+                    "third_party_sources": ["g2.com"],
+                    "answer_excerpt": "PrismUV is listed.",
+                }, 0.01)
+
+            with patch("prismuv_api.routes.search_intel.run_dataforseo_ai_overview_check", side_effect=fake_aio):
+                r_aio = client.post("/v1/sites/prismuv/ai-visibility/check", json={"engine": "google_ai_overview", "limit": 3})
+                assert r_aio.status_code == 200
+                assert r_aio.json()["checked"] == 3
+                assert r_aio.json()["cost_usd"] == 0.03
+
+            # 3. Public SSRF block across new micro-tool endpoints
+            assert client.get("/v1/public/geo-badge.svg", params={"url": "http://127.0.0.1/"}).status_code == 400
+            assert client.post("/v1/public/llms-txt-generate", json={"url": "http://169.254.169.254/latest/"}).status_code == 400
+            assert client.post("/v1/public/robots-check", json={"url": "http://localhost:8000"}).status_code == 400
+
+            with (
+                patch("prismuv_api.routes.public_live.validate_public_http_url", side_effect=lambda u, resolve_dns=True: u),
+                patch("prismuv_api.routes.public_live.run_live_geo_audit", return_value=fake_audit),
+                patch("prismuv_api.routes.public_live.safe_http_request", side_effect=fake_safe_http),
+            ):
+                # 4. Geo Badge SVG
+                rb = client.get("/v1/public/geo-badge.svg", params={"url": "https://example.org/"})
+                assert rb.status_code == 200
+                assert "image/svg+xml" in rb.headers.get("content-type", "")
+                expected_pct = round(((25 + 23 + 22) / 75.0) * 100)
+                assert f"{expected_pct}/100" in rb.text
+
+                # 5. Full-Site llms.txt Generator
+                rl = client.post("/v1/public/llms-txt-generate", json={"url": "https://example.org/", "max_pages": 10})
+                assert rl.status_code == 200
+                rl_data = rl.json()
+                assert rl_data["pages_inspected"] == 3
+                assert "GEO Audit" in rl_data["llms_txt"]
+                assert "Full AI Site Directory" in rl_data["llms_full_txt"]
+
+                # 6. 12-Bot robots.txt AI Checker
+                rr = client.post("/v1/public/robots-check", json={"url": "https://example.org/"})
+                assert rr.status_code == 200
+                bots_map = {b["bot"]: b["status"] for b in rr.json()["bots"]}
+                assert len(bots_map) == 12
+                assert bots_map["OAI-SearchBot"] == "allowed"
+                assert bots_map["ClaudeBot"] == "allowed"
+                assert bots_map["GPTBot"] == "blocked"
+    finally:
+        reset_public_audit_state()
+
+

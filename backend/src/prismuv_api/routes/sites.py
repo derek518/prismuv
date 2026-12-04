@@ -21,6 +21,7 @@ from prismuv_api.geo_audit import (
     evaluate_keyword_on_page,
     extract_candidate_keywords,
     parse_html_for_geo,
+    parse_sitemap_xml,
     run_live_geo_audit,
     run_sitemap_batch_geo_audit,
 )
@@ -102,6 +103,12 @@ class GeoAuditRequest(BaseModel):
 class SitemapGeoAuditRequest(BaseModel):
     sitemap_url: str | None = None
     max_pages: int = Field(default=20, ge=1, le=50)
+
+
+class IndexNowSubmitRequest(BaseModel):
+    urls: list[str] = Field(default_factory=list, max_length=100)
+    key: str = Field(default="", max_length=128)
+    key_location: str = Field(default="", max_length=300)
 
 
 class KeywordItemInput(BaseModel):
@@ -940,6 +947,82 @@ def create_sites_router(
             raise HTTPException(status_code=502, detail=f"Could not audit sitemap: {exc}") from exc
         saved = repo.save_sitemap_geo_run(site_id, result)
         return {"run": saved}
+
+    @router.post("/sites/{site_id}/indexnow/submit")
+    def submit_site_indexnow(
+        site_id: str,
+        body: IndexNowSubmitRequest | None = Body(default=None),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        site = require_site_access(site_id, user, write=True)
+        _require_write_token(user)
+
+        origin_url = validate_public_http_url(_site_default_url(site, "/"), resolve_dns=True)
+        parsed_origin = urlparse(origin_url)
+        host = parsed_origin.netloc
+        origin = f"{parsed_origin.scheme}://{host}"
+        host_bare = (parsed_origin.hostname or "").lower().removeprefix("www.")
+
+        eff_key = ((body.key if body else "") or settings.indexnow_key).strip()
+        if not eff_key:
+            raise HTTPException(
+                status_code=400,
+                detail="IndexNow key is missing. Set INDEXNOW_KEY in server env or pass key in request.",
+            )
+        eff_key_loc = ((body.key_location if body else "") or "").strip() or f"{origin}/indexnow-key.txt"
+
+        url_list: list[str] = []
+        raw_urls = [u.strip() for u in (body.urls if body else []) if u and u.strip()]
+        if raw_urls:
+            for candidate in raw_urls[:100]:
+                u_valid = validate_public_http_url(candidate, resolve_dns=True)
+                u_host = (urlparse(u_valid).hostname or "").lower().removeprefix("www.")
+                if u_host == host_bare and u_valid not in url_list:
+                    url_list.append(u_valid)
+        else:
+            try:
+                sm_resp = safe_http_request(
+                    "GET",
+                    f"{origin}/sitemap.xml",
+                    headers={"User-Agent": "PrismUV-IndexNow/1.0"},
+                    timeout=8.0,
+                )
+                if sm_resp.status_code == 200:
+                    parsed_sm = parse_sitemap_xml(sm_resp.text)
+                    for loc in parsed_sm.get("locs") or []:
+                        loc_host = (urlparse(loc).hostname or "").lower().removeprefix("www.")
+                        if loc_host == host_bare and loc not in url_list:
+                            url_list.append(loc)
+                        if len(url_list) >= 100:
+                            break
+            except Exception:
+                pass
+        if not url_list:
+            url_list = [f"{origin}/"]
+
+        try:
+            res = httpx.post(
+                "https://api.indexnow.org/indexnow",
+                json={
+                    "host": host,
+                    "key": eff_key,
+                    "keyLocation": eff_key_loc,
+                    "urlList": url_list,
+                },
+                headers={"Content-Type": "application/json; charset=utf-8"},
+                timeout=12.0,
+            )
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"IndexNow request failed: {exc}") from exc
+
+        return {
+            "host": host,
+            "key_location": eff_key_loc,
+            "submitted": len(url_list),
+            "status_code": int(res.status_code),
+            "accepted": res.status_code in (200, 202),
+            "urls": url_list,
+        }
 
     @router.get("/sites/{site_id}/keywords")
     def list_site_keywords(

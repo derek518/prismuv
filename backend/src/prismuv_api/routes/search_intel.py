@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import secrets
 import time
@@ -673,18 +674,15 @@ def create_search_intel_router(
             serper_calls_today, _ = repo.get_global_provider_usage_today("serper")
             if serper_calls_today >= settings.max_daily_serper_calls:
                 raise HTTPException(status_code=429, detail="Daily Serper API quota cap reached.")
+            allowed_remaining = max(0, settings.max_daily_serper_calls - serper_calls_today)
+            to_probe = to_probe[:allowed_remaining]
 
-        checked = 0
-        total_cost = 0.0
-        last_err = ""
         site_domains = site.get("domains") or []
         site_name = str(site.get("name") or "")
-        for m in to_probe:
-            if use_dfs_aio:
-                _, dfs_spent_today = repo.get_global_provider_usage_today("dataforseo")
-                if dfs_spent_today >= settings.max_daily_dataforseo_usd:
-                    break
-                try:
+
+        def _execute_probe(m: dict[str, Any]) -> tuple[dict[str, Any], str, dict[str, Any] | None, float, str]:
+            try:
+                if use_dfs_aio:
                     res, cost = run_dataforseo_ai_overview_check(
                         m["prompt"],
                         site_domains,
@@ -693,17 +691,8 @@ def create_search_intel_router(
                         site_name=site_name,
                         country=m.get("country") or "US",
                     )
-                    total_cost += cost
-                    repo.record_provider_usage(user["id"], "dataforseo_aio", calls=1, cost_usd=cost)
-                    repo.save_ai_citation_run(site_id, m["id"], res)
-                    checked += 1
-                except Exception as exc:
-                    last_err = str(exc)
-            elif use_dfs_chatgpt:
-                _, dfs_spent_today = repo.get_global_provider_usage_today("dataforseo")
-                if dfs_spent_today >= settings.max_daily_dataforseo_usd:
-                    break
-                try:
+                    return (m, "dataforseo_aio", res, float(cost), "")
+                if use_dfs_chatgpt:
                     res, cost = run_dataforseo_chatgpt_citation_check(
                         m["prompt"],
                         site_domains,
@@ -712,17 +701,8 @@ def create_search_intel_router(
                         site_name=site_name,
                         country=m.get("country") or "US",
                     )
-                    total_cost += cost
-                    repo.record_provider_usage(user["id"], "dataforseo_chatgpt", calls=1, cost_usd=cost)
-                    repo.save_ai_citation_run(site_id, m["id"], res)
-                    checked += 1
-                except Exception as exc:
-                    last_err = str(exc)
-            elif use_serper:
-                serper_calls_today, _ = repo.get_global_provider_usage_today("serper")
-                if serper_calls_today >= settings.max_daily_serper_calls:
-                    break
-                try:
+                    return (m, "dataforseo_chatgpt", res, float(cost), "")
+                if use_serper:
                     res = run_serper_ai_citation_check(
                         m["prompt"],
                         site_domains,
@@ -732,13 +712,8 @@ def create_search_intel_router(
                         country=m.get("country") or "US",
                         engine="serper_serp" if req_engine == "serper_serp" else "google_ai_overview",
                     )
-                    repo.record_provider_usage(user["id"], "serper", calls=1, cost_usd=0.0)
-                    repo.save_ai_citation_run(site_id, m["id"], res)
-                    checked += 1
-                except Exception as exc:
-                    last_err = str(exc)
-            elif use_pplx:
-                try:
+                    return (m, "serper", res, 0.0, "")
+                if use_pplx:
                     res_p = run_perplexity_citation_check(
                         m["prompt"],
                         site_domains,
@@ -746,11 +721,29 @@ def create_search_intel_router(
                         settings,
                         site_name=site_name,
                     )
-                    repo.record_provider_usage(user["id"], "perplexity", calls=1, cost_usd=0.0)
-                    repo.save_ai_citation_run(site_id, m["id"], res_p)
-                    checked += 1
-                except Exception as exc:
-                    last_err = str(exc)
+                    return (m, "perplexity", res_p, 0.0, "")
+            except Exception as exc:
+                return (m, "", None, 0.0, str(exc))
+            return (m, "", None, 0.0, "No provider configured")
+
+        if len(to_probe) > 1:
+            with ThreadPoolExecutor(max_workers=min(3, len(to_probe))) as executor:
+                probe_results = list(executor.map(_execute_probe, to_probe))
+        else:
+            probe_results = [_execute_probe(m) for m in to_probe]
+
+        checked = 0
+        total_cost = 0.0
+        last_err = ""
+        for m, provider_tag, res, cost, err in probe_results:
+            if res is None:
+                if err:
+                    last_err = err
+                continue
+            total_cost += cost
+            repo.record_provider_usage(user["id"], provider_tag, calls=1, cost_usd=cost)
+            repo.save_ai_citation_run(site_id, m["id"], res)
+            checked += 1
 
         if checked == 0 and last_err:
             raise HTTPException(status_code=502, detail=f"AI citation check failed: {last_err}")

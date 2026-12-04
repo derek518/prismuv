@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from typing import Any
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import PlainTextResponse
 
 from prismuv_api.config import Settings
@@ -53,7 +53,10 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 
 ## Documentation & Machine-Readable Endpoints
 - [Free Live GEO Audit Tool & llms.txt Checker]({b}/geo-audit)
+- [Free Full-Site llms.txt & llms-full.txt Generator]({b}/llms-txt-generator)
+- [AI Crawler robots.txt Checker & Rule Generator]({b}/robots-txt-ai-checker)
 - [AI Visibility Tracker (Google AI Overview & ChatGPT)]({b}/ai-visibility)
+- [Fail-Open AdSense IVT Shield & Website Bot Detection]({b}/adguard)
 - [Interactive User & Developer Docs (MCP Analytics)]({b}/docs)
 - [Plausible, Umami & GA4 Same-Criteria Benchmark]({b}/vs/plausible)
 - [Google Analytics 4 (GA4) Alternative Comparison]({b}/vs/ga4)
@@ -90,7 +93,10 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
 ## 1. Public Navigation & Verified URLs
 - Homepage & Live Interactive Optics Demo: {b}/
 - Free Live GEO Audit Tool & llms.txt Checker: {b}/geo-audit
+- Free Full-Site llms.txt & llms-full.txt Generator: {b}/llms-txt-generator
+- AI Crawler robots.txt Checker & Rule Generator: {b}/robots-txt-ai-checker
 - AI Search Visibility & Google AIO / ChatGPT Citation Tracker: {b}/ai-visibility
+- Fail-Open AdSense IVT Shield & Website Bot Detection: {b}/adguard
 - Plausible, Umami & GA4 Technical Benchmark: {b}/vs/plausible
 - Google Analytics 4 (GA4) Alternative Comparison: {b}/vs/ga4
 - Interactive Integration Docs & 36 MCP Tool Spec: {b}/docs
@@ -148,6 +154,9 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 
 ## Public Unauthenticated & Ingest Endpoints
 - `POST {b}/v1/public/geo-audit` — Rate-limited (10 req / 10m per IP), SSRF-protected single-URL live GEO audit + `llms.txt` checker and starter generator (powers `{b}/geo-audit`).
+- `GET {b}/v1/public/geo-badge.svg?url=...` — Live verifiable SVG readiness badge for websites and GitHub READMEs.
+- `POST {b}/v1/public/llms-txt-generate` — Crawl any public domain `/sitemap.xml` (up to 20 pages) to generate standard `llms.txt` and `llms-full.txt` files.
+- `POST {b}/v1/public/robots-check` — Evaluate `/robots.txt` rules across 12 AI Search and AI Training crawlers (`OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `PerplexityBot`, `CCBot`, `Bytespider`).
 - `GET {b}/s/{{site_id}}/prismuv.js` — Canonical zero-config 1-line site-specific JS bundle (auto-configures `site_id`, `/t` endpoint, AdGuard mode, and AdSense client). Legacy `/p/{{site_id}}.js` and `/prismuv.js?site={{site_id}}` remain supported.
 - `GET {b}/prismuv.js` (alias `/f.js`) — Generic SDK bundle (<4KB gzip) configured via `?site=YOUR_SITE_ID` or `data-*` attributes.
 - `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`). Client visitor ID available via `window.pvuv?.vid?.()` for Creem/Stripe checkout `metadata.prism_vid` revenue attribution.
@@ -176,7 +185,7 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `GET /v1/sites/{{site_id}}/ai-visibility/summary?days=30` | `POST /v1/sites/{{site_id}}/ai-visibility/prompts` | `POST /v1/sites/{{site_id}}/ai-visibility/auto-seed` | `POST /v1/sites/{{site_id}}/ai-visibility/check` — Google AI Overview (`DataForSEO load_async_ai_overview`) & ChatGPT Web Search citation tracker (24h smart dedupe cache, optional `force_refresh: true`, tiered monthly AI quotas)
 - `GET /v1/sites/{{site_id}}/keywords?period=30d` | `POST /v1/sites/{{site_id}}/keywords` | `GET /v1/sites/{{site_id}}/keywords/{{keyword_id}}/history?days=30` | `POST /v1/sites/{{site_id}}/keywords/check` | `POST /v1/sites/{{site_id}}/keywords/discover`
 - `POST /v1/sites/{{site_id}}/keywords/pull-ranked` | `POST /v1/sites/{{site_id}}/keywords/enrich` — DataForSEO volume/CPC & Serper live Google rank
-- `GET /v1/sites/{{site_id}}/gsc/start` | `GET /v1/sites/{{site_id}}/gsc/queries` | `POST /v1/sites/{{site_id}}/gsc/sync` — Google Search Console incoming queries
+- `POST /v1/sites/{{site_id}}/indexnow/submit` — Push updated sitemap or explicit site URLs to Bing/Yandex IndexNow using per-site origin + `/indexnow-key.txt`
 - `GET /v1/sites/{{site_id}}/revenue/summary?period=30d` | `GET/PUT/DELETE /v1/sites/{{site_id}}/revenue/connectors` — Creem/Stripe verified RPV revenue attribution
 - `GET /v1/sites/{{site_id}}/errors?period=7d`
 - `GET /v1/sites/{{site_id}}/export.csv?period=7d&kind=pages|sources|crawlers|errors`
@@ -237,5 +246,12 @@ Paste this prompt into Cursor / Claude Code / Codex:
         if skill_file.exists():
             return PlainTextResponse(skill_file.read_text(encoding="utf-8"), media_type="text/markdown; charset=utf-8")
         return PlainTextResponse("# PrismUV Skill\nInstall SDK snippet in <head>.", media_type="text/markdown; charset=utf-8")
+
+    @router.get("/indexnow-key.txt", response_class=PlainTextResponse)
+    def indexnow_key_txt() -> PlainTextResponse:
+        key = settings.indexnow_key.strip()
+        if not key:
+            raise HTTPException(status_code=404, detail="IndexNow key not configured")
+        return PlainTextResponse(key, media_type="text/plain; charset=utf-8")
 
     return router

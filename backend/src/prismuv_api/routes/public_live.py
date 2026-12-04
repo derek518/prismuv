@@ -1,34 +1,74 @@
 from __future__ import annotations
 
 from collections import OrderedDict, deque
+from concurrent.futures import ThreadPoolExecutor
 import time
 from typing import Any
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi.responses import Response
 import httpx
 from pydantic import BaseModel, Field
 
 from prismuv_api.db import PrismRepository
 from prismuv_api.demo_data import build_public_demo_payload
-from prismuv_api.geo_audit import run_live_geo_audit
-from prismuv_api.security import validate_public_http_url
+from prismuv_api.geo_audit import (
+    parse_html_for_geo,
+    parse_robots_txt,
+    parse_sitemap_xml,
+    run_live_geo_audit,
+)
+from prismuv_api.security import safe_http_request, validate_public_http_url
 
 _PUBLIC_AUDIT_WINDOW_SECONDS = 600.0
 _PUBLIC_AUDIT_MAX_PER_IP = 10
+_PUBLIC_TOOLS_MAX_PER_IP = 20
 _PUBLIC_AUDIT_CACHE_TTL = 300.0
+_PUBLIC_BADGE_CACHE_TTL = 3600.0
 _PUBLIC_AUDIT_CACHE_MAX = 200
 
 _PUBLIC_AUDIT_HITS: dict[str, deque[float]] = {}
+_PUBLIC_TOOLS_HITS: dict[str, deque[float]] = {}
 _PUBLIC_AUDIT_CACHE: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
+
+_NON_HTML_SUFFIXES = (
+    ".xml", ".txt", ".md", ".json", ".png", ".jpg", ".jpeg",
+    ".webp", ".gif", ".svg", ".ico", ".pdf", ".zip", ".css", ".js",
+)
+
+_ROBOTS_BOT_CATALOG: list[dict[str, str]] = [
+    {"bot": "OAI-SearchBot", "operator": "OpenAI", "group": "ai_search", "impact": "ChatGPT Search live retrieval & citations"},
+    {"bot": "ChatGPT-User", "operator": "OpenAI", "group": "ai_search", "impact": "On-demand ChatGPT browsing fetches"},
+    {"bot": "ClaudeBot", "operator": "Anthropic", "group": "ai_search", "impact": "Claude web search & citation indexing"},
+    {"bot": "Claude-SearchBot", "operator": "Anthropic", "group": "ai_search", "impact": "Claude Search dedicated index crawler"},
+    {"bot": "PerplexityBot", "operator": "Perplexity", "group": "ai_search", "impact": "Perplexity real-time answer citations"},
+    {"bot": "Googlebot", "operator": "Google", "group": "ai_search", "impact": "Google Search & Google AI Overviews"},
+    {"bot": "Bingbot", "operator": "Microsoft", "group": "ai_search", "impact": "Bing index (also feeds ChatGPT Search)"},
+    {"bot": "GPTBot", "operator": "OpenAI", "group": "ai_training", "impact": "OpenAI foundation model pre-training corpus"},
+    {"bot": "Google-Extended", "operator": "Google", "group": "ai_training", "impact": "Gemini model training & Vertex grounding control"},
+    {"bot": "CCBot", "operator": "Common Crawl", "group": "ai_training", "impact": "Open-web pre-training archive crawler"},
+    {"bot": "Bytespider", "operator": "ByteDance", "group": "ai_training", "impact": "ByteDance model training & scraping crawler"},
+    {"bot": "anthropic-ai", "operator": "Anthropic", "group": "ai_training", "impact": "Legacy Anthropic training user-agent"},
+]
 
 
 def reset_public_audit_state() -> None:
     _PUBLIC_AUDIT_HITS.clear()
+    _PUBLIC_TOOLS_HITS.clear()
     _PUBLIC_AUDIT_CACHE.clear()
 
 
 class PublicGeoAuditRequest(BaseModel):
+    url: str = Field(min_length=3, max_length=300)
+
+
+class PublicLlmsGenerateRequest(BaseModel):
+    url: str = Field(min_length=3, max_length=300)
+    max_pages: int = Field(default=15, ge=1, le=20)
+
+
+class PublicRobotsCheckRequest(BaseModel):
     url: str = Field(min_length=3, max_length=300)
 
 
@@ -41,20 +81,44 @@ def _client_ip_from_request(request: Request) -> str:
     return (raw or "unknown")[:128]
 
 
-def _enforce_public_audit_rate_limit(ip: str, now: float) -> None:
-    bucket = _PUBLIC_AUDIT_HITS.get(ip)
+def _enforce_rate_limit(
+    buckets: dict[str, deque[float]],
+    ip: str,
+    now: float,
+    *,
+    max_hits: int,
+    detail: str,
+) -> None:
+    bucket = buckets.get(ip)
     if bucket is None:
         bucket = deque()
-        _PUBLIC_AUDIT_HITS[ip] = bucket
+        buckets[ip] = bucket
     cutoff = now - _PUBLIC_AUDIT_WINDOW_SECONDS
     while bucket and bucket[0] < cutoff:
         bucket.popleft()
-    if len(bucket) >= _PUBLIC_AUDIT_MAX_PER_IP:
-        raise HTTPException(
-            status_code=429,
-            detail="Public GEO audit limit reached (10 checks per 10 minutes). Sign up free for batch sitemap audits.",
-        )
+    if len(bucket) >= max_hits:
+        raise HTTPException(status_code=429, detail=detail)
     bucket.append(now)
+
+
+def _enforce_public_audit_rate_limit(ip: str, now: float) -> None:
+    _enforce_rate_limit(
+        _PUBLIC_AUDIT_HITS,
+        ip,
+        now,
+        max_hits=_PUBLIC_AUDIT_MAX_PER_IP,
+        detail="Public GEO audit limit reached (10 checks per 10 minutes). Sign up free for batch sitemap audits.",
+    )
+
+
+def _enforce_public_tools_rate_limit(ip: str, now: float) -> None:
+    _enforce_rate_limit(
+        _PUBLIC_TOOLS_HITS,
+        ip,
+        now,
+        max_hits=_PUBLIC_TOOLS_MAX_PER_IP,
+        detail="Public GEO tools rate limit reached (20 checks per 10 minutes). Please retry shortly or sign up free.",
+    )
 
 
 def _normalize_public_url(raw_url: str) -> str:
@@ -195,6 +259,233 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
             _PUBLIC_AUDIT_CACHE.popitem(last=False)
 
         return payload
+
+    @router.get("/geo-badge.svg")
+    def public_geo_badge_svg(request: Request, url: str = Query(min_length=3, max_length=300)) -> Response:
+        now = time.monotonic()
+        client_ip = _client_ip_from_request(request)
+        normalized_url = _normalize_public_url(url)
+
+        score: int | None = None
+        cached_entry = _PUBLIC_AUDIT_CACHE.get(normalized_url)
+        if cached_entry is not None:
+            ts, cached_payload = cached_entry
+            if (now - ts) < _PUBLIC_BADGE_CACHE_TTL:
+                score = int(cached_payload.get("readiness_score") or 0)
+
+        if score is None:
+            _enforce_public_tools_rate_limit(client_ip, now)
+            try:
+                raw_audit = run_live_geo_audit(normalized_url, telemetry=None)
+                payload = _format_public_audit_payload(raw_audit, cached=False)
+                _PUBLIC_AUDIT_CACHE[normalized_url] = (now, payload)
+                _PUBLIC_AUDIT_CACHE.move_to_end(normalized_url)
+                while len(_PUBLIC_AUDIT_CACHE) > _PUBLIC_AUDIT_CACHE_MAX:
+                    _PUBLIC_AUDIT_CACHE.popitem(last=False)
+                score = int(payload["readiness_score"])
+            except Exception:
+                score = 0
+
+        color = "#10B981" if score >= 85 else ("#0284C7" if score >= 65 else "#D97706")
+        score_text = f"{score}/100" if score > 0 else "N/A"
+        svg = (
+            '<svg xmlns="http://www.w3.org/2000/svg" width="216" height="24" role="img" '
+            'aria-label="PrismUV GEO Readiness Score">'
+            '<rect width="128" height="24" rx="4" fill="#0B1728"/>'
+            f'<rect x="128" width="88" height="24" rx="4" fill="{color}"/>'
+            '<rect x="124" width="8" height="24" fill="#0B1728"/>'
+            '<g fill="#FFFFFF" font-family="ui-sans-serif,system-ui,-apple-system,sans-serif" font-size="11.5" font-weight="600">'
+            '<text x="14" y="16">PrismUV GEO</text>'
+            f'<text x="172" y="16" text-anchor="middle">{score_text}</text>'
+            "</g></svg>"
+        )
+        return Response(
+            content=svg,
+            media_type="image/svg+xml",
+            headers={"Cache-Control": "public, max-age=3600"},
+        )
+
+    @router.post("/llms-txt-generate")
+    def public_llms_txt_generate(body: PublicLlmsGenerateRequest, request: Request) -> dict[str, Any]:
+        now = time.monotonic()
+        client_ip = _client_ip_from_request(request)
+        _enforce_public_tools_rate_limit(client_ip, now)
+
+        normalized_url = _normalize_public_url(body.url)
+        parsed = urlparse(normalized_url)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        host_bare = (parsed.hostname or "").lower().removeprefix("www.")
+        headers = {"User-Agent": "PrismUV-GEO-Auditor/2.0 (+https://prismuv.com)"}
+
+        try:
+            home_resp = safe_http_request("GET", f"{origin}/", headers=headers, timeout=6.0, max_redirects=2)
+            home_parsed = parse_html_for_geo(home_resp.text) if home_resp.status_code < 400 else {}
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not reach site homepage: {exc}") from exc
+
+        existing_llms_status = 0
+        try:
+            llms_resp = safe_http_request("GET", f"{origin}/llms.txt", headers=headers, timeout=4.0, max_redirects=2)
+            existing_llms_status = int(llms_resp.status_code)
+        except Exception:
+            existing_llms_status = 0
+
+        candidate_urls: list[str] = [f"{origin}/"]
+        discovered_count = 1
+        try:
+            sm_resp = safe_http_request("GET", f"{origin}/sitemap.xml", headers=headers, timeout=5.0, max_redirects=2)
+            if sm_resp.status_code == 200:
+                locs = parse_sitemap_xml(sm_resp.text).get("locs") or []
+                discovered_count = max(1, len(locs))
+                for loc in locs:
+                    p_loc = urlparse(loc)
+                    loc_host = (p_loc.hostname or "").lower().removeprefix("www.")
+                    path_lower = (p_loc.path or "/").lower()
+                    if loc_host != host_bare:
+                        continue
+                    if path_lower.endswith(_NON_HTML_SUFFIXES):
+                        continue
+                    clean_url = f"{p_loc.scheme.lower()}://{p_loc.netloc.lower()}{p_loc.path or '/'}"
+                    if clean_url not in candidate_urls:
+                        candidate_urls.append(clean_url)
+                    if len(candidate_urls) >= body.max_pages:
+                        break
+        except Exception:
+            pass
+
+        def _inspect_page(target_url: str) -> dict[str, Any]:
+            p_target = urlparse(target_url).path or "/"
+            if target_url == f"{origin}/" and home_parsed:
+                return {
+                    "url": target_url,
+                    "path": "/",
+                    "status": int(home_resp.status_code),
+                    "title": (home_parsed.get("title") or "").strip(),
+                    "description": (home_parsed.get("meta_description") or "").strip(),
+                    "h1": (home_parsed.get("h1s") or [""])[0],
+                }
+            try:
+                resp = safe_http_request("GET", target_url, headers=headers, timeout=4.0, max_redirects=2)
+                parsed_p = parse_html_for_geo(resp.text) if resp.status_code < 400 else {}
+                return {
+                    "url": target_url,
+                    "path": p_target,
+                    "status": int(resp.status_code),
+                    "title": (parsed_p.get("title") or "").strip(),
+                    "description": (parsed_p.get("meta_description") or "").strip(),
+                    "h1": (parsed_p.get("h1s") or [""])[0],
+                }
+            except Exception:
+                return {"url": target_url, "path": p_target, "status": 0, "title": "", "description": "", "h1": ""}
+
+        pages: list[dict[str, Any]]
+        if len(candidate_urls) > 1:
+            with ThreadPoolExecutor(max_workers=min(5, len(candidate_urls))) as ex:
+                pages = list(ex.map(_inspect_page, candidate_urls))
+        else:
+            pages = [_inspect_page(candidate_urls[0])]
+
+        pages = [p for p in pages if 200 <= int(p.get("status") or 0) < 400] or pages[:1]
+        site_title = (home_parsed.get("title") or "").strip() or (home_parsed.get("h1s") or [parsed.netloc])[0]
+        site_desc = (home_parsed.get("meta_description") or "").strip() or (
+            f"Official website and structured resources for {parsed.netloc}."
+        )
+
+        llms_lines = [
+            f"# {site_title}",
+            "",
+            f"> {site_desc}",
+            "",
+            "## Key Pages & Documentation",
+        ]
+        full_lines = [
+            f"# {site_title} — Full AI Site Directory (llms-full.txt)",
+            "",
+            f"> Origin: {origin}/ | Pages Inspected: {len(pages)}",
+            f"> Summary: {site_desc}",
+            "",
+        ]
+        for pg in pages:
+            label = pg.get("title") or pg.get("h1") or pg.get("path") or origin
+            desc = pg.get("description") or pg.get("h1") or ""
+            suffix = f": {desc}" if desc else ""
+            llms_lines.append(f"- [{label}]({pg['url']}){suffix}")
+            full_lines.extend([
+                f"## {label}",
+                f"- URL: {pg['url']}",
+                f"- Path: `{pg['path']}`",
+                f"- Headline (H1): {pg.get('h1') or label}",
+                f"- Summary: {desc or 'No meta description provided.'}",
+                "",
+            ])
+
+        llms_lines.extend([
+            "",
+            "## Discovery Endpoints",
+            f"- [XML Sitemap]({origin}/sitemap.xml)",
+            f"- [Crawler Policy (robots.txt)]({origin}/robots.txt)",
+        ])
+
+        return {
+            "origin": origin,
+            "site_title": site_title,
+            "site_description": site_desc,
+            "existing_llms_status": existing_llms_status,
+            "pages_discovered": discovered_count,
+            "pages_inspected": len(pages),
+            "pages": pages,
+            "llms_txt": "\n".join(llms_lines) + "\n",
+            "llms_full_txt": "\n".join(full_lines),
+        }
+
+    @router.post("/robots-check")
+    def public_robots_check(body: PublicRobotsCheckRequest, request: Request) -> dict[str, Any]:
+        now = time.monotonic()
+        client_ip = _client_ip_from_request(request)
+        _enforce_public_tools_rate_limit(client_ip, now)
+
+        normalized_url = _normalize_public_url(body.url)
+        parsed = urlparse(normalized_url)
+        origin = f"{parsed.scheme}://{parsed.netloc}"
+        robots_url = f"{origin}/robots.txt"
+        headers = {"User-Agent": "PrismUV-GEO-Auditor/2.0 (+https://prismuv.com)"}
+
+        try:
+            resp = safe_http_request("GET", robots_url, headers=headers, timeout=6.0, max_redirects=2)
+            robots_status = int(resp.status_code)
+            raw_robots = resp.text[:16384] if robots_status == 200 else ""
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Could not fetch {robots_url}: {exc}") from exc
+
+        bot_names = [b["bot"] for b in _ROBOTS_BOT_CATALOG]
+        decisions = parse_robots_txt(raw_robots if robots_status == 200 else None, tracked_bots=bot_names)
+        bots_out = [
+            {
+                **entry,
+                "status": decisions.get(entry["bot"], "default_allowed"),
+            }
+            for entry in _ROBOTS_BOT_CATALOG
+        ]
+        search_bots = [b for b in bots_out if b["group"] == "ai_search"]
+        train_bots = [b for b in bots_out if b["group"] == "ai_training"]
+
+        return {
+            "origin": origin,
+            "robots_url": robots_url,
+            "robots_status": robots_status,
+            "raw_robots_txt": raw_robots,
+            "bots": bots_out,
+            "summary": {
+                "search_allowed": sum(1 for b in search_bots if b["status"] != "blocked"),
+                "search_blocked": sum(1 for b in search_bots if b["status"] == "blocked"),
+                "training_allowed": sum(1 for b in train_bots if b["status"] != "blocked"),
+                "training_blocked": sum(1 for b in train_bots if b["status"] == "blocked"),
+            },
+        }
 
     @router.get("/live/{share_slug}")
     def public_live_board(share_slug: str, period: str = Query(default="7d")) -> dict[str, Any]:

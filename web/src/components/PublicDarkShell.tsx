@@ -24,7 +24,14 @@ export function PublicDarkShell({
   ctaSource,
   children,
 }: {
-  activePath: '/geo-audit' | '/ai-visibility' | '/vs/plausible' | '/vs/ga4';
+  activePath:
+    | '/geo-audit'
+    | '/llms-txt-generator'
+    | '/robots-txt-ai-checker'
+    | '/ai-visibility'
+    | '/adguard'
+    | '/vs/plausible'
+    | '/vs/ga4';
   ctaSource: string;
   children: React.ReactNode;
 }) {
@@ -33,9 +40,9 @@ export function PublicDarkShell({
   const navItems = [
     { href: '/', label: tr('Home', '首页') },
     { href: '/geo-audit', label: tr('GEO Audit', 'GEO 体检') },
+    { href: '/llms-txt-generator', label: 'llms.txt' },
     { href: '/ai-visibility', label: tr('AI Visibility', 'AI 可见性') },
-    { href: '/vs/plausible', label: tr('vs Plausible', '对比 Plausible') },
-    { href: '/vs/ga4', label: tr('vs GA4', '对比 GA4') },
+    { href: '/vs/plausible', label: tr('vs Plausible', '对比评测') },
     { href: '/docs', label: tr('Docs & MCP', '文档与 MCP') },
   ] as const;
 
@@ -94,7 +101,10 @@ export function PublicDarkShell({
           <div className="flex flex-wrap gap-4">
             <Link href="/" className="hover:text-white">{tr('Home', '首页')}</Link>
             <Link href="/geo-audit" className="hover:text-white">{tr('GEO Audit', 'GEO 体检')}</Link>
+            <Link href="/llms-txt-generator" className="hover:text-white">llms.txt Generator</Link>
+            <Link href="/robots-txt-ai-checker" className="hover:text-white">robots.txt AI Checker</Link>
             <Link href="/ai-visibility" className="hover:text-white">{tr('AI Visibility', 'AI 可见性')}</Link>
+            <Link href="/adguard" className="hover:text-white">AdGuard IVT</Link>
             <Link href="/vs/plausible" className="hover:text-white">{tr('vs Plausible', '对比 Plausible')}</Link>
             <Link href="/vs/ga4" className="hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>
             <Link href="/docs" className="hover:text-white">{tr('Docs', '文档')}</Link>

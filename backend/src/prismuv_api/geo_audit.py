@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from collections.abc import Sequence
 from concurrent.futures import ThreadPoolExecutor
 import json
 import re
@@ -200,9 +201,10 @@ def parse_html_for_geo(html: str) -> dict[str, Any]:
     }
 
 
-def parse_robots_txt(text: str | None) -> dict[str, str]:
+def parse_robots_txt(text: str | None, *, tracked_bots: Sequence[str] | None = None) -> dict[str, str]:
+    target_bots = list(tracked_bots) if tracked_bots is not None else _TRACKED_BOTS
     if not text or not text.strip():
-        return {bot: "default_allowed" for bot in _TRACKED_BOTS}
+        return {bot: "default_allowed" for bot in target_bots}
 
     groups: dict[str, list[tuple[str, str]]] = {}
     current_agents: list[str] = []
@@ -244,7 +246,7 @@ def parse_robots_txt(text: str | None) -> dict[str, str]:
 
     result: dict[str, str] = {}
     wildcard_rules = groups.get("*", [])
-    for bot in _TRACKED_BOTS:
+    for bot in target_bots:
         bot_key = bot.lower()
         if bot_key in groups:
             decision = _eval_rules(groups[bot_key])

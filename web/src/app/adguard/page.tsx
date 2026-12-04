@@ -1,0 +1,110 @@
+import type { Metadata } from 'next';
+import { AdGuardLandingClient } from '@/components/AdGuardLandingClient';
+import type { PublicFaqItem } from '@/components/PublicDarkShell';
+import { getSiteBaseUrl } from '@/lib/siteUrl';
+
+const base = getSiteBaseUrl();
+
+export const metadata: Metadata = {
+  title: 'AdSense IVT Shield & Website Bot Detection (300ms)',
+  description:
+    'Protect Google AdSense from invalid traffic and datacenter bots with 3-layer website bot detection and 300ms Fail-Open pre-bid gating. Shadow mode included.',
+  alternates: {
+    canonical: '/adguard',
+  },
+  openGraph: {
+    url: `${base}/adguard`,
+    type: 'article',
+    title: 'AdSense IVT Shield & Website Bot Detection (300ms) · PrismUV',
+    description:
+      'Block headless WebDriver and datacenter ASNs before AdSense units load without losing legitimate human RPM.',
+  },
+};
+
+const ADGUARD_FAQS: PublicFaqItem[] = [
+  {
+    qEn: 'How does 300ms Fail-Open prevent AdGuard from hurting legitimate AdSense revenue?',
+    qZh: '300ms Fail-Open 机制为什么能保证不会误伤正常人类用户的 AdSense 收入？',
+    aEn: 'Before initializing AdSense units, `/s/{site_id}/prismuv.js` calls `/t/v` with a strict 300ms timeout. If a visitor passes as human OR if the network takes longer than 300ms, the SDK resolves with `allow_ads: true` immediately so real human ad impressions are never delayed or dropped.',
+    aZh: '在广告单元渲染前，脚本请求 `/t/v` 严格限制在 300ms 内完成：真实人类用户或任何因跨国网络慢于 300ms 的请求都会直接 Fail-Open 放行，确保真实人类的广告曝光与收入绝对不受影响。',
+  },
+  {
+    qEn: 'Does PrismUV AdGuard comply with Google AdSense traffic quality policies?',
+    qZh: '使用 PrismUV AdGuard 是否符合 Google AdSense 政策规范？',
+    aEn: 'AdGuard operates purely as a pre-bid advisory invalid-traffic gate detecting headless browsers, WebDriver globals, honeypot triggers, and datacenter ASNs. Publishers retain full responsibility for ad placement and Google AdSense program policy compliance.',
+    aZh: 'AdGuard 属于站点自己的无效流量辅助防御层（在加载广告前屏蔽已知机房或无头脚本），不会修改 Google AdSense 广告代码或篡改展示；网站方仍需遵守 AdSense 官方排布与内容规范。',
+  },
+  {
+    qEn: 'What does Shadow Mode do compared to Balanced or Strict?',
+    qZh: 'Shadow 观察模式和 Balanced / Strict 正式拦截模式有什么区别？',
+    aEn: 'In Shadow mode, PrismUV evaluates every session through all 3 IVT scoring layers and separates clean humans vs bots in your analytics charts while letting 100% of ad units render. Balanced (`score >= 60`) and Strict (`score >= 45`) actively return `allow_ads: false` to confirmed bots.',
+    aZh: 'Shadow 模式下系统同样计算三层风险分，并在报表中拆出干净人类 UV 与机器人数据，但 `allow_ads` 保持放行以便观察零误伤率；切到 Balanced（>=60 分）或 Strict（>=45 分）后才会主动对高危机器人返回阻断指令。',
+  },
+  {
+    qEn: 'Will AI crawlers like OAI-SearchBot or ClaudeBot trigger AdSense invalid traffic warnings?',
+    qZh: '放行 OAI-SearchBot 和 ClaudeBot 来抓网页用于 GEO，会不会触发广告无效流量风险？',
+    aEn: 'PrismUV separates verified AI crawlers from generic scrapers: AI search crawlers mostly fetch SSR HTML/Markdown without rendering client ad units, while any headless Chromium instance spoofing AI or human sessions gets gated before AdSense initializes.',
+    aZh: 'PrismUV 会把合法的边缘 AI 爬虫与无头浏览器伪装访问分开归类。纯抓取 HTML 的 AI 爬虫本身不执行广告 JS，而携带自动化特征的无头浏览器在进入广告流程前就会被三层风控识别拦截。',
+  },
+  {
+    qEn: 'How much traffic is free to monitor and protect with AdGuard?',
+    qZh: '免费版是否就能用上 AdGuard 三层风控与广告前防护？',
+    aEn: 'Yes. Cloud Free ($0) includes 3 sites, 100,000 events/month, Shadow counterfactual simulations, and Loose/Balanced/Strict AdGuard modes. Self-hosted Docker + PostgreSQL 17 deployments support unlimited sites and events with zero per-hit charges.',
+    aZh: '可以。云端免费版（$0）即支持 3 个站点与每月 10 万次事件的全套 AdGuard 模拟和防护功能；Docker 私有化自部署完全不限站点与事件数。',
+  },
+];
+
+export default function AdGuardPage() {
+  const webPageSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: 'AdSense IVT Shield & Website Bot Detection (300ms) · PrismUV',
+    url: `${base}/adguard`,
+    description:
+      'Protect Google AdSense from invalid traffic and datacenter bots with 3-layer website bot detection and 300ms Fail-Open pre-bid gating.',
+  };
+
+  const softwareSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'SoftwareApplication',
+    name: 'PrismUV Fail-Open AdGuard Shield',
+    applicationCategory: 'SecurityApplication',
+    operatingSystem: 'Web, Linux, Docker',
+    url: `${base}/adguard`,
+    offers: [
+      { '@type': 'Offer', name: 'Cloud Free', price: '0', priceCurrency: 'USD' },
+      { '@type': 'Offer', name: 'Fleet Pro Studio', price: '19', priceCurrency: 'USD' },
+    ],
+  };
+
+  const breadcrumbSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'PrismUV', item: `${base}/` },
+      { '@type': 'ListItem', position: 2, name: 'AdGuard IVT Shield', item: `${base}/adguard` },
+    ],
+  };
+
+  const faqSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: ADGUARD_FAQS.map((item) => ({
+      '@type': 'Question',
+      name: item.qEn,
+      acceptedAnswer: { '@type': 'Answer', text: item.aEn },
+    })),
+  };
+
+  return (
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify([webPageSchema, softwareSchema, breadcrumbSchema, faqSchema]).replace(/</g, '\\u003c'),
+        }}
+      />
+      <AdGuardLandingClient faqs={ADGUARD_FAQS} />
+    </>
+  );
+}

@@ -3,7 +3,28 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 
 export default function robots(): MetadataRoute.Robots {
   const base = getSiteBaseUrl();
-  const publicAllow = ['/', '/vs/', '/docs', '/privacy', '/terms', '/llms.txt', '/llms-full.txt', '/docs/', '/live/', '/openapi.json', '/s/', '/prismuv.js', '/p/', '/f.js'];
+  const publicAllow = [
+    '/',
+    '/geo-audit',
+    '/llms-txt-generator',
+    '/robots-txt-ai-checker',
+    '/ai-visibility',
+    '/adguard',
+    '/vs/',
+    '/docs',
+    '/privacy',
+    '/terms',
+    '/llms.txt',
+    '/llms-full.txt',
+    '/indexnow-key.txt',
+    '/docs/',
+    '/live/',
+    '/openapi.json',
+    '/s/',
+    '/prismuv.js',
+    '/p/',
+    '/f.js',
+  ];
   const privateDisallow = ['/app/', '/login', '/auth/', '/v1/', '/t/'];
 
   return {

@@ -52,6 +52,7 @@ class Settings(BaseSettings):
 
     autosite_hub_url: str = ""
     autosite_hub_token: str = ""
+    indexnow_key: str = ""
 
     prismuv_schema_path: Path = Path("/app/db/schema.sql")
     prismuv_sdk_path: Path = Path("/app/sdk/dist/f.js")

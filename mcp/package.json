@@ -1,9 +1,33 @@
 {
   "name": "prismuv-mcp",
-  "version": "1.0.0",
-  "private": true,
+  "version": "2.1.0",
+  "description": "Official 36-tool MCP server for PrismUV — pure human web analytics, 3-layer IVT AdGuard, AI crawler telemetry, Google AI Overview & ChatGPT citation tracking, Sitemap GEO audits, and Creem/Stripe RPV.",
   "type": "module",
   "bin": {
     "prismuv-mcp": "./index.mjs"
-  }
+  },
+  "files": [
+    "index.mjs",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "web-analytics",
+    "geo",
+    "ai-visibility",
+    "plausible-alternative",
+    "adsense-ivt",
+    "prismuv"
+  ],
+  "homepage": "https://prismuv.com/docs",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/derek518/prismuv.git",
+    "directory": "mcp"
+  },
+  "license": "MIT"
 }

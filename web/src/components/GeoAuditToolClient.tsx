@@ -73,8 +73,9 @@ export function GeoAuditToolClient({ faqs }: { faqs: PublicFaqItem[] }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<PublicGeoAuditResult | null>(null);
-  const [activeTab, setActiveTab] = useState<'report' | 'llms'>('report');
+  const [activeTab, setActiveTab] = useState<'report' | 'llms' | 'badge'>('report');
   const [copiedLlms, setCopiedLlms] = useState(false);
+  const [copiedBadge, setCopiedBadge] = useState<'html' | 'md' | ''>('');
 
   const runAudit = async (overrideUrl?: string) => {
     const target = (overrideUrl ?? urlInput).trim();
@@ -119,6 +120,22 @@ export function GeoAuditToolClient({ faqs }: { faqs: PublicFaqItem[] }) {
     trackPublicEvent('copy_llms_txt_draft', { url: result.url });
     setTimeout(() => setCopiedLlms(false), 1800);
   };
+
+  const copyBadge = (kind: 'html' | 'md', text: string) => {
+    navigator.clipboard?.writeText(text);
+    setCopiedBadge(kind);
+    trackPublicEvent('copy_geo_badge', { kind });
+    setTimeout(() => setCopiedBadge(''), 1800);
+  };
+
+  const badgeSvgUrl = result ? `/v1/public/geo-badge.svg?url=${encodeURIComponent(result.url)}` : '';
+  const absBadgeUrl = result ? `https://prismuv.com/v1/public/geo-badge.svg?url=${encodeURIComponent(result.url)}` : '';
+  const badgeHtmlSnippet = result
+    ? `<a href="https://prismuv.com/geo-audit" target="_blank" rel="noopener"><img src="${absBadgeUrl}" alt="PrismUV GEO Readiness Score" width="216" height="24" /></a>`
+    : '';
+  const badgeMdSnippet = result
+    ? `[![PrismUV GEO Readiness](${absBadgeUrl})](https://prismuv.com/geo-audit)`
+    : '';
 
   const rubricRows = [
     {
@@ -403,14 +420,27 @@ export function GeoAuditToolClient({ faqs }: { faqs: PublicFaqItem[] }) {
                       <FileCode2 className="h-3.5 w-3.5" />
                       {tr('llms.txt Generator', 'llms.txt 模板生成')}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab('badge')}
+                      className={`inline-flex items-center gap-1.5 rounded-md px-3.5 py-1.5 text-[13px] font-semibold ${
+                        activeTab === 'badge'
+                          ? 'bg-[#22D3EE] text-[#031510]'
+                          : 'border border-[#1A2D45] bg-[#0B1728] text-[#B4CAD1] hover:text-white'
+                      }`}
+                    >
+                      <ShieldCheck className="h-3.5 w-3.5" />
+                      {tr('Embed Badge', '嵌入评分徽章')}
+                    </button>
                   </div>
-                  <Link
-                    href="/app/sites/new"
-                    onClick={() => trackPublicEvent('pricing_cta_clicked', { source: 'geo_audit_result', tier: 'free' })}
-                    className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#22D3EE] hover:underline"
-                  >
-                    {tr('Run 50-page /sitemap.xml batch GEO audit ->', '登录免费运行 50 页全站 Sitemap 批量体检 ->')}
-                  </Link>
+                  <div className="flex flex-wrap gap-3 text-[12.5px]">
+                    <Link href="/llms-txt-generator" className="font-semibold text-[#10F5A0] hover:underline">
+                      {tr('Full-site llms.txt generator ->', '生成整站版 llms.txt ->')}
+                    </Link>
+                    <Link href="/robots-txt-ai-checker" className="font-semibold text-[#22D3EE] hover:underline">
+                      {tr('12-bot robots.txt checker ->', '12 大 AI 爬虫测试 ->')}
+                    </Link>
+                  </div>
                 </div>
 
                 {activeTab === 'report' ? (
@@ -485,6 +515,52 @@ export function GeoAuditToolClient({ faqs }: { faqs: PublicFaqItem[] }) {
                     <pre className="overflow-x-auto rounded-lg border border-white/10 bg-[#030710] p-4 font-mono text-[12.5px] leading-relaxed text-[#D8EAE7]">
                       {result.llms_txt_draft}
                     </pre>
+                  </div>
+                )}
+
+                {activeTab === 'badge' && (
+                  <div className="space-y-4 rounded-lg border border-[#172A42] bg-[#050C17] p-5">
+                    <div className="flex flex-wrap items-center justify-between gap-4">
+                      <div>
+                        <div className="text-[14px] font-bold text-white">
+                          {tr('Live Verifiable GEO Readiness Badge', '可实时验真的站外 GEO 认证徽章')}
+                        </div>
+                        <p className="mt-1 text-[12.5px] text-[#9CB7C0]">
+                          {tr(
+                            'Embed this auto-cached SVG badge in your site footer or GitHub README to display your verified score.',
+                            '将下方自动更新缓存的 SVG 徽章放进官网页脚或开源仓库 README，直观展示 AI 可见性评分。'
+                          )}
+                        </p>
+                      </div>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={badgeSvgUrl} alt="PrismUV GEO Readiness Score" width={216} height={24} className="shrink-0" />
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="font-mono font-semibold text-[#10F5A0]">HTML Footer Embed</span>
+                        <button type="button" onClick={() => copyBadge('html', badgeHtmlSnippet)} className="btn-secondary px-2.5 py-1 text-[11.5px]">
+                          {copiedBadge === 'html' ? <Check className="h-3.5 w-3.5 text-[#10F5A0]" /> : <Copy className="h-3.5 w-3.5" />}
+                          {copiedBadge === 'html' ? tr('Copied ✓', '已复制 ✓') : tr('Copy HTML', '复制 HTML')}
+                        </button>
+                      </div>
+                      <pre className="overflow-x-auto rounded-md border border-white/10 bg-[#030710] p-3 font-mono text-[12px] text-[#D8EAE7]">
+                        {badgeHtmlSnippet}
+                      </pre>
+                    </div>
+
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between text-[12px]">
+                        <span className="font-mono font-semibold text-[#22D3EE]">GitHub Markdown Embed</span>
+                        <button type="button" onClick={() => copyBadge('md', badgeMdSnippet)} className="btn-secondary px-2.5 py-1 text-[11.5px]">
+                          {copiedBadge === 'md' ? <Check className="h-3.5 w-3.5 text-[#10F5A0]" /> : <Copy className="h-3.5 w-3.5" />}
+                          {copiedBadge === 'md' ? tr('Copied ✓', '已复制 ✓') : tr('Copy Markdown', '复制 Markdown')}
+                        </button>
+                      </div>
+                      <pre className="overflow-x-auto rounded-md border border-white/10 bg-[#030710] p-3 font-mono text-[12px] text-[#D8EAE7]">
+                        {badgeMdSnippet}
+                      </pre>
+                    </div>
                   </div>
                 )}
               </div>
