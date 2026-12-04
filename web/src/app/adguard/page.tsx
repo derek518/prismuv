@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AdGuardLandingClient } from '@/components/AdGuardLandingClient';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -98,11 +99,9 @@ export default function AdGuardPage() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([webPageSchema, softwareSchema, breadcrumbSchema, faqSchema]).replace(/</g, '\\u003c'),
-        }}
+      <JsonLdScripts
+        idPrefix="adguard"
+        schemas={[webPageSchema, softwareSchema, breadcrumbSchema, faqSchema]}
       />
       <AdGuardLandingClient faqs={ADGUARD_FAQS} />
     </>

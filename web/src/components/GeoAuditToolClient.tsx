@@ -67,7 +67,13 @@ interface PublicGeoAuditResult {
   llms_txt_draft: string;
 }
 
-export function GeoAuditToolClient({ faqs }: { faqs: PublicFaqItem[] }) {
+export function GeoAuditToolClient({
+  faqs,
+  deepGuideSlot,
+}: {
+  faqs: PublicFaqItem[];
+  deepGuideSlot?: React.ReactNode;
+}) {
   const { tr } = useI18n();
   const [urlInput, setUrlInput] = useState('https://prismuv.com');
   const [loading, setLoading] = useState(false);
@@ -649,6 +655,8 @@ export function GeoAuditToolClient({ faqs }: { faqs: PublicFaqItem[] }) {
           </div>
         </div>
       </section>
+
+      {deepGuideSlot}
 
       <PublicFaqSection
         heading={tr('GEO Audit & llms.txt FAQ', 'GEO 体检与 llms.txt 常见问题')}

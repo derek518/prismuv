@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AeoGuideClient } from '@/components/AeoGuideClient';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -101,11 +102,9 @@ export default function AnswerEngineOptimizationPage() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([webPageSchema, softwareSchema, breadcrumbSchema, faqSchema]).replace(/</g, '\\u003c'),
-        }}
+      <JsonLdScripts
+        idPrefix="aeo"
+        schemas={[webPageSchema, softwareSchema, breadcrumbSchema, faqSchema]}
       />
       <AeoGuideClient faqs={AEO_FAQS} />
     </>

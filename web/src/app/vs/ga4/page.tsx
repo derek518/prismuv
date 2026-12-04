@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { VsGa4Client } from '@/components/VsGa4Client';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
@@ -85,12 +86,7 @@ export default function VsGa4Page() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([webPageSchema, breadcrumbSchema, faqSchema]).replace(/</g, '\\u003c'),
-        }}
-      />
+      <JsonLdScripts idPrefix="vs-ga4" schemas={[webPageSchema, breadcrumbSchema, faqSchema]} />
       <VsGa4Client faqs={VS_GA4_FAQS} />
     </>
   );

@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
 import { GeoAuditToolClient } from '@/components/GeoAuditToolClient';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
+import { PublicToolDeepGuide } from '@/components/PublicToolDeepGuide';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
+import { PRISMUV_SCREENSHOTS, buildImageObjectSchema } from '@/lib/press-data';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
 const base = getSiteBaseUrl();
@@ -52,6 +55,24 @@ const GEO_AUDIT_FAQS: PublicFaqItem[] = [
     aEn: 'Create a free PrismUV workspace to batch-audit up to 50 pages per `/sitemap.xml` run, track live server/edge AI crawler hits (`/t/edge`), monitor Google AI Overview and ChatGPT citations, and pull everything directly inside Cursor or Claude Code via 36 MCP tools.',
     aZh: '免费注册 PrismUV 后即可一键运行全站 `/sitemap.xml` 批量巡检（每次最多 50 页），接入单行 JS 与边缘 `/t/edge` 追踪 AI 爬虫每日抓取轨迹，并定期监测 Google AI Overview 与 ChatGPT 真实品牌提及。',
   },
+  {
+    qEn: 'Does PrismUV execute client JavaScript when scoring a page in /geo-audit?',
+    qZh: 'PrismUV 测 GEO 得分时会等待客户端 React / JS 渲染吗？',
+    aEn: 'No. Like `OAI-SearchBot` and `ClaudeBot`, `/geo-audit` parses raw server-rendered HTML over HTTP so it catches thin SPA shells (`<div id="root"></div>`), missing `<h1>` tags, or JS-injected schemas immediately.',
+    aZh: '不会。就像 `OAI-SearchBot` 與 `ClaudeBot` 一样，体检直接解析首屏直出 HTML，从而精准揪出纯客户端渲染空白壳或 JS 延迟插入的 Schema 隐患。',
+  },
+  {
+    qEn: 'Can I embed a live GEO Readiness score badge on my SaaS footer or README?',
+    qZh: '可以把实时 GEO 得分徽章嵌到官网页脚或 GitHub README 吗？',
+    aEn: 'Yes. After inspecting any URL, switch to the Embed Badge tab to copy ready-made HTML or Markdown referencing `https://prismuv.com/v1/public/geo-badge.svg?url=...`.',
+    aZh: '可以。完成测试后切换到 Badge 标签即可一键复制 HTML 或 Markdown 代码嵌入 README 或官网页脚，徽章实时回连你的最新得分。',
+  },
+  {
+    qEn: 'Does passing 85+ on /geo-audit guarantee #1 placement in ChatGPT Search?',
+    qZh: 'GEO 体检达到 85 分以上就能保证 ChatGPT 搜品牌或品类排第一吗？',
+    aEn: 'Strong static Access, Schema, and Citability scores remove technical blocks cleanly, while durable #1 answer citations also pair structured on-page proof with external corroboration across GitHub, npm, directories, and documentation backlinks.',
+    aZh: '高分能够消除技术抓不到、读不懂的障碍；而要在竞争词拿下首位引用，还需要站内实体事实页面与 GitHub、npm、行业目录等第三方权威交叉印证配合。',
+  },
 ];
 
 export default function GeoAuditPage() {
@@ -62,6 +83,7 @@ export default function GeoAuditPage() {
     url: `${base}/geo-audit`,
     applicationCategory: 'SEOApplication',
     operatingSystem: 'Web',
+    isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     description:
       'Free live GEO audit tool, GEO checker, and llms.txt generator built to compare best GEO tools, test GPTBot/ClaudeBot robots.txt access, JSON-LD schema, and SSR citability.',
@@ -76,6 +98,17 @@ export default function GeoAuditPage() {
     ],
   };
 
+  const howToSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Run a Live GEO Audit for ChatGPT Search & AI Overviews',
+    step: [
+      { '@type': 'HowToStep', position: 1, text: 'Enter any public https:// URL into the PrismUV GEO Audit input box.' },
+      { '@type': 'HowToStep', position: 2, text: 'Inspect Access (robots.txt + /llms.txt), Schema (JSON-LD), and non-JS SSR Citability scores.' },
+      { '@type': 'HowToStep', position: 3, text: 'Copy your customized /llms.txt starter or live GEO badge and connect /t/edge to track AI crawler hits.' },
+    ],
+  };
+
   const faqSchema = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -86,15 +119,22 @@ export default function GeoAuditPage() {
     })),
   };
 
+  const shot = PRISMUV_SCREENSHOTS.find((s) => s.route === '/geo-audit');
+  const schemas = [
+    webAppSchema,
+    breadcrumbSchema,
+    howToSchema,
+    faqSchema,
+    ...(shot ? [buildImageObjectSchema(shot, base)] : []),
+  ];
+
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([webAppSchema, breadcrumbSchema, faqSchema]).replace(/</g, '\\u003c'),
-        }}
+      <JsonLdScripts idPrefix="geo-audit" schemas={schemas} />
+      <GeoAuditToolClient
+        faqs={GEO_AUDIT_FAQS}
+        deepGuideSlot={<PublicToolDeepGuide slug="geo-audit" />}
       />
-      <GeoAuditToolClient faqs={GEO_AUDIT_FAQS} />
     </>
   );
 }

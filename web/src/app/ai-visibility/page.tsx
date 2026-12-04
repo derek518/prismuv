@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AiVisibilityClient } from '@/components/AiVisibilityClient';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -101,11 +102,9 @@ export default function AiVisibilityPage() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([webPageSchema, softwareSchema, breadcrumbSchema, faqSchema]).replace(/</g, '\\u003c'),
-        }}
+      <JsonLdScripts
+        idPrefix="ai-visibility"
+        schemas={[webPageSchema, softwareSchema, breadcrumbSchema, faqSchema]}
       />
       <AiVisibilityClient faqs={AI_VISIBILITY_FAQS} />
     </>

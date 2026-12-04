@@ -32,7 +32,8 @@ export function PublicDarkShell({
     | '/answer-engine-optimization'
     | '/adguard'
     | '/vs/plausible'
-    | '/vs/ga4';
+    | '/vs/ga4'
+    | '/press';
   ctaSource: string;
   children: React.ReactNode;
 }) {
@@ -116,6 +117,7 @@ export function PublicDarkShell({
             <Link href="/vs/plausible" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs Plausible', '对比 Plausible')}</Link>
             <Link href="/vs/ga4" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>
             <Link href="/docs" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Docs', '文档')}</Link>
+            <Link href="/press" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Press Kit</Link>
             <Link href="/live/lokadrop" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">LokaDrop Live</Link>
             <a href="/llms.txt" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">/llms.txt</a>
             <a href="/llms-full.txt" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">/llms-full.txt</a>

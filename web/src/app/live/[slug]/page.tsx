@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { LiveBoardClient, type LiveBoardPayload } from '@/components/LiveBoardClient';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -84,11 +85,9 @@ export default async function PublicLiveBoardPage({
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([webPageSchema, datasetSchema, breadcrumbSchema]).replace(/</g, '\\u003c'),
-        }}
+      <JsonLdScripts
+        idPrefix="live-board"
+        schemas={[webPageSchema, datasetSchema, breadcrumbSchema]}
       />
       <LiveBoardClient slug={slug} initialBoard={board} />
     </>

@@ -12,6 +12,8 @@ export default function robots(): MetadataRoute.Robots {
     '/adguard',
     '/vs/',
     '/docs',
+    '/press',
+    '/press/',
     '/privacy',
     '/terms',
     '/llms.txt',

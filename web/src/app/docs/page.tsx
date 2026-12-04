@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { DocsClient } from '@/components/DocsClient';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
 const base = getSiteBaseUrl();
@@ -42,12 +43,7 @@ export default function DocsPortalPage() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([techArticleSchema, breadcrumbSchema]).replace(/</g, '\\u003c'),
-        }}
-      />
+      <JsonLdScripts idPrefix="docs" schemas={[techArticleSchema, breadcrumbSchema]} />
       <DocsClient />
     </>
   );

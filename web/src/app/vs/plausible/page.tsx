@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { VsPlausibleClient, type VsFaqItem } from '@/components/VsPlausibleClient';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -81,11 +82,9 @@ export default function VsPlausiblePage() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([webPageSchema, breadcrumbSchema, faqSchema]).replace(/</g, '\\u003c'),
-        }}
+      <JsonLdScripts
+        idPrefix="vs-plausible"
+        schemas={[webPageSchema, breadcrumbSchema, faqSchema]}
       />
       <VsPlausibleClient faqs={VS_FAQS} />
     </>

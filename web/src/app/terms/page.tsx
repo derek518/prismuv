@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { PrismMark } from '@/components/PrismMark';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -40,12 +41,7 @@ export default function TermsOfServicePage() {
 
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([webPageSchema, breadcrumbSchema]).replace(/</g, '\\u003c'),
-        }}
-      />
+      <JsonLdScripts idPrefix="terms" schemas={[webPageSchema, breadcrumbSchema]} />
       <div data-theme="darkroom" className="min-h-screen bg-[#050914] text-[#EEF6F5]">
       <a
         href="#main-content"

@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { LandingClient, type FaqItem } from '@/components/LandingClient';
+import { PRISMUV_SCREENSHOTS, buildImageObjectSchema } from '@/lib/press-data';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
 const base = getSiteBaseUrl();
@@ -93,6 +95,13 @@ export default function HomePage() {
     '@type': 'Organization',
     name: 'PrismUV',
     url: `${base}/`,
+    email: 'hello@prismuv.com',
+    logo: `${base}/icon.png`,
+    sameAs: [
+      'https://github.com/derek518/prismuv',
+      'https://www.npmjs.com/package/prismuv-mcp',
+      'https://glama.ai/mcp/servers/derek518/prismuv',
+    ],
   };
 
   const websiteSchema = {
@@ -115,13 +124,13 @@ export default function HomePage() {
     })),
   };
 
+  const imageSchemas = PRISMUV_SCREENSHOTS.map((shot) => buildImageObjectSchema(shot, base));
+
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([softwareSchema, orgSchema, websiteSchema, faqSchema]).replace(/</g, '\\u003c'),
-        }}
+      <JsonLdScripts
+        idPrefix="home"
+        schemas={[softwareSchema, orgSchema, websiteSchema, faqSchema, ...imageSchemas]}
       />
       <LandingClient faqItems={FAQ_ITEMS} />
     </>

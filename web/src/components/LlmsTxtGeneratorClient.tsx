@@ -37,7 +37,13 @@ interface LlmsGenerateResult {
   llms_full_txt: string;
 }
 
-export function LlmsTxtGeneratorClient({ faqs }: { faqs: PublicFaqItem[] }) {
+export function LlmsTxtGeneratorClient({
+  faqs,
+  deepGuideSlot,
+}: {
+  faqs: PublicFaqItem[];
+  deepGuideSlot?: React.ReactNode;
+}) {
   const { tr } = useI18n();
   const [urlInput, setUrlInput] = useState('https://prismuv.com');
   const [loading, setLoading] = useState(false);
@@ -347,6 +353,8 @@ export function LlmsTxtGeneratorClient({ faqs }: { faqs: PublicFaqItem[] }) {
           </div>
         </div>
       </section>
+
+      {deepGuideSlot}
 
       <PublicFaqSection heading={tr('llms.txt Generator FAQ', 'llms.txt 生成与部署常见问题')} faqs={faqs} />
 

@@ -53,6 +53,7 @@ class FakeRepo:
         self.sitemap_runs: dict[str, list[dict[str, Any]]] = {}
         self.ai_monitors: dict[str, dict[str, dict[str, Any]]] = {}
         self.ai_citation_runs: dict[str, list[dict[str, Any]]] = {}
+        self.releases: dict[str, dict[str, dict[str, Any]]] = {}
 
     def close(self) -> None:
         pass
@@ -478,6 +479,38 @@ class FakeRepo:
 
     def get_site_errors(self, site_id: str, period: str = "7d") -> dict[str, Any]:
         return {"site_id": site_id, "period": period, "errors": [{"id": 1, "release_tag": "v1.0.2", "path": "/tools/merge-pdf", "message": "TypeError: foo", "occurrences": 3, "status": "open", "last_seen_at": "2026-12-02T17:00:00+00:00"}], "vitals": {"lcp_p75": 980, "inp_p75": 42, "cls_p75": 0.02}, "vitals_by_release": [], "releases": []}
+
+    def record_release(self, site_id: str, release_tag: str, note: str | None = None) -> dict[str, Any]:
+        site_rel = self.releases.setdefault(site_id, {})
+        rel = {
+            "id": len(site_rel) + 1,
+            "site_id": site_id,
+            "release_tag": release_tag,
+            "note": note,
+            "deployed_at": datetime.now(timezone.utc).isoformat(),
+        }
+        site_rel[release_tag] = rel
+        return rel
+
+    def get_autosite_sync_rows(self, metric_date: Any = None, days_back: int = 2) -> list[dict[str, Any]]:
+        return [
+            {
+                "metric_date": datetime.now(timezone.utc).date().isoformat(),
+                "site_id": "valocalc-ycanjq",
+                "site_key": "valocalc-ycanjq",
+                "slug": "loan-calculator",
+                "page_url": "https://valocalc.com/tools/loan-calculator",
+                "real_uv": 42,
+                "tool_runs": 18,
+                "cta_clicks": 7,
+                "js_errors": 0,
+                "edge_ai_crawls": 4,
+                "ai_ref_uv": 3,
+                "revenue_usd": 0.0,
+                "custom_events": {"embed_code_copied": 2, "share_link_copied": 5},
+                "days_back_seen": days_back,
+            }
+        ]
 
     # ---- Phase 2: Billing, GEO Audits & Keywords Stubs ----
 
@@ -3398,12 +3431,14 @@ def test_llms_full_txt_and_machine_docs_endpoints(tmp_path: Path) -> None:
     with TestClient(app) as client:
         r_idx = client.get("/llms.txt")
         assert r_idx.status_code == 200
+        assert "text/markdown" in r_idx.headers.get("content-type", "")
         assert "/llms-full.txt" in r_idx.text
+        assert "/press" in r_idx.text
         assert "/vs/plausible" in r_idx.text
 
         r_full = client.get("/llms-full.txt")
         assert r_full.status_code == 200
-        assert "text/plain" in r_full.headers.get("content-type", "")
+        assert "text/markdown" in r_full.headers.get("content-type", "")
         for token in ("PrismUV", "/vs/plausible", "PRISMUV_EDGE_SECRET", "36"):
             assert token in r_full.text
         for new_path in ("/geo-audit", "/ai-visibility", "/vs/ga4", "/v1/public/geo-audit"):
@@ -3752,6 +3787,78 @@ def test_copilot_skips_minor_secondary_synonyms_on_strong_paths() -> None:
     assert "primary unowned topic" in kw_tasks
     assert kw_tasks["primary unowned topic"]["priority"] == "P1"
     assert kw_tasks["primary unowned topic"]["evidence"]["is_primary_for_path"] is True
+
+
+def test_extract_tool_slug_and_autosite_bridge_endpoints(monkeypatch: Any) -> None:
+    from prismuv_api.db import _extract_tool_slug
+
+    assert _extract_tool_slug("/tools/loan-calculator") == "loan-calculator"
+    assert _extract_tool_slug("/es/tools/loan-calculator") == "loan-calculator"
+    assert _extract_tool_slug("/embed/loan-calculator") == "loan-calculator"
+    assert _extract_tool_slug("/convert/feet-to-meters") == "feet-to-meters"
+    assert _extract_tool_slug("/secret-santa-generator") == "secret-santa-generator"
+    assert _extract_tool_slug("/pt/secret-santa-generator") == "secret-santa-generator"
+    assert _extract_tool_slug("/geo-audit") == "geo-audit"
+    assert _extract_tool_slug("/about") is None
+    assert _extract_tool_slug("/") is None
+
+    repo = FakeRepo()
+    cfg = Settings(
+        admin_email="admin@prismuv.dev",
+        admin_password="secret",
+        session_secret="test-secret-key",
+        autosite_hub_url="http://autosite-hub:8000",
+        autosite_hub_token="hub-secret",
+    )
+    app = create_app(cfg, repo=repo)
+    with TestClient(app) as client:
+        admin = repo.get_user_by_email("admin@prismuv.dev")
+        assert admin is not None
+        raw_write, prefix, tok_hash = generate_api_token()
+        repo.create_api_token(
+            user_id=admin["id"],
+            name="Radar Bridge",
+            token_prefix=prefix,
+            token_hash=tok_hash,
+            site_id=None,
+            scope="write",
+        )
+
+        rel_resp = client.post(
+            "/v1/sites/lokadrop/releases",
+            headers={"Authorization": f"Bearer {raw_write}"},
+            json={"release_tag": "v2026.12.04", "note": "Deployed 401k calculator"},
+        )
+        assert rel_resp.status_code == 201
+        assert rel_resp.json()["release"]["release_tag"] == "v2026.12.04"
+        assert rel_resp.json()["release"]["note"] == "Deployed 401k calculator"
+
+        captured: dict[str, Any] = {}
+
+        class _FakeResp:
+            def raise_for_status(self) -> None:
+                return None
+
+        def _fake_post(url: str, json: dict[str, Any], headers: dict[str, str], timeout: float):
+            captured["url"] = url
+            captured["json"] = json
+            captured["headers"] = headers
+            return _FakeResp()
+
+        import prismuv_api.scheduler as sched_mod
+
+        monkeypatch.setattr(sched_mod.httpx, "post", _fake_post)
+        sync_resp = client.post(
+            "/v1/sites/lokadrop/sync-autosite?days=7",
+            headers={"Authorization": f"Bearer {raw_write}"},
+        )
+        assert sync_resp.status_code == 200
+        assert sync_resp.json()["synced_rows"] == 1
+        assert sync_resp.json()["days"] == 7
+        assert captured["url"] == "http://autosite-hub:8000/telemetry/ingest-daily"
+        assert captured["json"]["rows"][0]["days_back_seen"] == 7
+        assert captured["json"]["rows"][0]["custom_events"]["embed_code_copied"] == 2
+
 
 
 

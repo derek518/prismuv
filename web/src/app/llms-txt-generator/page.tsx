@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { LlmsTxtGeneratorClient } from '@/components/LlmsTxtGeneratorClient';
+import { PublicToolDeepGuide } from '@/components/PublicToolDeepGuide';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
+import { PRISMUV_SCREENSHOTS, buildImageObjectSchema } from '@/lib/press-data';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
 const base = getSiteBaseUrl();
@@ -52,6 +55,24 @@ const LLMS_FAQS: PublicFaqItem[] = [
     aEn: 'Register your domain free in PrismUV and enable edge crawler forwarding (`/t/edge`) or run our free GEO Audit (`/geo-audit`) anytime to confirm HTTP 200 availability, character counts, and `robots.txt` crawler permissions.',
     aZh: '在 PrismUV 免费绑定站点并开启 `/t/edge` 边缘上报即可实时看见所有 AI 爬虫对 `/llms.txt` 的抓取次数；也可随时用 `/geo-audit` 复测可用性。',
   },
+  {
+    qEn: 'Why should /llms.txt stay under 8 KB while pushing exhaustive copy to /llms-full.txt?',
+    qZh: '为什么建议将 /llms.txt 控制在 8 KB 以内，把详尽文档放到 /llms-full.txt？',
+    aEn: 'Keeping `/llms.txt` under 8 KB ensures small retrieval context budgets ingest your core elevator pitch, canonical URLs, and `/press` link without truncation, while `/llms-full.txt` provides complete parameter tables and FAQs on demand.',
+    aZh: '将 `/llms.txt` 控制在 8 KB 内能保证各类模型与 IDE 上下文一次完整吞吐核心链接与产品定位；再由 `/llms-full.txt` 按需承载详尽参数对照表和 FAQ。',
+  },
+  {
+    qEn: 'What MIME type should /llms.txt and /llms-full.txt return from Cloudflare Workers or Nginx?',
+    qZh: '/llms.txt 与 /llms-full.txt 应当配置什么响应 Content-Type 与缓存头？',
+    aEn: 'Serve both endpoints with `Content-Type: text/markdown; charset=utf-8` (fallback `text/plain; charset=utf-8`) and `Cache-Control: public, max-age=3600, s-maxage=86400` so CDNs cache cleanly for bots without blocking updates.',
+    aZh: '建议统一返回 `Content-Type: text/markdown; charset=utf-8` 與 `Cache-Control: public, max-age=3600, s-maxage=86400`，兼顾大模型 Markdown 解析与边缘 CDN 命中率。',
+  },
+  {
+    qEn: 'How many URLs can the free sitemap scanner inspect without creating an account?',
+    qZh: '不注册账号时免费生成器单次能扫描多少个 sitemap 页面？',
+    aEn: 'Unauthenticated scans inspect up to 20 high-priority HTML routes discovered from your `/sitemap.xml` per run, while authenticated workspaces batch-scan up to 50 pages and generate deployable JSON-LD bundles.',
+    aZh: '免登录每次可扫描 `/sitemap.xml` 中最多 20 个核心页面提取标题与摘要；免费登录工作区支持最多 50 页批量体检与整套 JSON-LD 资产生成。',
+  },
 ];
 
 export default function LlmsTxtGeneratorPage() {
@@ -62,6 +83,7 @@ export default function LlmsTxtGeneratorPage() {
     url: `${base}/llms-txt-generator`,
     applicationCategory: 'SEOApplication',
     operatingSystem: 'Web',
+    isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     description:
       'Free llms.txt generator that parses domain sitemaps and exports standards-compliant /llms.txt and /llms-full.txt files for ChatGPT, Claude, and Perplexity.',
@@ -76,6 +98,17 @@ export default function LlmsTxtGeneratorPage() {
     ],
   };
 
+  const howToSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Generate llms.txt and llms-full.txt from sitemap.xml',
+    step: [
+      { '@type': 'HowToStep', position: 1, text: 'Enter your root domain URL to discover your /sitemap.xml and existing /llms.txt status.' },
+      { '@type': 'HowToStep', position: 2, text: 'Inspect extracted SSR titles, meta descriptions, and H1 headings without JavaScript.' },
+      { '@type': 'HowToStep', position: 3, text: 'Download both /llms.txt (<= 8 KB index) and /llms-full.txt to deploy at your domain root.' },
+    ],
+  };
+
   const faqSchema = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -86,15 +119,22 @@ export default function LlmsTxtGeneratorPage() {
     })),
   };
 
+  const shot = PRISMUV_SCREENSHOTS.find((s) => s.route === '/llms-txt-generator');
+  const schemas = [
+    webAppSchema,
+    breadcrumbSchema,
+    howToSchema,
+    faqSchema,
+    ...(shot ? [buildImageObjectSchema(shot, base)] : []),
+  ];
+
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([webAppSchema, breadcrumbSchema, faqSchema]).replace(/</g, '\\u003c'),
-        }}
+      <JsonLdScripts idPrefix="llms-gen" schemas={schemas} />
+      <LlmsTxtGeneratorClient
+        faqs={LLMS_FAQS}
+        deepGuideSlot={<PublicToolDeepGuide slug="llms-txt-generator" />}
       />
-      <LlmsTxtGeneratorClient faqs={LLMS_FAQS} />
     </>
   );
 }

@@ -62,6 +62,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 - [Plausible, Umami & GA4 Same-Criteria Benchmark]({b}/vs/plausible)
 - [Google Analytics 4 (GA4) Alternative Comparison]({b}/vs/ga4)
 - [Live Verified Public Telemetry Sample (LokaDrop)]({b}/live/lokadrop)
+- [Official Press Kit, Facts & UI Screenshots]({b}/press)
 - [Full Fact-Dense AI Catalog (llms-full.txt)]({b}/llms-full.txt)
 - [OpenAPI JSON Schema]({b}/openapi.json)
 - [REST API & SDK Reference (Markdown)]({b}/docs/api.md)
@@ -80,7 +81,11 @@ If running behind a custom `/_t/*` Worker proxy, pass `<script defer src="/_t/f.
 ## Authentication
 All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens created in Settings -> API Tokens or authenticated session cookies.
 """
-        return PlainTextResponse(content, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
+        return PlainTextResponse(
+            content,
+            media_type="text/markdown; charset=utf-8",
+            headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"},
+        )
 
     @router.get("/llms-full.txt", response_class=PlainTextResponse)
     def llms_full_txt(request: Request) -> PlainTextResponse:
@@ -104,12 +109,19 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
 - Interactive Integration Docs & 36 MCP Tool Spec: {b}/docs
 - Live Verified Public Observatory Board (LokaDrop Sample): {b}/live/lokadrop
 - Concise AI Endpoint Directory: {b}/llms.txt
+- Official Press Kit & Verified Screenshots: {b}/press
 - REST API Markdown Specification: {b}/docs/api.md
 - AI Agent & MCP Onboarding Guide: {b}/docs/ai-integration.md
 - Official Agent Skill (SKILL.md): {b}/docs/prismuv-skill.md
 - OpenAPI Schema: {b}/openapi.json
 - Privacy Policy: {b}/privacy
 - Terms of Service: {b}/terms
+
+## 1b. Official UI Screenshots (1280x720)
+- {b}/press/prismuv-landing.png
+- {b}/press/prismuv-geo-audit.png
+- {b}/press/prismuv-llms-generator.png
+- {b}/press/prismuv-robots-checker.png
 
 ## 2. Verifiable Technical Specs & Measurement Boundaries
 - Single-Line SDK Bundle (`/s/{{site_id}}/prismuv.js`): 3.9 KB gzip (~8.2 KB raw), cookieless by default, SPA router listeners, Core Web Vitals (LCP/INP/CLS), and release-tagged JS error capture (`data-release`).
@@ -138,7 +150,11 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
 ## 5. Complete MCP Tool Inventory (36 Tools via `prismuv-mcp`)
 `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`, `run_geo_audit`, `get_geo_audits`, `run_sitemap_geo_audit`, `run_ai_citation_check`, `get_ai_visibility_report`, `list_keywords`, `add_keywords`, `check_keywords`, `pull_ranked_keywords`, `enrich_keywords_serp`, `get_gsc_queries`, `generate_growth_plan`, `list_growth_tasks`, `update_growth_task`, `generate_geo_assets`, `get_revenue_summary`, `get_keyword_history`, `get_geo_trend`.
 """
-        return PlainTextResponse(content, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
+        return PlainTextResponse(
+            content,
+            media_type="text/markdown; charset=utf-8",
+            headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"},
+        )
 
     @router.get("/docs/api.md", response_class=PlainTextResponse)
     def docs_api_md(request: Request) -> PlainTextResponse:

@@ -1,6 +1,9 @@
 import type { Metadata } from 'next';
+import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { RobotsAiCheckerClient } from '@/components/RobotsAiCheckerClient';
+import { PublicToolDeepGuide } from '@/components/PublicToolDeepGuide';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
+import { PRISMUV_SCREENSHOTS, buildImageObjectSchema } from '@/lib/press-data';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
 const base = getSiteBaseUrl();
@@ -52,6 +55,24 @@ const ROBOTS_FAQS: PublicFaqItem[] = [
     aEn: 'It outputs explicit `Allow: /` groups for `OAI-SearchBot`, `ChatGPT-User`, `ClaudeBot`, `Claude-SearchBot`, `PerplexityBot`, `Googlebot`, and `Bingbot` while issuing `Disallow: /` for `GPTBot`, `Google-Extended`, `CCBot`, `Bytespider`, and `anthropic-ai`.',
     aZh: '它会自动放行 ChatGPT / Claude / Perplexity / Google / Bing 的搜索检索爬虫以争取答案引用流量，同时对 `GPTBot`、`Google-Extended`、`CCBot`、`Bytespider` 等纯训练采集爬虫输出 `Disallow: /`。',
   },
+  {
+    qEn: 'Should I disallow /llms.txt in robots.txt or keep it explicitly allowed?',
+    qZh: '/llms.txt 路径在 robots.txt 中应该禁止还是显式放行？',
+    aEn: 'Always keep `/llms.txt` and `/llms-full.txt` explicitly allowed for search and assistant user agents. Disallowing `/llms.txt` hides your curated Markdown summary right when coding agents and answer retrievers look for it.',
+    aZh: '务必在 `robots.txt` 中放行 `/llms.txt` 与 `/llms-full.txt`，否则 AI 搜索与编程助手在尝试读取全站導览时会直接被拦截。',
+  },
+  {
+    qEn: 'How long after updating robots.txt will OAI-SearchBot and ClaudeBot recrawl my pages?',
+    qZh: '修改并部署 robots.txt 后，OAI-SearchBot 与 ClaudeBot 多久会生效复抓？',
+    aEn: 'Most major search retrieval crawlers refresh cached `robots.txt` rules within a few hours to 24 hours; pushing key URLs through IndexNow or your `/sitemap.xml` helps speed up rediscovery.',
+    aZh: '主流 AI 搜索爬虫通常在数小时至 24 小时内刷新 `robots.txt` 缓存；同步提交 IndexNow 與最新 `/sitemap.xml` 可进一步缩短生效时间。',
+  },
+  {
+    qEn: 'Does robots.txt disallow work as security authentication for private dashboards?',
+    qZh: '仅靠 robots.txt 的 Disallow: /app/ 能防止敏感页面被直接访问或泄密吗？',
+    aEn: 'No. `robots.txt` is an advisory crawling specification for compliant search bots, not an access control boundary. Always enforce real session authentication and `noindex` headers on private dashboard endpoints like `/app/` and `/v1/`.',
+    aZh: '不能。`robots.txt` 只是公开协议而非安全鉴权边界；真正的控制台与 API 仍需严格启用后端登录校验，并用 `noindex` 防止误收录。',
+  },
 ];
 
 export default function RobotsAiCheckerPage() {
@@ -62,6 +83,7 @@ export default function RobotsAiCheckerPage() {
     url: `${base}/robots-txt-ai-checker`,
     applicationCategory: 'SEOApplication',
     operatingSystem: 'Web',
+    isAccessibleForFree: true,
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     description:
       'Audit /robots.txt directives across 12 AI search and training bots including OAI-SearchBot, GPTBot, ClaudeBot, PerplexityBot, CCBot, and Bytespider.',
@@ -76,6 +98,17 @@ export default function RobotsAiCheckerPage() {
     ],
   };
 
+  const howToSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'HowTo',
+    name: 'How to Allow AI Search Citations in robots.txt',
+    step: [
+      { '@type': 'HowToStep', position: 1, text: 'Enter your live domain URL to fetch and parse /robots.txt across 12 AI user-agents.' },
+      { '@type': 'HowToStep', position: 2, text: 'Check whether search bots (OAI-SearchBot, ClaudeBot, PerplexityBot) differ from training scrapers (GPTBot, CCBot).' },
+      { '@type': 'HowToStep', position: 3, text: 'Click the Allow AI Search + Block Training preset and copy clean directives to your root robots.txt.' },
+    ],
+  };
+
   const faqSchema = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -86,15 +119,22 @@ export default function RobotsAiCheckerPage() {
     })),
   };
 
+  const shot = PRISMUV_SCREENSHOTS.find((s) => s.route === '/robots-txt-ai-checker');
+  const schemas = [
+    webAppSchema,
+    breadcrumbSchema,
+    howToSchema,
+    faqSchema,
+    ...(shot ? [buildImageObjectSchema(shot, base)] : []),
+  ];
+
   return (
     <>
-      <script
-        type="application/ld+json"
-        dangerouslySetInnerHTML={{
-          __html: JSON.stringify([webAppSchema, breadcrumbSchema, faqSchema]).replace(/</g, '\\u003c'),
-        }}
+      <JsonLdScripts idPrefix="robots-ai" schemas={schemas} />
+      <RobotsAiCheckerClient
+        faqs={ROBOTS_FAQS}
+        deepGuideSlot={<PublicToolDeepGuide slug="robots-txt-ai-checker" />}
       />
-      <RobotsAiCheckerClient faqs={ROBOTS_FAQS} />
     </>
   );
 }

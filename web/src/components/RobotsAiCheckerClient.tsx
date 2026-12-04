@@ -53,7 +53,13 @@ const DEFAULT_BOT_POLICIES: Record<string, 'allow' | 'block'> = {
   'anthropic-ai': 'block',
 };
 
-export function RobotsAiCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
+export function RobotsAiCheckerClient({
+  faqs,
+  deepGuideSlot,
+}: {
+  faqs: PublicFaqItem[];
+  deepGuideSlot?: React.ReactNode;
+}) {
   const { tr } = useI18n();
   const [urlInput, setUrlInput] = useState('https://prismuv.com');
   const [loading, setLoading] = useState(false);
@@ -390,6 +396,8 @@ export function RobotsAiCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
           </div>
         </div>
       </section>
+
+      {deepGuideSlot}
 
       <PublicFaqSection heading={tr('robots.txt & AI Crawlers FAQ', 'AI 爬虫与 robots.txt 常见问题')} faqs={faqs} />
 
