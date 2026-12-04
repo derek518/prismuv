@@ -1,6 +1,6 @@
 {
   "name": "prismuv-mcp",
-  "version": "2.1.0",
+  "version": "2.1.1",
   "description": "Official 36-tool MCP server for PrismUV — pure human web analytics, 3-layer IVT AdGuard, AI crawler telemetry, Google AI Overview & ChatGPT citation tracking, Sitemap GEO audits, and Creem/Stripe RPV.",
   "type": "module",
   "bin": {
