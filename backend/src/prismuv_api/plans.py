@@ -38,7 +38,7 @@ PLAN_LIMITS: dict[str, dict[str, Any]] = {
         "daily_serp_checks": 100,
         "monthly_ai_overview_checks": 150,
         "monthly_chatgpt_checks": 30,
-        "daily_ai_usd_cap": 0.50,
+        "daily_ai_usd_cap": 0.25,
         "max_webhooks": 20,
         "retention_days": 90,
     },

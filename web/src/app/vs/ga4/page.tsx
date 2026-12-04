@@ -8,7 +8,7 @@ const base = getSiteBaseUrl();
 export const metadata: Metadata = {
   title: 'Google Analytics 4 (GA4) Alternative — PrismUV vs GA4',
   description:
-    'Privacy-first, GDPR compliant Google Analytics 4 (GA4) alternative in 3.9 KB gzip. Compare bot filtering, AdSense IVT protection, AI crawlers & Stripe RPV.',
+    'Switch to a GDPR compliant web analytics & Google Analytics 4 (GA4) alternative in 3.9 KB gzip. Compare bot filtering, AdSense IVT, AI crawlers & RPV.',
   alternates: {
     canonical: '/vs/ga4',
   },

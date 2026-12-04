@@ -194,6 +194,12 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#050914] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#10F5A0] focus:ring-2 focus:ring-[#10F5A0]"
+      >
+        {tr('Skip to main content', '跳到主要内容')}
+      </a>
       {/* Left Sticky Marine Docs Rail */}
       <aside className="hidden w-64 shrink-0 flex-col justify-between border-r border-[var(--rail-border)] bg-[#050914] p-5 text-[var(--rail-ink)] lg:sticky lg:top-0 lg:flex lg:h-screen">
         <div className="space-y-6">
@@ -279,7 +285,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
       {/* Main Reading Column */}
       <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] px-4 py-3 lg:hidden">
-          <Link href="/"><PrismMark size={22} /></Link>
+          <Link href="/" className="inline-flex min-h-[40px] items-center hover:opacity-90"><PrismMark size={22} /></Link>
           <div className="flex items-center gap-2">
             <button type="button" onClick={toggleLang} className="btn-secondary text-[12px]">
               {lang === 'en' ? '中文' : 'EN'}
@@ -288,7 +294,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
           </div>
         </header>
 
-        <main className="mx-auto max-w-4xl space-y-12 px-4 py-8 sm:px-8 sm:py-12">
+        <main id="main-content" className="mx-auto max-w-4xl space-y-12 px-4 py-8 sm:px-8 sm:py-12">
           <div>
             <h1 className="font-display text-[clamp(1.85rem,3vw,2.6rem)] font-bold text-[var(--ink-primary)]">
               {tr('PrismUV 1-Line Integration, API & MCP Analytics Docs', 'PrismUV 极简一行接入、开放 API 与 MCP 分析集成手册')}

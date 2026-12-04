@@ -106,7 +106,7 @@ export function VsGa4Client({ faqs }: { faqs: PublicFaqItem[] }) {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-[1.65rem] font-bold text-white">
-              {tr('10-Point Technical Comparison: PrismUV vs. GA4', '10 项工程能力同口径对照：PrismUV vs. GA4')}
+              {tr('GDPR Compliant Web Analytics: 10-Point PrismUV vs. GA4 Comparison', '10 项工程能力同口径对照：PrismUV vs. GA4')}
             </h2>
             <p className="mt-1 text-[14.5px] text-[#9CB7C0]">
               {tr(
@@ -115,7 +115,7 @@ export function VsGa4Client({ faqs }: { faqs: PublicFaqItem[] }) {
               )}
             </p>
           </div>
-          <Link href="/vs/plausible" className="text-[13px] font-semibold text-[#22D3EE] hover:underline">
+          <Link href="/vs/plausible" className="inline-flex min-h-[28px] items-center text-[13px] font-semibold text-[#22D3EE] hover:underline">
             {tr('Also compare PrismUV vs. Plausible & Umami ->', '查看同时对比 Plausible 与 Umami 评测 ->')}
           </Link>
         </div>

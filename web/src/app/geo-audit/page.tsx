@@ -6,9 +6,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Free GEO Audit Tool, GEO Tools & llms.txt Generator',
+  title: 'Free GEO Audit Tool, GEO Checker & Best GEO Tools',
   description:
-    'Run a free live GEO audit and llms.txt generator check on any URL. Compare best GEO tools, test GPTBot/ClaudeBot robots.txt access, schema & SSR citability.',
+    'Free live GEO audit tool and GEO checker for any URL. Compare best GEO tools, test GPTBot/ClaudeBot robots.txt access, llms.txt generator, schema & SSR.',
   alternates: {
     canonical: '/geo-audit',
   },

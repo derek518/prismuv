@@ -323,20 +323,20 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               <span>{tr('PRISMUV 3.3 · 1-LINE JS (<4KB) + GEO & AI CITATION RADAR', 'PrismUV 3.3 · 单行 <4KB 脚本 · 真实流量与 GEO 增长雷达')}</span>
             </div>
 
-            <h1 className={`font-display mx-auto mt-5 text-[clamp(2.1rem,4.6vw,3.7rem)] font-bold leading-[1.1] tracking-[-0.03em] text-white ${lang === 'zh' ? 'max-w-4xl' : 'max-w-[20ch]'}`}>
+            <h1 className={`font-display mx-auto mt-5 text-[clamp(2.1rem,4.6vw,3.7rem)] font-bold leading-[1.1] tracking-[-0.03em] text-white ${lang === 'zh' ? 'max-w-4xl' : 'max-w-3xl'}`}>
               {lang === 'zh' ? (
                 <>
-                  <span className="block">只看真实人类数据，</span>
+                  <span className="block">PrismUV · 只看真实人类数据，</span>
                   <span className="prism-headline-refract">护航广告收益与 AI 搜索增长</span>
                 </>
               ) : (
                 <>
-                  Pure human <span className="prism-headline-refract">web analytics</span> &amp; AI crawler radar.
+                  PrismUV — Pure human <span className="prism-headline-refract">web analytics</span> &amp; AI crawler radar.
                 </>
               )}
             </h1>
 
-            <p className="mx-auto mt-5 max-w-[62ch] text-[15.5px] leading-relaxed text-[#B2CBD2]">
+            <p className="mx-auto mt-5 max-w-2xl text-[15.5px] leading-relaxed text-[#B2CBD2]">
               {tr(
                 'Optical web analytics, AI crawler analytics, and a Plausible & GA4 alternative in one <4KB script. Separate real humans, GPTBot/OAI-SearchBot/ClaudeBot, and bots in real time with Fail-Open AdSense defense, Creem/Stripe RPV, Sitemap GEO, and 36 MCP tools.',
                 '引入一行不到 4KB 的脚本，毫秒级分离真实访客、大模型爬虫与机房刷量。内置 300ms Fail-Open AdSense 防护、Creem / Stripe 真实营收归因与全站 GEO 体检，让网站数据与 AI 引用一目了然。'
@@ -436,7 +436,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 className="font-display text-[clamp(1.65rem,2.7vw,2.25rem)] font-bold text-[var(--ink-primary)]">
-                  {tr('Raw Requests vs. Optical Human Truth', '真实流量对比：去噪前 vs. 去噪后')}
+                  {tr('Real Time Web Analytics: Raw Requests vs. Optical Human Truth', '实时流量对比：去噪前 vs. 去噪后')}
                 </h2>
                 <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
                   {tr(
@@ -555,7 +555,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                     '融合自动化指纹、Canvas 异常、机房 ASN 与诱饵陷阱三层评分。支持 Shadow 模式下先基于历史数据预估误伤率，确认稳妥后再切至拦截模式。'
                   )}
                 </p>
-                <Link href="/adguard" className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-[#10F5A0] hover:underline">
+                <Link href="/adguard" className="mt-3 inline-flex min-h-[28px] items-center gap-1 text-[13px] font-semibold text-[#10F5A0] hover:underline">
                   {tr('Try interactive AdSense IVT simulator ->', '体验 AdSense 防护收益测算器 ->')}
                 </Link>
               </div>
@@ -617,7 +617,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-white">
-                  {tr('Global Pulse & AI Engine Attribution', '全球访问分布与 AI 搜索引擎引流追踪')}
+                  {tr('Global Pulse & AI Search Analytics Attribution', '全球访问分布与 AI 搜索引流追踪')}
                 </h2>
                 <p className="mt-2 max-w-[64ch] text-[15px] text-[#AFC8CF]">
                   {tr(
@@ -955,11 +955,11 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   </dt>
                   <dd className="mt-1.5 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
                     {tr('All headline claims map directly to production endpoints — inspect live Clean UV, IVT ratios, and edge AI crawls on our public observatory board:', '上述所有指标均可直接在公开页面或机读接口复验，欢迎查看实时运行的真实站群数据看板：')}{' '}
-                    <Link href="/live/lokadrop" className="font-medium text-[var(--chamber-cyan)] hover:underline">
+                    <Link href="/live/lokadrop" className="inline-flex min-h-[28px] items-center font-medium text-[var(--chamber-cyan)] hover:underline">
                       /live/lokadrop
                     </Link>
                     {' · '}
-                    <a href="/llms-full.txt" className="font-medium text-[var(--chamber-emerald)] hover:underline">
+                    <a href="/llms-full.txt" className="inline-flex min-h-[28px] items-center font-medium text-[var(--chamber-emerald)] hover:underline">
                       /llms-full.txt
                     </a>
                   </dd>

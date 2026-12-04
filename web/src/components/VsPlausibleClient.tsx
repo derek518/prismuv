@@ -129,7 +129,7 @@ export function VsPlausibleClient({ faqs }: { faqs: VsFaqItem[] }) {
         {/* 10-Row Same-Criteria Matrix */}
         <section className="space-y-4">
           <h2 className="font-display text-[1.65rem] font-bold text-white">
-            {tr('10-Point Side-by-Side Technical Comparison', '10 项核心能力同口径对照表')}
+            {tr('Plausible Analytics Alternative: 10-Point Side-by-Side Comparison', '10 项核心能力同口径对照表')}
           </h2>
           <p className="max-w-[68ch] text-[14.5px] text-[#9CB7C0]">
             {tr(

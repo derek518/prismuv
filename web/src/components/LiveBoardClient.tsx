@@ -55,6 +55,12 @@ export function LiveBoardClient({
 
   return (
     <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#070F1E] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#10F5A0] focus:ring-2 focus:ring-[#10F5A0]"
+      >
+        {tr('Skip to main content', '跳到主要内容')}
+      </a>
       <header className="abyssal-chamber border-b border-white/10">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <div className="flex items-center gap-4">
@@ -68,10 +74,10 @@ export function LiveBoardClient({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <Link href="/" className="px-2 py-1 text-[12px] font-medium text-[#C8DDE0] hover:text-white">
+            <Link href="/" className="inline-flex min-h-[32px] items-center px-2 py-1 text-[12px] font-medium text-[#C8DDE0] hover:text-white">
               {tr('Home', '首页')}
             </Link>
-            <Link href="/vs/plausible" className="px-2 py-1 text-[12px] font-medium text-[#C8DDE0] hover:text-white">
+            <Link href="/vs/plausible" className="inline-flex min-h-[32px] items-center px-2 py-1 text-[12px] font-medium text-[#C8DDE0] hover:text-white">
               {tr('vs Plausible', '竞品对比')}
             </Link>
             {(['24h', '7d', '30d'] as PeriodKey[]).map((p) => (
@@ -79,7 +85,7 @@ export function LiveBoardClient({
                 key={p}
                 type="button"
                 onClick={() => setPeriod(p)}
-                className={`rounded-md px-2.5 py-1 text-[12px] font-medium ${
+                className={`min-h-[32px] rounded-md px-2.5 py-1 text-[12px] font-medium ${
                   period === p
                     ? 'bg-emerald-500 text-[#031510]'
                     : 'border border-white/15 bg-white/5 text-[#C8DDE0]'
@@ -91,7 +97,7 @@ export function LiveBoardClient({
             <button
               type="button"
               onClick={toggleLang}
-              className="inline-flex items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-[12px] text-[#EBF4F3]"
+              className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-[12px] text-[#EBF4F3]"
             >
               <Languages className="h-3.5 w-3.5 text-emerald-400" />
               {lang === 'en' ? '中文' : 'EN'}
@@ -100,7 +106,7 @@ export function LiveBoardClient({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+      <main id="main-content" className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
         {err && !board ? (
           <div className="panel p-8 text-center">
             <h1 className="font-display text-[1.4rem] font-bold">{tr('Board Not Available', '看板暂不可用')}</h1>

@@ -179,7 +179,7 @@ export function AiVisibilityClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
         <h1 className="font-display max-w-4xl text-[clamp(2rem,4vw,3rem)] font-bold leading-[1.12] tracking-[-0.025em] text-white">
           {tr(
-            'AI Visibility Tools & Answer Engine Optimization Tracker (AIO, ChatGPT & LLM SEO)',
+            'AI Visibility Tools, LLM SEO & AI Overview Tracker',
             '面向 Google AI Overviews 与 ChatGPT 的 AI 搜索可见性追踪器'
           )}
         </h1>
@@ -297,7 +297,7 @@ export function AiVisibilityClient({ faqs }: { faqs: PublicFaqItem[] }) {
       {/* AI VISIBILITY TOOLS VS ANSWER ENGINE OPTIMIZATION COMPARISON */}
       <section className="space-y-4">
         <h2 className="font-display text-[1.65rem] font-bold text-white">
-          {tr('Comparing AI Visibility Tools vs. Answer Engine Optimization Platforms', 'AI 可见性监测工具与 AEO 平台同口径对比')}
+          {tr('Answer Engine Optimization Tool & ChatGPT Rank Tracker Comparison', 'AI 可见性监测工具与 AEO 平台同口径对比')}
         </h2>
         <p className="max-w-[74ch] text-[14.5px] text-[#9CB7C0]">
           {tr(
@@ -337,7 +337,7 @@ export function AiVisibilityClient({ faqs }: { faqs: PublicFaqItem[] }) {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-[1.65rem] font-bold text-white">
-              {tr('How to Rank in AI Overviews & ChatGPT Search (5-Step Engineering Checklist)', '如何在 Google AI Overviews 与 ChatGPT 回答中获得优先引用（5 步实操指南）')}
+              {tr('How to Rank in AI Overviews With an AI Citation Tracker', '如何在 Google AI Overviews 与 ChatGPT 回答中获得优先引用（5 步实操指南）')}
             </h2>
             <p className="mt-1 text-[14.5px] text-[#9CB7C0]">
               {tr(
@@ -346,7 +346,7 @@ export function AiVisibilityClient({ faqs }: { faqs: PublicFaqItem[] }) {
               )}
             </p>
           </div>
-          <Link href="/geo-audit" className="text-[13px] font-semibold text-[#10F5A0] hover:underline">
+          <Link href="/geo-audit" className="inline-flex min-h-[28px] items-center text-[13px] font-semibold text-[#10F5A0] hover:underline">
             {tr('Test Step 01 & 02 in /geo-audit ->', '前往 /geo-audit 实测第 1~2 步 ->')}
           </Link>
         </div>

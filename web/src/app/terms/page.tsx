@@ -47,6 +47,12 @@ export default function TermsOfServicePage() {
         }}
       />
       <div data-theme="darkroom" className="min-h-screen bg-[#050914] text-[#EEF6F5]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#070F1E] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#10F5A0] focus:ring-2 focus:ring-[#10F5A0]"
+      >
+        Skip to main content
+      </a>
       <header className="border-b border-[#14253B] bg-[#070F1E]">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <Link href="/" className="inline-flex min-h-[40px] items-center hover:opacity-90">
@@ -72,7 +78,7 @@ export default function TermsOfServicePage() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+      <main id="main-content" className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
         <div className="border-b border-[#14253B] pb-6">
           <p className="font-mono text-[12px] uppercase tracking-wider text-[#22D3EE]">
             Effective Date: December 3, 2026
@@ -82,7 +88,7 @@ export default function TermsOfServicePage() {
           </h1>
           <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-[#B4CAD1]">
             By accessing or using PrismUV at{' '}
-            <a href="https://prismuv.com" className="text-[#22D3EE] hover:underline">
+            <a href="https://prismuv.com" className="inline-flex min-h-[26px] items-center text-[#22D3EE] hover:underline">
               https://prismuv.com
             </a>
             , our tracking SDKs, APIs, or MCP server tools, you agree to these Terms of Service.
@@ -132,7 +138,7 @@ export default function TermsOfServicePage() {
             </h2>
             <p className="mt-3 max-w-[56ch]">
               Questions about these Terms or data handling can be sent to{' '}
-              <a href="mailto:derek518@gmail.com" className="text-[#10F5A0] hover:underline">
+              <a href="mailto:derek518@gmail.com" className="inline-flex min-h-[26px] items-center text-[#10F5A0] hover:underline">
                 derek518@gmail.com
               </a>
               .

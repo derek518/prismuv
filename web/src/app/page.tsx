@@ -7,7 +7,7 @@ const base = getSiteBaseUrl();
 export const metadata: Metadata = {
   title: 'PrismUV — Pure Human Web Analytics & AI Crawler GEO Radar',
   description:
-    'Privacy-first web analytics & Plausible alternative with AI crawler analytics, 3-layer IVT AdGuard Shield, Creem/Stripe RPV, Sitemap GEO & 36 MCP tools.',
+    'PrismUV delivers real time web analytics & AI search analytics in 1 line (<4KB). Separate humans, AI crawlers & bots with AdGuard IVT, GEO & 36 MCP tools.',
   alternates: {
     canonical: '/',
   },

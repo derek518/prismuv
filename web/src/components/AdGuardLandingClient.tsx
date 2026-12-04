@@ -271,7 +271,7 @@ export function AdGuardLandingClient({ faqs }: { faqs: PublicFaqItem[] }) {
               )}
             </p>
           </div>
-          <Link href="/vs/plausible" className="text-[13px] font-semibold text-[#22D3EE] hover:underline">
+          <Link href="/vs/plausible" className="inline-flex min-h-[28px] items-center text-[13px] font-semibold text-[#22D3EE] hover:underline">
             {tr('Compare AdGuard vs Plausible & GA4 ->', '查看与 Plausible / GA4 对比 ->')}
           </Link>
         </div>

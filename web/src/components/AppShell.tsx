@@ -268,6 +268,12 @@ export function AppShell({
 
   return (
     <div className="flex min-h-screen bg-[var(--bg-canvas)] text-[var(--ink-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#050914] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#10F5A0] focus:ring-2 focus:ring-[#10F5A0]"
+      >
+        {tr('Skip to main content', '跳到主要内容')}
+      </a>
       {/* Desktop Left Marine Rail */}
       <aside className="hidden w-64 shrink-0 border-r border-[var(--rail-border)] lg:sticky lg:top-0 lg:block lg:h-screen">
         {railContent}
@@ -341,7 +347,7 @@ export function AppShell({
           <div className="prism-hairline opacity-65" />
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
+        <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
       </div>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} sites={sites} />

@@ -146,6 +146,12 @@ export default function LoginPage() {
 
   return (
     <div data-theme="darkroom" className="grid min-h-screen bg-[#060E1B] text-[var(--ink-primary)] lg:grid-cols-12">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#070F1E] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#10F5A0] focus:ring-2 focus:ring-[#10F5A0]"
+      >
+        {tr('Skip to main content', '跳到主要内容')}
+      </a>
       {/* Left Marine Optical Brand Chamber */}
       <div className="abyssal-chamber hidden flex-col justify-between border-r border-[#12243A] p-10 lg:col-span-5 lg:flex">
         <div className="flex items-center justify-between">
@@ -189,7 +195,7 @@ export default function LoginPage() {
       </div>
 
       {/* Right Auth Form Canvas */}
-      <main className="flex flex-col justify-center bg-[#060E1B] px-4 py-12 sm:px-8 lg:col-span-7">
+      <main id="main-content" className="flex flex-col justify-center bg-[#060E1B] px-4 py-12 sm:px-8 lg:col-span-7">
         <div className="mx-auto w-full max-w-md">
           <div className="mb-8 flex items-center justify-between">
             <Link href="/" className="lg:hidden">
@@ -376,11 +382,11 @@ export default function LoginPage() {
 
               <p className="pt-1 text-center text-[12px] text-[var(--ink-muted)]">
                 {tr('By continuing, you agree to our ', '继续登录或注册即表示同意 ')}
-                <Link href="/terms" className="text-[#C8DDE0] underline hover:text-white">
+                <Link href="/terms" className="inline-flex min-h-[28px] items-center text-[#C8DDE0] underline hover:text-white">
                   {tr('Terms of Service', '服务条款')}
                 </Link>
                 {tr(' and ', ' 与 ')}
-                <Link href="/privacy" className="text-[#C8DDE0] underline hover:text-white">
+                <Link href="/privacy" className="inline-flex min-h-[28px] items-center text-[#C8DDE0] underline hover:text-white">
                   {tr('Privacy Policy', '隐私政策')}
                 </Link>
                 {tr('.', '。')}

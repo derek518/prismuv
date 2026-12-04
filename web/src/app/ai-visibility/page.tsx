@@ -6,9 +6,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'AI Visibility Tools & Google AI Overview Tracker',
+  title: 'AI Visibility Tools, LLM SEO & AI Overview Tracker',
   description:
-    'Compare AI visibility tools and track Google AI Overviews, ChatGPT citations, and answer engine optimization tool workflows with OAI-SearchBot & RPV.',
+    'Compare AI visibility tools, LLM SEO, and answer engine optimization tool workflows with an AI overview tracker, ChatGPT rank tracker & AI citation tracker.',
   alternates: {
     canonical: '/ai-visibility',
   },
@@ -43,7 +43,7 @@ const AI_VISIBILITY_FAQS: PublicFaqItem[] = [
   {
     qEn: 'What are the monthly Google AI Overview and ChatGPT Web check limits across plans?',
     qZh: 'Free、Pro 与企业档分别包含多少次 Google AIO 和 ChatGPT 引用监测？',
-    aEn: 'Cloud Free ($0) includes 5 Google AI Overview checks/month across up to 3 sites. Fleet Pro Studio ($19/mo) unlocks 150 Google AIO + 30 ChatGPT Web checks/month (plus $0.50/day AI spend safety cap). AutoSite Network ($79/mo) scales to 800 Google AIO + 150 ChatGPT Web checks/month, while self-hosted runs with your own DataForSEO keys.',
+    aEn: 'Cloud Free ($0) includes 5 Google AI Overview checks/month across up to 3 sites. Fleet Pro Studio ($19/mo) unlocks 150 Google AIO + 30 ChatGPT Web checks/month (plus $0.25/day AI spend safety cap). AutoSite Network ($79/mo) scales to 800 Google AIO + 150 ChatGPT Web checks/month, while self-hosted runs with your own DataForSEO keys.',
     aZh: '免费版每月提供 5 次 Google AIO 检测（最多 3 站）；Pro 版（$19/月）包含每月 150 次 Google AIO 与 30 次 ChatGPT 联网搜索追踪；企业站群版（$79/月）升级至每月 800 次 Google AIO 与 150 次 ChatGPT，自部署版接入自己的 DataForSEO Key 即不受限制。',
   },
   {

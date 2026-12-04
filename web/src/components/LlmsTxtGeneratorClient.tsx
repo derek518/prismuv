@@ -319,7 +319,7 @@ export function LlmsTxtGeneratorClient({ faqs }: { faqs: PublicFaqItem[] }) {
               )}
             </p>
           </div>
-          <Link href="/robots-txt-ai-checker" className="text-[13px] font-semibold text-[#22D3EE] hover:underline">
+          <Link href="/robots-txt-ai-checker" className="inline-flex min-h-[28px] items-center text-[13px] font-semibold text-[#22D3EE] hover:underline">
             {tr('Next: Verify AI crawler robots.txt access ->', '下一步：检测 robots.txt AI 爬虫权限 ->')}
           </Link>
         </div>

@@ -247,14 +247,14 @@ export default function SiteObservatoryPage({
   ];
 
   const actions = (
-    <>
-      <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
+    <div className="flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
+      <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
         {PERIODS.map((p) => (
           <button
             key={p}
             type="button"
             onClick={() => setPeriod(p)}
-            className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+            className={`min-h-[32px] rounded-md px-2.5 py-1 font-medium transition-colors ${
               period === p ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
             }`}
           >
@@ -262,17 +262,17 @@ export default function SiteObservatoryPage({
           </button>
         ))}
       </div>
-      <button type="button" onClick={() => setProofOpen(true)} className="btn-secondary text-[12px]">
+      <button type="button" onClick={() => setProofOpen(true)} className="btn-secondary shrink-0 whitespace-nowrap text-[12px]">
         <Share2 className="h-3.5 w-3.5" />
         {tr('Proof Card', '分享证书卡')}
       </button>
       {site?.public_share_enabled && site.public_share_slug && (
-        <Link href={`/live/${site.public_share_slug}`} className="btn-secondary text-[12px]">
+        <Link href={`/live/${site.public_share_slug}`} className="btn-secondary shrink-0 whitespace-nowrap text-[12px]">
           <ExternalLink className="h-3.5 w-3.5" />
           {tr('Live Board', '公开页')}
         </Link>
       )}
-    </>
+    </div>
   );
 
   const maxDimUv = Math.max(1, ...breakdown.map((r) => r.clean_uv));

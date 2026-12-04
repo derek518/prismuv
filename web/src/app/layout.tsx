@@ -10,21 +10,21 @@ const ibmPlexSans = IBM_Plex_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-sans',
-  display: 'swap',
+  display: 'optional',
 });
 
 const sora = Sora({
   subsets: ['latin'],
   weight: ['600', '700'],
   variable: '--font-display',
-  display: 'swap',
+  display: 'optional',
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   weight: ['400', '500', '600'],
   variable: '--font-mono',
-  display: 'swap',
+  display: 'optional',
 });
 
 const siteBase = getSiteBaseUrl();
@@ -37,8 +37,12 @@ export const metadata: Metadata = {
   },
   description:
     'Privacy-first web analytics with 1-line JS (<4KB), 3-layer bot shield, Fail-Open AdGuard, AI crawler GEO radar, Creem/Stripe RPV, and 36 MCP tools.',
+  manifest: '/manifest.webmanifest',
   icons: {
-    icon: '/favicon.svg',
+    icon: [
+      { url: '/favicon.svg', type: 'image/svg+xml' },
+      { url: '/favicon.ico', sizes: '32x32' },
+    ],
   },
   openGraph: {
     type: 'website',

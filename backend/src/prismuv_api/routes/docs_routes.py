@@ -79,7 +79,7 @@ If running behind a custom `/_t/*` Worker proxy, pass `<script defer src="/_t/f.
 ## Authentication
 All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens created in Settings -> API Tokens or authenticated session cookies.
 """
-        return PlainTextResponse(content, media_type="text/plain; charset=utf-8")
+        return PlainTextResponse(content, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
 
     @router.get("/llms-full.txt", response_class=PlainTextResponse)
     def llms_full_txt(request: Request) -> PlainTextResponse:
@@ -136,7 +136,7 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
 ## 5. Complete MCP Tool Inventory (36 Tools via `prismuv-mcp`)
 `list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`, `run_geo_audit`, `get_geo_audits`, `run_sitemap_geo_audit`, `run_ai_citation_check`, `get_ai_visibility_report`, `list_keywords`, `add_keywords`, `check_keywords`, `pull_ranked_keywords`, `enrich_keywords_serp`, `get_gsc_queries`, `generate_growth_plan`, `list_growth_tasks`, `update_growth_task`, `generate_geo_assets`, `get_revenue_summary`, `get_keyword_history`, `get_geo_trend`.
 """
-        return PlainTextResponse(content, media_type="text/plain; charset=utf-8")
+        return PlainTextResponse(content, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
 
     @router.get("/docs/api.md", response_class=PlainTextResponse)
     def docs_api_md(request: Request) -> PlainTextResponse:
@@ -196,7 +196,7 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `GET /v1/billing/status` | `POST /v1/billing/checkout` | `POST /v1/billing/portal` (Creem & Stripe)
 - `GET / POST / PATCH / DELETE /v1/webhooks`
 """
-        return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
+        return PlainTextResponse(content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
 
     @router.get("/docs/ai-integration.md", response_class=PlainTextResponse)
     def docs_ai_md(request: Request) -> PlainTextResponse:
@@ -237,21 +237,21 @@ Works natively with Claude Code, Cursor, Windsurf, and OpenAI Codex CLI:
 Paste this prompt into Cursor / Claude Code / Codex:
 > "Read {b}/docs/prismuv-skill.md and add `<script defer src=\"{b}/s/YOUR_SITE_ID/prismuv.js\"></script>` to our root layout, emit `window.pvuv?.('event', 'tool_run_success')` on core actions, keep AdGuard Fail-Open, and verify build."
 """
-        return PlainTextResponse(content, media_type="text/markdown; charset=utf-8")
+        return PlainTextResponse(content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
 
     @router.get("/docs/prismuv-skill.md", response_class=PlainTextResponse)
     def docs_skill_md(request: Request) -> PlainTextResponse:
         _log_self_crawler(request, "/docs/prismuv-skill.md")
         skill_file = settings.prismuv_skill_path
         if skill_file.exists():
-            return PlainTextResponse(skill_file.read_text(encoding="utf-8"), media_type="text/markdown; charset=utf-8")
-        return PlainTextResponse("# PrismUV Skill\nInstall SDK snippet in <head>.", media_type="text/markdown; charset=utf-8")
+            return PlainTextResponse(skill_file.read_text(encoding="utf-8"), media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
+        return PlainTextResponse("# PrismUV Skill\nInstall SDK snippet in <head>.", media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
 
     @router.get("/indexnow-key.txt", response_class=PlainTextResponse)
     def indexnow_key_txt() -> PlainTextResponse:
         key = settings.indexnow_key.strip()
         if not key:
             raise HTTPException(status_code=404, detail="IndexNow key not configured")
-        return PlainTextResponse(key, media_type="text/plain; charset=utf-8")
+        return PlainTextResponse(key, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=86400"})
 
     return router

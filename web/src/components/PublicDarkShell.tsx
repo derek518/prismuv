@@ -48,6 +48,12 @@ export function PublicDarkShell({
 
   return (
     <div data-theme="darkroom" className="min-h-screen bg-[#050914] text-[#EEF6F5]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-[#070F1E] focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-[#10F5A0] focus:ring-2 focus:ring-[#10F5A0]"
+      >
+        {tr('Skip to main content', '跳到主要内容')}
+      </a>
       <header className="border-b border-[#14253B] bg-[#070F1E]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
           <div className="flex items-center gap-5">
@@ -91,28 +97,28 @@ export function PublicDarkShell({
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-14 px-4 py-10 sm:px-6 sm:py-12">{children}</main>
+      <main id="main-content" className="mx-auto max-w-6xl space-y-14 px-4 py-10 sm:px-6 sm:py-12">{children}</main>
 
       <footer className="border-t border-[#14253B] bg-[#040812] py-8 text-[13px] text-[#8FB0BA]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
           <span>
             PrismUV · {tr('Pure Human Analytics, AdGuard Shield & GEO Radar', '面向独立站与出海 SaaS 的真实统计与 GEO 平台')}
           </span>
-          <div className="flex flex-wrap gap-4">
-            <Link href="/" className="hover:text-white">{tr('Home', '首页')}</Link>
-            <Link href="/geo-audit" className="hover:text-white">{tr('GEO Audit', 'GEO 体检')}</Link>
-            <Link href="/llms-txt-generator" className="hover:text-white">llms.txt Generator</Link>
-            <Link href="/robots-txt-ai-checker" className="hover:text-white">robots.txt AI Checker</Link>
-            <Link href="/ai-visibility" className="hover:text-white">{tr('AI Visibility', 'AI 可见性')}</Link>
-            <Link href="/adguard" className="hover:text-white">AdGuard IVT</Link>
-            <Link href="/vs/plausible" className="hover:text-white">{tr('vs Plausible', '对比 Plausible')}</Link>
-            <Link href="/vs/ga4" className="hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>
-            <Link href="/docs" className="hover:text-white">{tr('Docs', '文档')}</Link>
-            <Link href="/live/lokadrop" className="hover:text-white">LokaDrop Live</Link>
-            <a href="/llms.txt" className="hover:text-white">/llms.txt</a>
-            <a href="/llms-full.txt" className="hover:text-white">/llms-full.txt</a>
-            <Link href="/privacy" className="hover:text-white">{tr('Privacy', '隐私政策')}</Link>
-            <Link href="/terms" className="hover:text-white">{tr('Terms', '服务条款')}</Link>
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <Link href="/" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Home', '首页')}</Link>
+            <Link href="/geo-audit" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('GEO Audit', 'GEO 体检')}</Link>
+            <Link href="/llms-txt-generator" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">llms.txt Generator</Link>
+            <Link href="/robots-txt-ai-checker" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">robots.txt AI Checker</Link>
+            <Link href="/ai-visibility" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('AI Visibility', 'AI 可见性')}</Link>
+            <Link href="/adguard" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">AdGuard IVT</Link>
+            <Link href="/vs/plausible" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs Plausible', '对比 Plausible')}</Link>
+            <Link href="/vs/ga4" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>
+            <Link href="/docs" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Docs', '文档')}</Link>
+            <Link href="/live/lokadrop" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">LokaDrop Live</Link>
+            <a href="/llms.txt" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">/llms.txt</a>
+            <a href="/llms-full.txt" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">/llms-full.txt</a>
+            <Link href="/privacy" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Privacy', '隐私政策')}</Link>
+            <Link href="/terms" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Terms', '服务条款')}</Link>
           </div>
         </div>
       </footer>
