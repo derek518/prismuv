@@ -3,7 +3,7 @@ import readline from 'node:readline';
 
 const SUPPORTED_VERSIONS = ['2025-06-18', '2025-03-26', '2024-11-05'];
 const DEFAULT_PROTOCOL_VERSION = '2025-03-26';
-const SERVER_INFO = { name: 'prismuv-mcp', version: '2.1.1' };
+const SERVER_INFO = { name: 'prismuv-mcp', version: '2.1.2' };
 const PERIODS = ['24h', 'today', '7d', '30d', '90d'];
 const DIMS = [
   'source',

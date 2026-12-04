@@ -1,0 +1,40 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.derek518/prismuv",
+  "title": "PrismUV",
+  "description": "Privacy-first web analytics, 3-layer bot shield, AI crawler telemetry, GEO audits & net RPV.",
+  "websiteUrl": "https://prismuv.com",
+  "repository": {
+    "url": "https://github.com/derek518/prismuv",
+    "source": "github",
+    "subfolder": "mcp"
+  },
+  "version": "2.1.2",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "prismuv-mcp",
+      "version": "2.1.2",
+      "runtimeHint": "npx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "PRISMUV_API_URL",
+          "description": "PrismUV API base URL (e.g. https://prismuv.com)",
+          "isRequired": true,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "PRISMUV_TOKEN",
+          "description": "Scoped PrismUV API token (prism_live_...)",
+          "isRequired": true,
+          "format": "string",
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
