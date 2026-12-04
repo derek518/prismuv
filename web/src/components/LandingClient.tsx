@@ -57,7 +57,6 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
   const [origin, setOrigin] = useState('https://prismuv.com');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [copiedKey, setCopiedKey] = useState('');
-  const [openFaq, setOpenFaq] = useState<number | null>(0);
   const [tickerIdx, setTickerIdx] = useState(0);
   const [tickerPaused, setTickerPaused] = useState(false);
   const [tickerHovered, setTickerHovered] = useState(false);
@@ -229,20 +228,23 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               </Link>
               <nav aria-label={tr('Primary navigation', '主导航')} className="hidden items-center gap-4 text-[13px] font-medium text-[var(--chamber-muted)] md:flex">
                 <a href="#spectrum" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
-                  {tr('Spectrum', '实时光谱')}
+                  {tr('Live Demo', '效果演示')}
                 </a>
                 <a href="#features" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
-                  {tr('Capabilities', '核心矩阵')}
+                  {tr('Capabilities', '核心功能')}
                 </a>
                 <a href="#geo" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
-                  {tr('GEO Radar', 'AI 雷达')}
+                  {tr('GEO Radar', 'GEO 雷达')}
+                </a>
+                <Link href="/vs/plausible" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+                  {tr('vs Plausible', '竞品对比')}
+                </Link>
+                <a href="#pricing" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+                  {tr('Pricing', '价格')}
                 </a>
                 <Link href="/docs" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
-                  {tr('Docs & 1-Line JS', '1行接码与文档')}
+                  {tr('Docs', '文档')}
                 </Link>
-                <a href="#faq" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
-                  FAQ
-                </a>
               </nav>
             </div>
 
@@ -315,13 +317,14 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
           <div className="relative z-20 mx-auto max-w-6xl px-4 pb-14 pt-4 text-center sm:px-6 sm:pt-8">
             <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-[#22D3EE]/35 bg-[#22D3EE]/10 px-3.5 py-1.5 text-[12px] font-semibold text-[#67E8F9] backdrop-blur">
               <span className="h-2 w-2 rounded-full bg-[var(--chamber-emerald)]" />
-              <span>{tr('PRISMUV 3.2 · 1-LINE SINGLE JS (<4KB) + GROWTH COPILOT', 'PrismUV 3.2 · 一行单文件 JS + AI 增长副驾')}</span>
+              <span>{tr('PRISMUV 3.3 · 1-LINE JS (<4KB) + GEO & AI CITATION RADAR', 'PrismUV 3.3 · 单行 <4KB 脚本 · 真实流量与 GEO 增长雷达')}</span>
             </div>
 
-            <h1 className="font-display mx-auto mt-5 max-w-[20ch] text-[clamp(2.2rem,5vw,3.9rem)] font-bold leading-[1.06] tracking-[-0.03em] text-white">
+            <h1 className={`font-display mx-auto mt-5 text-[clamp(2.1rem,4.6vw,3.7rem)] font-bold leading-[1.1] tracking-[-0.03em] text-white ${lang === 'zh' ? 'max-w-4xl' : 'max-w-[20ch]'}`}>
               {lang === 'zh' ? (
                 <>
-                  把嘈杂流量折射成<span className="prism-headline-refract">纯净人类统计与 AI 爬虫雷达</span>
+                  <span className="block">只看真实人类数据，</span>
+                  <span className="prism-headline-refract">护航广告收益与 AI 搜索增长</span>
                 </>
               ) : (
                 <>
@@ -330,10 +333,10 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               )}
             </h1>
 
-            <p className="mx-auto mt-5 max-w-[60ch] text-[15.5px] leading-relaxed text-[#B2CBD2]">
+            <p className="mx-auto mt-5 max-w-[62ch] text-[15.5px] leading-relaxed text-[#B2CBD2]">
               {tr(
-                'Optical web analytics, AI crawler analytics, and Plausible & GA4 alternative in one <4KB script. Separate real humans, GPTBot/OAI-SearchBot/ClaudeBot, and bots at optical speed, shield AdSense Fail-Open, attribute Creem/Stripe RPV revenue, run Sitemap GEO audits, and connect 36 MCP tools.',
-                '集合纯净网站统计、AI 爬虫分析与 Plausible / GA4 进阶替代能力于单一 <4KB 脚本。毫秒级隔离真实人类、GPTBot/ClaudeBot 与恶意机房脚本，Fail-Open 护航 AdSense、Creem/Stripe 真实收入与 RPV 归因、Sitemap GEO 与 36 项 MCP 工具开箱即用。'
+                'Optical web analytics, AI crawler analytics, and a Plausible & GA4 alternative in one <4KB script. Separate real humans, GPTBot/OAI-SearchBot/ClaudeBot, and bots in real time with Fail-Open AdSense defense, Creem/Stripe RPV, Sitemap GEO, and 36 MCP tools.',
+                '引入一行不到 4KB 的脚本，毫秒级分离真实访客、大模型爬虫与机房刷量。内置 300ms Fail-Open AdSense 防护、Creem / Stripe 真实营收归因与全站 GEO 体检，让网站数据与 AI 引用一目了然。'
               )}
             </p>
 
@@ -343,7 +346,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 href="/app/sites/new"
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-gradient-to-r from-[#10F5A0] to-[#22D3EE] px-6 py-3 text-[13.5px] font-bold text-[#031510] shadow-[0_10px_24px_rgba(2,8,20,0.5)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
               >
-                {tr('Add Your Site Free', '1 分钟接入网站')}
+                {tr('Add Your Site Free', '免费接入我的网站')}
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
@@ -351,17 +354,17 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/25 bg-white/5 px-5 py-3 text-[13.5px] font-medium text-[var(--chamber-ink)] backdrop-blur hover:bg-white/10"
               >
                 <Code2 className="h-4 w-4 text-[var(--chamber-cyan)]" />
-                {tr('Docs, Single-JS & AI Prompt', '极简一行集成 & AI 接入指南')}
+                {tr('Docs & AI Agent Guide', '接入指南与 API 文档')}
               </Link>
             </div>
 
             {/* 1-Line Single-JS Drop-In Pill */}
-            <div className="mx-auto mt-6 flex max-w-2xl flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 bg-[#071120]/85 px-4 py-3 text-left backdrop-blur">
+            <div className="mx-auto mt-6 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-[#071120]/85 px-4 py-3 text-left backdrop-blur">
               <div className="min-w-0 flex-1">
                 <div className="text-[12px] font-semibold uppercase tracking-wider text-[var(--chamber-emerald)]">
-                  {tr('1-Line Zero-Config Install — No Extra Attributes', '一行单文件极简接码 — 无需额外配置属性')}
+                  {tr('1-Line Zero-Config Install — No Extra Attributes', '一行代码零配置接入 — 自动下发站点与防护策略')}
                 </div>
-                <div className="truncate font-mono text-[12.5px] text-[#E6F4F1]">{singleLine}</div>
+                <div className="mt-0.5 overflow-x-auto whitespace-nowrap font-mono text-[12.5px] text-[#E6F4F1]">{singleLine}</div>
               </div>
               <button
                 type="button"
@@ -369,7 +372,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-white/15"
               >
                 {copiedKey === 'hero-1line' ? <Check className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedKey === 'hero-1line' ? tr('Copied', '已复制') : tr('Copy JS', '复制一行')}
+                {copiedKey === 'hero-1line' ? tr('Copied', '已复制') : tr('Copy JS', '复制代码')}
               </button>
             </div>
 
@@ -430,12 +433,12 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 className="font-display text-[clamp(1.65rem,2.7vw,2.25rem)] font-bold text-[var(--ink-primary)]">
-                  {tr('Raw Requests vs. Optical Human Truth', '未去噪原始浏览 vs. 棱镜光学真相')}
+                  {tr('Raw Requests vs. Optical Human Truth', '真实流量对比：去噪前 vs. 去噪后')}
                 </h2>
                 <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
                   {tr(
                     'Toggle between inflated raw traffic totals and PrismUV’s 4-band split. Every bot surge is hatched out before conversion rates or AdSense decisions are computed.',
-                    '自由对比传统混乱浏览总量与四维光谱透视视图。每一次机房脚本洪峰都会被独立标记，彻底告别转化率与停留时间被机器刷水污染。'
+                    '一键切换未过滤的原始访问总量与四维去噪视图，清晰剥离机房爬虫与脚本洪峰，只用真实人类行为计算转化率与广告放行策略。'
                   )}
                 </p>
               </div>
@@ -450,7 +453,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                       : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
-                  {tr('Legacy Raw View', '传统混杂视角')}
+                  {tr('Legacy Raw View', '原始混杂数据')}
                 </button>
                 <button
                   type="button"
@@ -461,7 +464,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                       : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
                   }`}
                 >
-                  {tr('Prism 4-Band Split', '棱镜分光透视')}
+                  {tr('Prism 4-Band Split', '四维去噪视图')}
                 </button>
               </div>
             </div>
@@ -478,7 +481,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   href="/live/lokadrop"
                   className="inline-flex min-h-[36px] items-center text-[13px] font-semibold text-[var(--spec-crawler)] hover:underline"
                 >
-                  {tr('Open Public Verified Board ->', '查看公开透明验证看板 ->')}
+                  {tr('Open Public Verified Board ->', '查看 LokaDrop 实时公开看板 ->')}
                 </Link>
               </div>
 
@@ -490,7 +493,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   </div>
                 </div>
                 <div className="px-4">
-                  <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('Optical Purity', '光学纯度比')}</div>
+                  <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('Optical Purity', '人类流量占比')}</div>
                   <div className="font-display mt-1 text-[1.9rem] font-bold text-[var(--ink-primary)]">
                     <AnimatedNumber value={demo?.summary.purity_pct ?? 74.2} format="percent" />
                   </div>
@@ -502,7 +505,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   </div>
                 </div>
                 <div className="pl-4">
-                  <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('Goal Conversion', '真实工具转化')}</div>
+                  <div className="text-[12.5px] text-[var(--ink-muted)]">{tr('Goal Conversion', '真实转化率')}</div>
                   <div className="font-display mt-1 text-[1.9rem] font-bold text-[var(--ink-primary)]">
                     <AnimatedNumber value={demo?.summary.conversion_rate ?? 42.6} format="percent" />
                   </div>
@@ -524,12 +527,12 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
           <div className="relative z-10 mx-auto max-w-6xl px-4 sm:px-6">
             <div className="mb-9">
               <h2 className="font-display text-[clamp(1.65rem,2.7vw,2.25rem)] font-bold text-white">
-                {tr('Four-Spectrum Architecture Built for Builders', '为商业站群打造的四维光谱能力矩阵')}
+                {tr('Four-Spectrum Architecture Built for Builders', '专为独立站、工具站与出海 SaaS 打造的四大核心能力')}
               </h2>
               <p className="mt-2 max-w-[64ch] text-[15px] text-[#B0C8CF]">
                 {tr(
                   'Color-coded by signal purpose across privacy analytics, AdSense defense, AI search visibility, and automated AI coding workflows.',
-                  '以真实人类、AI 引擎、收入归因与风控拦截四种鲜明光谱区分核心能力，兼顾直觉审美与实战价值。'
+                  '围绕流量清洗、广告护航、AI 搜索可见度与真实商业变现打造，一套轻量系统覆盖运营全链路。'
                 )}
               </p>
             </div>
@@ -541,44 +544,44 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   <ShieldCheck className="h-4 w-4" />
                 </div>
                 <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                  {tr('Block invalid AdSense clicks fast without dropping RPM', '50ms 级拦截无效点击洪峰，绝不误伤正常变现流量')}
+                  {tr('Block invalid AdSense clicks fast without dropping RPM', '50ms 级拦截机器刷量，保护 AdSense 账号与收益')}
                 </h3>
                 <p className="mt-2 max-w-[64ch] text-[14px] leading-relaxed text-[#ADC4CC]">
                   {tr(
                     'Three defense layers score WebDriver globals, canvas anomalies, datacenter ASNs, and honeypots. Simulate Loose, Balanced, or Strict tiers on historical hits before enforcing.',
-                    '融合浏览器自动化指纹、Canvas 异常、机房 ASN 与诱饵陷阱三层评分。内置反事实模拟器，可在 Shadow 模式下预估误伤率后再一键生效。'
+                    '融合自动化指纹、Canvas 异常、机房 ASN 与诱饵陷阱三层评分。支持 Shadow 模式下先基于历史数据预估误伤率，确认稳妥后再切至拦截模式。'
                   )}
                 </p>
               </div>
 
               <div className="bento-aurora border-t-2 border-t-[#22D3EE] p-6 md:col-span-5">
                 <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[var(--chamber-cyan)]">
-                  <span>{tr('GEO AI Radar · SERP & GSC Intel', 'GEO 雷达 · 搜索量 · GSC 进站词')}</span>
+                  <span>{tr('GEO AI Radar · SERP & GSC Intel', 'GEO 雷达 · 搜索词库 · GSC 监控')}</span>
                   <Bot className="h-4 w-4" />
                 </div>
                 <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                  {tr('Link AI citations, DataForSEO/Serper ranks & Sitemap GEO', '打通 AI 回答引用、Google 排名/CPC 与全站 Sitemap GEO')}
+                  {tr('Link AI citations, DataForSEO/Serper ranks & Sitemap GEO', '打通 AI 引用监控、Google 排名与全站 GEO 体检')}
                 </h3>
                 <p className="mt-2 max-w-[60ch] text-[14px] leading-relaxed text-[#ADC4CC]">
                   {tr(
-                    'Log OAI-SearchBot and ClaudeBot edge crawls, audit up to 50 sitemap pages in one batch, track Google AI Overview & Perplexity citations, and generate llms.txt + llms-full.txt + JSON-LD.',
-                    '捕捉各大 AI 爬虫边缘访问，一键巡检全站 Sitemap 页面并生成 llms-full.txt，追踪 Google AI Overview 品牌引用与 DataForSEO/Serper 排名趋势。'
+                    'Log OAI-SearchBot and ClaudeBot edge crawls, audit up to 50 sitemap pages in one batch, track Google AI Overview & ChatGPT Web citations, and generate llms.txt + llms-full.txt + JSON-LD.',
+                    '捕获 OAI-SearchBot、ClaudeBot 等边缘抓取，支持 50 页全站 Sitemap GEO 巡检，追踪 Google AI Overview 与 ChatGPT 联网引用排名并一键生成 llms-full.txt。'
                   )}
                 </p>
               </div>
 
               <div className="bento-aurora border-t-2 border-t-[#FBBF24] p-6 md:col-span-5">
                 <div className="flex items-center justify-between text-[12px] font-bold uppercase tracking-wider text-[var(--chamber-amber)]">
-                  <span>{tr('Funnels, Vitals & Release Sentry', '漏斗转化 · Vitals · 版本报错')}</span>
+                  <span>{tr('Funnels, Vitals & Release Sentry', '纯人类漏斗 · 性能 · 版本报错')}</span>
                   <Zap className="h-4 w-4" />
                 </div>
                 <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                  {tr('Human conversion funnels and P75 Web Vitals per deploy', '纯人类漏斗分析 + 绑定发版的 JS 崩溃监测')}
+                  {tr('Human conversion funnels and P75 Web Vitals per deploy', '纯人类转化漏斗 + 关联发版号的 JS 崩溃定位')}
                 </h3>
                 <p className="mt-2 max-w-[60ch] text-[14px] leading-relaxed text-[#ADC4CC]">
                   {tr(
                     'Build ordered funnels, measure USD goal revenue, inspect P75 LCP/INP/CLS, and link JS stacktraces directly to release markers.',
-                    '支持自定义多步有序漏斗、USD 收入目标及各页面 P75 性能快照，一眼锁定哪次发版引入了报错。'
+                    '只用真人流量计算多步转化率、P75 Core Web Vitals 指标，并将前端 JS 报错自动关联每次发版的 release 标签，第一时间回溯回归故障。'
                   )}
                 </p>
               </div>
@@ -589,12 +592,12 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   <Sparkles className="h-4 w-4" />
                 </div>
                 <h3 className="font-display mt-3 text-[1.35rem] font-bold text-white">
-                  {tr('Growth Copilot, Creem/Stripe RPV & 36 MCP tools for AI agents', 'AI 增长副驾 + Creem/Stripe RPV 归因，36 项 MCP 工具直连助手')}
+                  {tr('Growth Copilot, Creem/Stripe RPV & 36 MCP tools for AI agents', 'AI 增长副驾 + Creem / Stripe 净营收归因 + 36 项 MCP 工具')}
                 </h3>
               <p className="mt-2 max-w-[64ch] text-[14px] leading-relaxed text-[#ADC4CC]">
                   {tr(
                     'One /s/{site_id}/prismuv.js tag carries SDK + daily fail_open monitoring + .vid() RPV revenue attribution. Growth Copilot synthesizes P0–P2 fixes alongside 36 MCP tools, CSV export, and webhooks.',
-                    '仅凭 /s/{site_id}/prismuv.js 即可零配置上线、每日巡检 fail_open 断联并对接 Creem/Stripe 支付回调算准 RPV；Growth Copilot 配合 36 项 MCP 工具、CSV 导出与 Discord/飞书推送。'
+                    '一条脚本兼顾全站监测与每日 fail_open 存活巡检；签名对接 Creem / Stripe 回调自动扣减退款计算 RPV，并开放 36 项 MCP 工具供 Cursor / Claude 直接调用。'
                   )}
                 </p>
               </div>
@@ -608,12 +611,12 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-white">
-                  {tr('Global Pulse & AI Engine Attribution', '全球实时流量脉搏与 AI 引流贡献榜')}
+                  {tr('Global Pulse & AI Engine Attribution', '全球访问分布与 AI 搜索引擎引流追踪')}
                 </h2>
                 <p className="mt-2 max-w-[64ch] text-[15px] text-[#AFC8CF]">
                   {tr(
                     'Live origin distribution showing real human presence vs. AI crawl volume vs. filtered datacenter traffic.',
-                    '一图总览世界各地真实访客分布、大模型爬虫活跃路径以及高危代理来源占比。'
+                    '直观呈现全球各地区真实访客分布、AI 爬虫热门抓取路径与机房异常流量占比。'
                   )}
                 </p>
               </div>
@@ -622,7 +625,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--chamber-emerald)] hover:underline"
               >
                 <Radar className="h-4 w-4" />
-                {tr('Inspect Edge Worker Proxy Setup ->', '查看 Cloudflare 边缘代理方案 ->')}
+                {tr('Inspect Edge Worker Proxy Setup ->', '查看第一方边缘代理配置 ->')}
               </Link>
             </div>
 
@@ -688,7 +691,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
               <div>
                 <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
-                  {tr('Integrate with 1 JS Line or 1 AI Link', '一行 JS 快速上线，或直接交由 AI 集成')}
+                  {tr('Integrate with 1 JS Line or 1 AI Link', '1 分钟接入网站，或交给 AI 编程助手自动完成')}
                 </h2>
                 <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
                   {tr(
@@ -760,6 +763,10 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                     <span>/llms.txt</span>
                     <span className="font-semibold text-[var(--spec-human)]">LLM Index -&gt;</span>
                   </a>
+                  <a href="/llms-full.txt" className="flex min-h-[40px] items-center justify-between rounded-md bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] hover:underline">
+                    <span>/llms-full.txt</span>
+                    <span className="font-semibold text-[var(--spec-human)]">Full Spec -&gt;</span>
+                  </a>
                   <a href="/docs/prismuv-skill.md" className="flex min-h-[40px] items-center justify-between rounded-md bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] hover:underline">
                     <span>/docs/prismuv-skill.md</span>
                     <span className="font-semibold text-[var(--spec-crawler)]">SKILL.md -&gt;</span>
@@ -787,16 +794,24 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
         {/* 6. EVIDENCE-BASED COMPARISON TABLE */}
         <section id="compare" className="border-b border-[#14253B] bg-[#091322] py-16">
           <div className="mx-auto max-w-6xl px-4 sm:px-6">
-            <div className="mb-8">
-              <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
-                {tr('Plausible & GA4 Alternative: PrismUV vs. Traditional Web Analytics', 'Plausible / GA4 进阶替代：PrismUV 与传统网站统计对比')}
-              </h2>
-              <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
-                {tr(
-                  'Same-criteria technical comparison across installation friction, invalid-traffic defense, AdSense safety, and AI agent readiness.',
-                  '围绕接码门槛、无效流量识别深度、广告号保护及 AI 搜索可见度进行同口径对比。'
-                )}
-              </p>
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.2rem)] font-bold text-[var(--ink-primary)]">
+                  {tr('Plausible & GA4 Alternative: PrismUV vs. Traditional Web Analytics', 'Plausible / GA4 进阶替代：PrismUV 与传统网站统计对比')}
+                </h2>
+                <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
+                  {tr(
+                    'Same-criteria technical comparison across installation friction, invalid-traffic defense, AdSense safety, and AI agent readiness.',
+                    '围绕接入成本、无效流量隔离、AdSense 防护、AI 引用追踪与支付营收归因，进行同口径工程对比。'
+                  )}
+                </p>
+              </div>
+              <Link
+                href="/vs/plausible"
+                className="inline-flex min-h-[38px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--spec-human)] hover:underline"
+              >
+                {tr('Read full Plausible, Umami & GA4 benchmark ->', '查看完整同口径竞品评测（vs Plausible / Umami / GA4）->')}
+              </Link>
             </div>
 
             <div className="panel overflow-hidden">
@@ -826,6 +841,106 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
           </div>
         </section>
 
+        {/* VERIFIABLE PRODUCT FACTS & GEO BOUNDARIES */}
+        <section id="facts" className="border-b border-[#14253B] bg-[#070E1A] py-16">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <h2 className="font-display text-[clamp(1.65rem,2.6vw,2.15rem)] font-bold text-[var(--ink-primary)]">
+                  {tr('Verifiable Product Facts & Measurement Boundaries', '可核验产品规格与评测口径')}
+                </h2>
+                <p className="mt-2 max-w-[66ch] text-[15px] text-[var(--ink-secondary)]">
+                  {tr(
+                    'Explicit specs, verification dates, and operational limits — structured for engineering due diligence and AI answer engines.',
+                    '公开披露脚本体积、延迟 SLA、隐私哈希规则与使用边界，方便技术选型核对及 AI 搜索引擎准确引用。'
+                  )}
+                </p>
+              </div>
+              <span className="inline-flex rounded-full border border-white/15 bg-white/5 px-3 py-1 font-mono text-[12px] text-[var(--chamber-emerald)]">
+                PrismUV v3.3.0 · Verified Dec 4, 2026
+              </span>
+            </div>
+
+            <dl className="panel grid divide-y divide-[var(--border-hairline)] overflow-hidden md:grid-cols-2 md:divide-x md:divide-y-0">
+              <div className="space-y-4 divide-y divide-[var(--border-hairline)] p-6">
+                <div className="pb-4">
+                  <dt className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--spec-human)]">
+                    {tr('SDK Footprint & Zero-Cookie Default', '脚本体积与零 Cookie 默认策略')}
+                  </dt>
+                  <dd className="mt-1.5 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
+                    {tr(
+                      'Canonical `/s/{site_id}/prismuv.js` measures 3.9 KB gzip (~8.2 KB raw), supports cookieless counting by default, and captures SPA transitions, Core Web Vitals, and release-linked JS errors.',
+                      '单文件 `/s/{site_id}/prismuv.js` 压缩后仅 3.9 KB（未压缩约 8.2 KB），默认支持零 Cookie 统计，内置 SPA 路由、Core Web Vitals 与按 release 标签聚合的 JS 异常采集。'
+                    )}
+                  </dd>
+                </div>
+                <div className="py-4">
+                  <dt className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--spec-human)]">
+                    {tr('Fail-Open AdGuard Latency & Policy Boundary', 'Fail-Open 广告防护延迟与边界')}
+                  </dt>
+                  <dd className="mt-1.5 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
+                    {tr(
+                      'Pre-bid verdict endpoint `/t/v` enforces a strict 300ms timeout and fails open on network timeout so human ad impressions never drop. AdGuard is an advisory IVT filter; publishers retain AdSense account compliance.',
+                      '广告渲染前调用 `/t/v` 严格执行 300ms 超时兜底（Fail-Open），绝不因网络抖动丢掉人类广告曝光；AdGuard 属于风控辅助层，最终广告账户合规仍由站点方把关。'
+                    )}
+                  </dd>
+                </div>
+                <div className="pt-4">
+                  <dt className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--spec-human)]">
+                    {tr('Zero Plaintext IPs & Per-Site Edge Isolation', '零明文 IP 存储与单站密钥隔离')}
+                  </dt>
+                  <dd className="mt-1.5 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
+                    {tr(
+                      'Visitor IPs are hashed immediately into daily rotating salted SHA-256 digests (`ip_hash` and `/24`). Each site issues an isolated `pve_*` secret for server-side `/t/edge` AI crawler forwarding.',
+                      '访客 IP 入库前即按日轮转盐值计算单向 SHA-256 哈希；每个站点分配独立 `pve_*` 密钥隔离 `/t/edge` 服务端上报，可在控制台一键复制或轮换。'
+                    )}
+                  </dd>
+                </div>
+              </div>
+
+              <div className="space-y-4 divide-y divide-[var(--border-hairline)] p-6">
+                <div className="pb-4">
+                  <dt className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--spec-crawler)]">
+                    {tr('AI Search Crawlers & Sitemap GEO Audits', 'AI 搜索爬虫与全站 Sitemap GEO')}
+                  </dt>
+                  <dd className="mt-1.5 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
+                    {tr(
+                      'Classifies `OAI-SearchBot`, `GPTBot`, `ChatGPT-User`, `ClaudeBot`, `PerplexityBot`, and `Googlebot`, audits up to 50 sitemap URLs per run, and probes Google AI Overview & ChatGPT Web with a 24h dedupe cache.',
+                      '精准区分 `OAI-SearchBot`、`GPTBot`、`ClaudeBot`、`PerplexityBot` 与 `Googlebot`，单次可批量巡检 50 个 Sitemap 页面，并提供带 24 小时防重缓存的 Google AIO / ChatGPT 引用探测。'
+                    )}
+                  </dd>
+                </div>
+                <div className="py-4">
+                  <dt className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--spec-crawler)]">
+                    {tr('Verified Payment Revenue (Net RPV)', '真实支付净营收与 RPV 口径')}
+                  </dt>
+                  <dd className="mt-1.5 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
+                    {tr(
+                      'Signed Creem and Stripe webhooks reconcile `metadata.prism_vid`, automatically subtract refunds and chargebacks, and divide verified net USD by Clean Human UV per referral channel.',
+                      '通过 Creem 与 Stripe 签名 Webhook 匹配 `metadata.prism_vid` 归因，自动扣除退款与拒付，按干净人类 UV 精确核算每个搜索词与 AI 渠道的净营收 RPV。'
+                    )}
+                  </dd>
+                </div>
+                <div className="pt-4">
+                  <dt className="text-[12.5px] font-semibold uppercase tracking-wider text-[var(--spec-crawler)]">
+                    {tr('Live Auditable Telemetry Proof', '可公开审计的线上真实数据样例')}
+                  </dt>
+                  <dd className="mt-1.5 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
+                    {tr('All headline claims map directly to production endpoints — inspect live Clean UV, IVT ratios, and edge AI crawls on our public observatory board:', '上述所有指标均可直接在公开页面或机读接口复验，欢迎查看实时运行的真实站群数据看板：')}{' '}
+                    <Link href="/live/lokadrop" className="font-medium text-[var(--chamber-cyan)] hover:underline">
+                      /live/lokadrop
+                    </Link>
+                    {' · '}
+                    <a href="/llms-full.txt" className="font-medium text-[var(--chamber-emerald)] hover:underline">
+                      /llms-full.txt
+                    </a>
+                  </dd>
+                </div>
+              </div>
+            </dl>
+          </div>
+        </section>
+
         {/* FAQ SECTION (BACKED BY JSON-LD FAQPage) */}
         <section id="faq" className="border-b border-[#14253B] bg-[#060D18] py-16">
           <div className="mx-auto max-w-4xl px-4 sm:px-6">
@@ -833,29 +948,17 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               {tr('Frequently Asked Technical Questions', '常见技术与架构问题 (FAQ)')}
             </h2>
             <div className="panel divide-y divide-[var(--border-hairline)] overflow-hidden">
-              {faqItems.map((item, idx) => {
-                const isOpen = openFaq === idx;
-                const panelId = `faq-panel-${idx}`;
-                return (
-                  <div key={item.qEn}>
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      aria-controls={panelId}
-                      onClick={() => setOpenFaq(isOpen ? null : idx)}
-                      className="flex min-h-[52px] w-full items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-inset)]"
-                    >
-                      <span className="text-[14.5px]">{lang === 'zh' ? item.qZh : item.qEn}</span>
-                      <ChevronDown className={`h-4 w-4 shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
-                    </button>
-                    {isOpen && (
-                      <div id={panelId} className="max-w-[66ch] px-5 pb-4 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
-                        <p className="m-0">{lang === 'zh' ? item.aZh : item.aEn}</p>
-                      </div>
-                    )}
+              {faqItems.map((item, idx) => (
+                <details key={item.qEn} open={idx === 0} className="group">
+                  <summary className="flex min-h-[52px] w-full cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] [&::-webkit-details-marker]:hidden">
+                    <span className="text-[14.5px]">{lang === 'zh' ? item.qZh : item.qEn}</span>
+                    <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="max-w-[66ch] px-5 pb-4 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
+                    <p className="m-0">{lang === 'zh' ? item.aZh : item.aEn}</p>
                   </div>
-                );
-              })}
+                </details>
+              ))}
             </div>
           </div>
         </section>
@@ -949,11 +1052,13 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-4">
             <PrismMark size={22} variant="dark" />
-            <span>{tr('Prismatic Aurora Optical Observatory', 'PrismUV 光学级网站监控与 GEO 观测平台')}</span>
+            <span>{tr('Prismatic Aurora Optical Observatory', 'PrismUV — 面向独立站与出海 SaaS 的真实流量统计与 GEO 增长平台')}</span>
           </div>
           <div className="flex flex-wrap items-center gap-4">
+            <Link href="/vs/plausible" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('vs Plausible', '竞品对比')}</Link>
             <Link href="/docs" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Docs Portal', '用户文档')}</Link>
             <a href="/llms.txt" className="inline-flex min-h-[36px] items-center hover:text-white">/llms.txt</a>
+            <a href="/llms-full.txt" className="inline-flex min-h-[36px] items-center hover:text-white">/llms-full.txt</a>
             <a href="/sitemap.xml" className="inline-flex min-h-[36px] items-center hover:text-white">sitemap.xml</a>
             <a href="/robots.txt" className="inline-flex min-h-[36px] items-center hover:text-white">robots.txt</a>
             <a href="/docs/prismuv-skill.md" className="inline-flex min-h-[36px] items-center hover:text-white">SKILL.md</a>

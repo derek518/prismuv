@@ -21,8 +21,32 @@ export const metadata: Metadata = {
 };
 
 export default function TermsOfServicePage() {
+  const webPageSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: 'Terms of Service — PrismUV',
+    url: `${base}/terms`,
+    description:
+      'Terms governing access to the PrismUV analytics platform, site instrumentation scripts, Fail-Open AdGuard, and subscription plans.',
+  };
+  const breadcrumbSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'PrismUV', item: `${base}/` },
+      { '@type': 'ListItem', position: 2, name: 'Terms of Service', item: `${base}/terms` },
+    ],
+  };
+
   return (
-    <div data-theme="darkroom" className="min-h-screen bg-[#050914] text-[#EEF6F5]">
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify([webPageSchema, breadcrumbSchema]).replace(/</g, '\\u003c'),
+        }}
+      />
+      <div data-theme="darkroom" className="min-h-screen bg-[#050914] text-[#EEF6F5]">
       <header className="border-b border-[#14253B] bg-[#070F1E]">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <Link href="/" className="inline-flex min-h-[40px] items-center hover:opacity-90">
@@ -127,6 +151,7 @@ export default function TermsOfServicePage() {
           </div>
         </div>
       </footer>
-    </div>
+      </div>
+    </>
   );
 }

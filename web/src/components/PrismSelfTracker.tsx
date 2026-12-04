@@ -17,7 +17,7 @@ export function PrismSelfTracker() {
       src="/s/prismuv/prismuv.js"
       strategy="afterInteractive"
       data-prism-self="1"
-      data-release="v3.2.0"
+      data-release="v3.3.0"
       data-exclude="/app,/app/*"
     />
   );

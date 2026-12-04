@@ -22,8 +22,32 @@ export const metadata: Metadata = {
 };
 
 export default function PrivacyPolicyPage() {
+  const webPageSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebPage',
+    name: 'Privacy Policy — PrismUV',
+    url: `${base}/privacy`,
+    description:
+      'How PrismUV handles Google OAuth credentials, zero-plaintext-IP SHA-256 analytics hashing, telemetry retention, and user data deletion.',
+  };
+  const breadcrumbSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'PrismUV', item: `${base}/` },
+      { '@type': 'ListItem', position: 2, name: 'Privacy Policy', item: `${base}/privacy` },
+    ],
+  };
+
   return (
-    <div data-theme="darkroom" className="min-h-screen bg-[#050914] text-[#EEF6F5]">
+    <>
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{
+          __html: JSON.stringify([webPageSchema, breadcrumbSchema]).replace(/</g, '\\u003c'),
+        }}
+      />
+      <div data-theme="darkroom" className="min-h-screen bg-[#050914] text-[#EEF6F5]">
       <header className="border-b border-[#14253B] bg-[#070F1E]">
         <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
           <Link href="/" className="inline-flex min-h-[40px] items-center hover:opacity-90">
@@ -143,6 +167,7 @@ export default function PrivacyPolicyPage() {
           </div>
         </div>
       </footer>
-    </div>
+      </div>
+    </>
   );
 }

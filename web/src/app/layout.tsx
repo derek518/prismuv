@@ -36,7 +36,7 @@ export const metadata: Metadata = {
     template: '%s · PrismUV',
   },
   description:
-    'Separate real human visitors from bots and AI crawlers with 1 line of JS (<4KB). Guard AdSense revenue Fail-Open, measure ChatGPT & Perplexity referrals, and ship AI-ready telemetry.',
+    'Privacy-first web analytics with 1-line JS (<4KB), 3-layer bot shield, Fail-Open AdGuard, AI crawler GEO radar, Creem/Stripe RPV, and 36 MCP tools.',
   icons: {
     icon: '/favicon.svg',
   },

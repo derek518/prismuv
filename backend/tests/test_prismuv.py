@@ -3378,3 +3378,31 @@ def test_copilot_filters_offtopic_paa_and_avoids_unmeasured_or_title_stuffing(tm
         faq_json = assets.json()["json_ld_faq"].split("\n", 1)[1].rsplit("\n", 1)[0]
         faq_questions = [q["name"].lower() for q in json.loads(faq_json)["mainEntity"]]
         assert not any("definition of a prism" in q or "opticals in ai" in q for q in faq_questions)
+
+
+def test_llms_full_txt_and_machine_docs_endpoints(tmp_path: Path) -> None:
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    with TestClient(app) as client:
+        r_idx = client.get("/llms.txt")
+        assert r_idx.status_code == 200
+        assert "/llms-full.txt" in r_idx.text
+        assert "/vs/plausible" in r_idx.text
+
+        r_full = client.get("/llms-full.txt")
+        assert r_full.status_code == 200
+        assert "text/plain" in r_full.headers.get("content-type", "")
+        for token in ("PrismUV", "/vs/plausible", "PRISMUV_EDGE_SECRET", "36"):
+            assert token in r_full.text

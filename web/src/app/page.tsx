@@ -95,6 +95,13 @@ export default function HomePage() {
     url: `${base}/`,
   };
 
+  const websiteSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'WebSite',
+    name: 'PrismUV',
+    url: `${base}/`,
+  };
+
   const faqSchema = {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',
@@ -113,7 +120,7 @@ export default function HomePage() {
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{
-          __html: JSON.stringify([softwareSchema, orgSchema, faqSchema]).replace(/</g, '\\u003c'),
+          __html: JSON.stringify([softwareSchema, orgSchema, websiteSchema, faqSchema]).replace(/</g, '\\u003c'),
         }}
       />
       <LandingClient faqItems={FAQ_ITEMS} />

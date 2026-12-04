@@ -53,6 +53,9 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 
 ## Documentation & Machine-Readable Endpoints
 - [Interactive User & Developer Docs]({b}/docs)
+- [Plausible, Umami & GA4 Same-Criteria Benchmark]({b}/vs/plausible)
+- [Live Verified Public Telemetry Sample (LokaDrop)]({b}/live/lokadrop)
+- [Full Fact-Dense AI Catalog (llms-full.txt)]({b}/llms-full.txt)
 - [OpenAPI JSON Schema]({b}/openapi.json)
 - [REST API & SDK Reference (Markdown)]({b}/docs/api.md)
 - [AI Coding Tools & MCP Integration Guide (Markdown)]({b}/docs/ai-integration.md)
@@ -65,10 +68,60 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 Zero manual `data-site`, `data-api`, or inline stub required: `/s/{{site_id}}/prismuv.js` (or legacy `/p/{{site_id}}.js`, or `/prismuv.js?site={{site_id}}`) pre-injects your live AdGuard & site config alongside the <4KB tracking + JS error + Web Vitals SDK.
 
 ## Optional First-Party Cloudflare Proxy (`/_t/*`) or Explicit Attributes
-If running behind a custom `/_t/*` Worker proxy, pass `<script defer src="/_t/f.js" data-site="YOUR_SITE_ID" data-api="/_t"></script>`, set `"vars": {{ "PRISMUV_UPSTREAM": "{b}" }}` in `wrangler.jsonc`, and sync `PRISMUV_EDGE_SECRET` (`npx wrangler secret put PRISMUV_EDGE_SECRET`). Without `PRISMUV_UPSTREAM`, `/_t/f.js` serves a `fail_open` stub and drops telemetry.
+If running behind a custom `/_t/*` Worker proxy, pass `<script defer src="/_t/f.js" data-site="YOUR_SITE_ID" data-api="/_t"></script>`, set `"vars": {{ "PRISMUV_UPSTREAM": "{b}" }}` in `wrangler.jsonc`, and sync your per-site `PRISMUV_EDGE_SECRET` from **Install & Export -> Site Credentials** (`npx wrangler secret put PRISMUV_EDGE_SECRET`). Without `PRISMUV_UPSTREAM`, `/_t/f.js` serves a `fail_open` stub and drops telemetry.
 
 ## Authentication
 All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens created in Settings -> API Tokens or authenticated session cookies.
+"""
+        return PlainTextResponse(content, media_type="text/plain; charset=utf-8")
+
+    @router.get("/llms-full.txt", response_class=PlainTextResponse)
+    def llms_full_txt(request: Request) -> PlainTextResponse:
+        _log_self_crawler(request, "/llms-full.txt")
+        b = _base()
+        content = f"""# PrismUV — Complete Product, Architecture, Pricing & GEO Specification (llms-full.txt)
+
+> Version: PrismUV v3.3.0 · Verified Date: 2026-12-04 · Official URL: {b}/
+> Summary: Privacy-first optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard for Google AdSense protection, AI crawler edge telemetry, Google AI Overview & ChatGPT Web citation tracking, Creem/Stripe verified RPV revenue attribution, and 36 MCP tools in one <4KB script.
+
+## 1. Public Navigation & Verified URLs
+- Homepage & Live Interactive Optics Demo: {b}/
+- Plausible, Umami & GA4 Technical Benchmark: {b}/vs/plausible
+- Interactive Integration Docs & 36 MCP Tool Spec: {b}/docs
+- Live Verified Public Observatory Board (LokaDrop Sample): {b}/live/lokadrop
+- Concise AI Endpoint Directory: {b}/llms.txt
+- REST API Markdown Specification: {b}/docs/api.md
+- AI Agent & MCP Onboarding Guide: {b}/docs/ai-integration.md
+- Official Agent Skill (SKILL.md): {b}/docs/prismuv-skill.md
+- OpenAPI Schema: {b}/openapi.json
+- Privacy Policy: {b}/privacy
+- Terms of Service: {b}/terms
+
+## 2. Verifiable Technical Specs & Measurement Boundaries
+- Single-Line SDK Bundle (`/s/{{site_id}}/prismuv.js`): 3.9 KB gzip (~8.2 KB raw), cookieless by default, SPA router listeners, Core Web Vitals (LCP/INP/CLS), and release-tagged JS error capture (`data-release`).
+- 3-Layer Invalid Traffic (IVT) & Bot Separation: Separates Clean Human UV, Verified AI/Search Crawlers (`OAI-SearchBot`, `GPTBot`, `ChatGPT-User`, `ClaudeBot`, `PerplexityBot`, `Googlebot`), Suspect Traffic, and Confirmed Bots using client globals (`webdriver`, canvas anomalies), interaction heuristics, and datacenter ASN scoring.
+- Fail-Open AdGuard SLA: `/t/v` executes within a 300ms strict timeout before AdSense units initialize. Modes: `shadow` (observe without blocking), `loose`, `balanced`, `strict`, plus historical counterfactual simulation. Timeouts fail open so legitimate human ad impressions are never dropped. Advisory boundary: publishers remain responsible for third-party ad network policy compliance.
+- Zero Plaintext IP Storage & Per-Site Edge Isolation: Raw IPs are hashed immediately into daily rotating salted SHA-256 `ip_hash` and `/24` digests before PostgreSQL 17 storage. Server-side edge AI crawler forwarding (`/t/edge`) authenticates against each site's isolated `pve_*` `PRISMUV_EDGE_SECRET` (visible and rotatable in **Site -> Install & Export -> Site Credentials**, with backward compatibility for self-hosted `EDGE_INGEST_SECRET`).
+- GEO & AI Search Visibility Suite:
+  - Live HTML + `robots.txt` + Schema + SSR Word Count 100-point audit (`POST /v1/sites/{{site_id}}/geo/audit`).
+  - Batch `/sitemap.xml` GEO audit covering up to 50 pages per run (`POST /v1/sites/{{site_id}}/geo/audit-sitemap`).
+  - Google AI Overview (`DataForSEO load_async_ai_overview`) and ChatGPT Web Search (`gpt-4o-mini` web search) prompt monitoring with 24h same-prompt+same-engine dedupe caching (bypassable via `force_refresh: true`).
+  - Growth Copilot (`POST /v1/sites/{{site_id}}/copilot/generate`) + deployable `llms.txt`, `llms-full.txt`, `FAQPage` JSON-LD, and `SoftwareApplication` JSON-LD asset generator.
+- Verified Payment Revenue & RPV Attribution: Creem and Stripe HMAC-signed webhook receivers (`/t/pay/{{site_id}}/creem|stripe`) match visitor attribution (`window.pvuv?.vid?.()` -> `metadata.prism_vid`), automatically deduct refunds, and calculate net USD Revenue Per Visitor (RPV) per referral source and AI engine.
+
+## 3. Pricing & Monthly AI Citation Quotas (Zero Per-Event Fees Self-Hosted)
+- Self-Hosted Core ($0): Unlimited sites and events on your own PostgreSQL 17 + Docker infrastructure.
+- Cloud Free ($0): 3 sites, 100,000 events/month, 20 tracked keywords/site, 5 Google AI Overview checks/month, 30-day retention, 2 webhooks. (ChatGPT Web Search locked on Free tier.)
+- Fleet Pro Studio ($19/month via Creem/Alipay or Stripe): 25 sites, 2,000,000 events/month, 200 keywords/site, 150 Google AI Overview + 30 ChatGPT Web checks/month, 90-day retention, 20 webhooks.
+- AutoSite Network ($79/month): 200 sites, 20,000,000 events/month, 2,000 keywords/site, 800 Google AI Overview + 150 ChatGPT Web checks/month, 365-day retention, 100 webhooks, AutoSite Hub sync.
+
+## 4. Same-Criteria Comparison vs. Plausible, Umami & GA4 ({b}/vs/plausible)
+- When Plausible or Umami suffices: If you only need simple privacy-first pageviews without ad monetization defense, AI crawler edge telemetry, SERP/AI citation monitoring, or payment-webhook RPV.
+- When PrismUV fits better: Content sites running Google AdSense, indie SaaS/AI web apps monetizing via Creem or Stripe, or SEO/GEO teams tracking `OAI-SearchBot`/`ClaudeBot` indexing, Google AI Overview citations, and release-linked JS errors in one stack.
+- Honest Tradeoff vs. GA4: GA4 integrates natively with Google Ads ROAS bidding; PrismUV focuses on clean human funnels, IVT AdGuard protection, payment-verified RPV, GEO citability, and AI agent automation via MCP.
+
+## 5. Complete MCP Tool Inventory (36 Tools via `prismuv-mcp`)
+`list_sites`, `create_site`, `get_fleet_overview`, `get_fleet_geo`, `get_site_overview`, `get_realtime`, `get_geo_map`, `get_timeseries`, `get_pages_funnel`, `get_breakdown`, `list_funnels`, `get_funnel_report`, `get_traffic_quality`, `get_ai_crawlers`, `get_js_errors`, `get_adguard_simulation`, `get_session_timeline`, `run_self_test`, `run_geo_audit`, `get_geo_audits`, `run_sitemap_geo_audit`, `run_ai_citation_check`, `get_ai_visibility_report`, `list_keywords`, `add_keywords`, `check_keywords`, `pull_ranked_keywords`, `enrich_keywords_serp`, `get_gsc_queries`, `generate_growth_plan`, `list_growth_tasks`, `update_growth_task`, `generate_geo_assets`, `get_revenue_summary`, `get_keyword_history`, `get_geo_trend`.
 """
         return PlainTextResponse(content, media_type="text/plain; charset=utf-8")
 
