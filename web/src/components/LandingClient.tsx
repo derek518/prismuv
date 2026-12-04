@@ -226,23 +226,23 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               <Link href="/" className="inline-flex min-h-[40px] items-center hover:opacity-90">
                 <PrismMark size={24} variant="dark" />
               </Link>
-              <nav aria-label={tr('Primary navigation', '主导航')} className="hidden items-center gap-4 text-[13px] font-medium text-[var(--chamber-muted)] md:flex">
-                <a href="#spectrum" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+              <nav aria-label={tr('Primary navigation', '主导航')} className="hidden items-center gap-3.5 text-[13px] font-medium text-[var(--chamber-muted)] lg:flex">
+                <a href="#spectrum" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
                   {tr('Live Demo', '效果演示')}
                 </a>
-                <a href="#features" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
-                  {tr('Capabilities', '核心功能')}
-                </a>
-                <a href="#geo" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
-                  {tr('GEO Radar', 'GEO 雷达')}
-                </a>
-                <Link href="/vs/plausible" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+                <Link href="/geo-audit" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
+                  {tr('GEO Audit', 'GEO 体检')}
+                </Link>
+                <Link href="/ai-visibility" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
+                  {tr('AI Visibility', 'AI 可见性')}
+                </Link>
+                <Link href="/vs/plausible" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
                   {tr('vs Plausible', '竞品对比')}
                 </Link>
-                <a href="#pricing" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+                <a href="#pricing" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
                   {tr('Pricing', '价格')}
                 </a>
-                <Link href="/docs" className="inline-flex min-h-[36px] items-center px-1.5 transition-colors hover:text-white">
+                <Link href="/docs" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
                   {tr('Docs', '文档')}
                 </Link>
               </nav>
@@ -620,13 +620,21 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   )}
                 </p>
               </div>
-              <Link
-                href="/docs#section-sdk"
-                className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--chamber-emerald)] hover:underline"
-              >
-                <Radar className="h-4 w-4" />
-                {tr('Inspect Edge Worker Proxy Setup ->', '查看第一方边缘代理配置 ->')}
-              </Link>
+              <div className="flex flex-wrap items-center gap-4">
+                <Link
+                  href="/geo-audit"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--chamber-emerald)] hover:underline"
+                >
+                  <Radar className="h-4 w-4" />
+                  {tr('Try Free Live GEO Audit ->', '免费实时测 GEO 体检与 llms.txt ->')}
+                </Link>
+                <Link
+                  href="/ai-visibility"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--chamber-cyan)] hover:underline"
+                >
+                  {tr('Explore AI Citation Tracking ->', '查看 AI 引用监测方案 ->')}
+                </Link>
+              </div>
             </div>
 
             <LiveWorldPulseMap countries={demo?.geo?.length ? demo.geo : FALLBACK_GEO} headingAs="h3" />
@@ -806,12 +814,20 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   )}
                 </p>
               </div>
-              <Link
-                href="/vs/plausible"
-                className="inline-flex min-h-[38px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--spec-human)] hover:underline"
-              >
-                {tr('Read full Plausible, Umami & GA4 benchmark ->', '查看完整同口径竞品评测（vs Plausible / Umami / GA4）->')}
-              </Link>
+              <div className="flex flex-wrap items-center gap-4">
+                <Link
+                  href="/vs/plausible"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--spec-human)] hover:underline"
+                >
+                  {tr('vs Plausible & Umami ->', '对比 Plausible & Umami ->')}
+                </Link>
+                <Link
+                  href="/vs/ga4"
+                  className="inline-flex min-h-[38px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--spec-crawler)] hover:underline"
+                >
+                  {tr('GA4 Alternative Guide ->', '对比 Google Analytics 4 ->')}
+                </Link>
+              </div>
             </div>
 
             <div className="panel overflow-hidden">
@@ -1055,7 +1071,10 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <span>{tr('Prismatic Aurora Optical Observatory', 'PrismUV — 面向独立站与出海 SaaS 的真实流量统计与 GEO 增长平台')}</span>
           </div>
           <div className="flex flex-wrap items-center gap-4">
-            <Link href="/vs/plausible" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('vs Plausible', '竞品对比')}</Link>
+            <Link href="/geo-audit" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('GEO Audit', 'GEO 体检')}</Link>
+            <Link href="/ai-visibility" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('AI Visibility', 'AI 可见性')}</Link>
+            <Link href="/vs/plausible" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('vs Plausible', '对比 Plausible')}</Link>
+            <Link href="/vs/ga4" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>
             <Link href="/docs" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Docs Portal', '用户文档')}</Link>
             <a href="/llms.txt" className="inline-flex min-h-[36px] items-center hover:text-white">/llms.txt</a>
             <a href="/llms-full.txt" className="inline-flex min-h-[36px] items-center hover:text-white">/llms-full.txt</a>

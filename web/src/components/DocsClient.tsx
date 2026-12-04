@@ -224,10 +224,29 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
             </div>
             <a href={`/s/${cleanSiteId}/prismuv.js`} className="block truncate rounded px-2.5 py-1.5 font-mono text-amber-300 hover:bg-white/5">/s/{cleanSiteId}/prismuv.js</a>
             <a href="/llms.txt" className="block rounded px-2.5 py-1.5 font-mono text-emerald-300 hover:bg-white/5">/llms.txt</a>
+            <a href="/llms-full.txt" className="block rounded px-2.5 py-1.5 font-mono text-emerald-200 hover:bg-white/5">/llms-full.txt</a>
             <a href="/docs/prismuv-skill.md" className="block rounded px-2.5 py-1.5 font-mono text-sky-300 hover:bg-white/5">/docs/prismuv-skill.md</a>
             <a href="/docs/ai-integration.md" className="block rounded px-2.5 py-1.5 font-mono text-[#C8DDE0] hover:bg-white/5">/docs/ai-integration.md</a>
             <a href="/docs/api.md" className="block rounded px-2.5 py-1.5 font-mono text-[#C8DDE0] hover:bg-white/5">/docs/api.md</a>
             <a href="/openapi.json" className="block rounded px-2.5 py-1.5 font-mono text-[#C8DDE0] hover:bg-white/5">/openapi.json</a>
+          </div>
+
+          <div className="space-y-1.5 border-t border-[var(--rail-border)] pt-4 text-[12px]">
+            <div className="mb-1 px-2 font-semibold uppercase tracking-wider text-[var(--rail-muted)]">
+              {tr('GEO & Benchmarks', 'GEO 工具与对比')}
+            </div>
+            <Link href="/geo-audit" className="block rounded px-2.5 py-1 text-emerald-300 hover:bg-white/5">
+              {tr('Free GEO Audit Tool', '免费在线 GEO 体检')}
+            </Link>
+            <Link href="/ai-visibility" className="block rounded px-2.5 py-1 text-sky-300 hover:bg-white/5">
+              {tr('AI Visibility Tracker', 'AI 引用可见性追踪')}
+            </Link>
+            <Link href="/vs/ga4" className="block rounded px-2.5 py-1 text-[#C8DDE0] hover:bg-white/5">
+              {tr('PrismUV vs GA4', '对比 Google Analytics 4')}
+            </Link>
+            <Link href="/vs/plausible" className="block rounded px-2.5 py-1 text-[#C8DDE0] hover:bg-white/5">
+              {tr('PrismUV vs Plausible', '对比 Plausible & Umami')}
+            </Link>
           </div>
         </div>
 
@@ -272,12 +291,12 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
         <main className="mx-auto max-w-4xl space-y-12 px-4 py-8 sm:px-8 sm:py-12">
           <div>
             <h1 className="font-display text-[clamp(1.85rem,3vw,2.6rem)] font-bold text-[var(--ink-primary)]">
-              {tr('PrismUV 1-Line Integration, API & AI Agent Docs', 'PrismUV 极简一行接入、开放 API 与 AI 集成手册')}
+              {tr('PrismUV 1-Line Integration, API & MCP Analytics Docs', 'PrismUV 极简一行接入、开放 API 与 MCP 分析集成手册')}
             </h1>
             <p className="mt-3 max-w-[68ch] text-[15.5px] leading-relaxed text-[var(--ink-secondary)]">
               {tr(
-                'Enter your Site ID below once — every 1-line script tag, framework snippet, curl example, MCP config, and AI coding prompt updates automatically.',
-                '填好下方站点 Site ID，所有一行 JS 标签、框架示例、curl 命令、MCP JSON 与 AI 一键指令都将实时同步生成。'
+                'Enter your Site ID below once to update every 1-line script tag, framework snippet, curl command, MCP analytics JSON, and AI agent analytics workflow.',
+                '填好下方站点 Site ID，所有一行 JS 标签、框架示例、curl 命令、MCP JSON 与 AI Agent 分析指令都将实时同步生成。'
               )}
             </p>
           </div>
@@ -418,9 +437,15 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
             <div className="flex items-center gap-2.5">
               <Sparkles className="h-5 w-5 text-[var(--spec-human)]" />
               <h2 className="font-display text-[1.45rem] font-bold">
-                {tr('AI Coding Tools, MCP Server & Official Agent Skill', 'AI 编程助手集成：一键提示词、MCP 与 Skill')}
+                {tr('AI Agent Analytics, MCP Server & Official Skill', 'AI Agent 分析、MCP Server 与官方 Skill')}
               </h2>
             </div>
+            <p className="max-w-[70ch] text-[14px] text-[var(--ink-secondary)]">
+              {tr(
+                'Run live MCP analytics and AI agent analytics directly inside Claude Code, Cursor, Windsurf, or OpenAI Codex CLI — inspect clean human UV, run 50-page Sitemap GEO audits, query AI citations, and apply Growth Copilot fixes from your editor.',
+                '直接在 Claude Code、Cursor、Windsurf 或 Codex 中运行 MCP 分析与 AI Agent 站点诊断：一键查真实 UV、跑 50 页全站 GEO 体检、看 AI 引用与营收转化。'
+              )}
+            </p>
 
             <div className="panel min-w-0 space-y-4 overflow-hidden p-5">
               <div className="flex flex-wrap items-center justify-between gap-2">

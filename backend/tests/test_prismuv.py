@@ -3406,3 +3406,122 @@ def test_llms_full_txt_and_machine_docs_endpoints(tmp_path: Path) -> None:
         assert "text/plain" in r_full.headers.get("content-type", "")
         for token in ("PrismUV", "/vs/plausible", "PRISMUV_EDGE_SECRET", "36"):
             assert token in r_full.text
+        for new_path in ("/geo-audit", "/ai-visibility", "/vs/ga4", "/v1/public/geo-audit"):
+            assert new_path in r_full.text
+        for nav_path in ("/geo-audit", "/ai-visibility", "/vs/ga4"):
+            assert nav_path in r_idx.text
+
+
+def test_public_geo_audit_ssrf_cache_and_rate_limit(tmp_path: Path) -> None:
+    from unittest.mock import patch
+    from prismuv_api.routes.public_live import reset_public_audit_state
+
+    reset_public_audit_state()
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    fake_audit = {
+        "url": "https://example.org/",
+        "path": "/",
+        "overall_score": 88,
+        "access_score": 25,
+        "schema_score": 22,
+        "citability_score": 21,
+        "signal_score": 7,
+        "http_status": 200,
+        "title": "Example Analytics Hub",
+        "meta_description": "Fast, privacy-first analytics and telemetry.",
+        "word_count": 420,
+        "schema_types": ["WebPage", "FAQPage"],
+        "bot_access": {
+            "GPTBot": "allowed",
+            "OAI-SearchBot": "allowed",
+            "ClaudeBot": "allowed",
+            "PerplexityBot": "allowed",
+            "Google-Extended": "allowed",
+            "Googlebot": "allowed",
+        },
+        "checks": [
+            {"id": "http_ok", "category": "access", "status": "pass", "label": "HTTP Status Reachable", "detail": "HTTP 200"},
+            {"id": "observed_ai_signal", "category": "signal", "status": "warn", "label": "Low Observed AI Signal Yet", "detail": "0 crawls"},
+        ],
+        "recommendations": [
+            {"priority": "medium", "title": "Publish /llms.txt", "impact": "+5 Access pts", "action": "Serve /llms.txt"},
+            {"priority": "medium", "title": "Grow AI crawl frequency & edge capture coverage", "impact": "+18 Signal pts", "action": "Enable /t/edge"},
+        ],
+        "metrics": {
+            "robots_status": 200,
+            "llms_status": 404,
+            "llms_chars": 0,
+            "sitemap_status": 200,
+            "h1_count": 1,
+            "h2_count": 4,
+            "tables": 1,
+            "lists": 2,
+        },
+        "parsed_html": {"h1s": ["Example Analytics Hub"], "body_text": "Should never leak raw HTML"},
+    }
+
+    calls = 0
+
+    def fake_run(url: str, *, telemetry: dict[str, Any] | None = None) -> dict[str, Any]:
+        nonlocal calls
+        calls += 1
+        assert telemetry is None
+        return {**fake_audit, "url": url}
+
+    try:
+        with TestClient(app) as client:
+            # SSRF guard blocks loopback, metadata, and localhost before upstream fetch
+            for blocked in (
+                "http://127.0.0.1/",
+                "http://169.254.169.254/latest/meta-data/",
+                "http://localhost:8000",
+            ):
+                r_bad = client.post("/v1/public/geo-audit", json={"url": blocked})
+                assert r_bad.status_code == 400
+            assert calls == 0
+
+            with (
+                patch("prismuv_api.routes.public_live.validate_public_http_url", side_effect=lambda u, resolve_dns=True: u),
+                patch("prismuv_api.routes.public_live.run_live_geo_audit", side_effect=fake_run),
+            ):
+                r_ok1 = client.post("/v1/public/geo-audit", json={"url": "example.org"})
+                assert r_ok1.status_code == 200
+                data1 = r_ok1.json()
+                assert data1["cached"] is False
+                assert data1["telemetry_locked"] is True
+                assert data1["readiness_score"] == round(((25 + 22 + 21) / 75.0) * 100)
+                assert data1["bot_access"]["OAI-SearchBot"] == "allowed"
+                assert "parsed_html" not in data1
+                assert all(c["id"] != "observed_ai_signal" for c in data1["checks"])
+                assert all("Grow AI crawl frequency" not in r["title"] for r in data1["recommendations"])
+                assert "# Example Analytics Hub" in data1["llms_txt_draft"]
+                assert "https://example.org/sitemap.xml" in data1["llms_txt_draft"]
+
+                # Second identical URL hits 5-minute TTL cache
+                r_ok2 = client.post("/v1/public/geo-audit", json={"url": "https://example.org/"})
+                assert r_ok2.status_code == 200
+                assert r_ok2.json()["cached"] is True
+                assert calls == 1
+
+                # Per-IP sliding-window rate limit rejects 11th request within window
+                for idx in range(5):
+                    r_more = client.post("/v1/public/geo-audit", json={"url": f"https://example{idx}.org/"})
+                    assert r_more.status_code == 200
+                r_limit = client.post("/v1/public/geo-audit", json={"url": "https://limit-hit.org/"})
+                assert r_limit.status_code == 429
+    finally:
+        reset_public_audit_state()
+

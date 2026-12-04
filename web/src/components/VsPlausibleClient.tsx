@@ -2,28 +2,18 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Check, ChevronDown, Copy, Languages, ShieldCheck } from 'lucide-react';
-import { PrismMark } from '@/components/PrismMark';
+import { ArrowRight, Check, Copy, ShieldCheck } from 'lucide-react';
 import { useI18n } from '@/components/I18nProvider';
+import { PublicDarkShell, PublicFaqSection, trackPublicEvent, type PublicFaqItem } from '@/components/PublicDarkShell';
 
-export interface VsFaqItem {
-  qEn: string;
-  qZh: string;
-  aEn: string;
-  aZh: string;
-}
+export type VsFaqItem = PublicFaqItem;
 
 export function VsPlausibleClient({ faqs }: { faqs: VsFaqItem[] }) {
-  const { lang, toggleLang, tr } = useI18n();
+  const { tr } = useI18n();
   const [copiedKey, setCopiedKey] = useState('');
 
   const trackCta = (tier: string) => {
-    try {
-      (window as unknown as { pvuv?: (...a: unknown[]) => void }).pvuv?.('event', 'pricing_cta_clicked', {
-        source: 'vs_plausible',
-        tier,
-      });
-    } catch {}
+    trackPublicEvent('pricing_cta_clicked', { source: 'vs_plausible', tier });
   };
 
   const copyText = (key: string, text: string) => {
@@ -108,52 +98,9 @@ export function VsPlausibleClient({ faqs }: { faqs: VsFaqItem[] }) {
   ];
 
   return (
-    <div data-theme="darkroom" className="min-h-screen bg-[#050914] text-[#EEF6F5]">
-      <header className="border-b border-[#14253B] bg-[#070F1E]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-6">
-            <Link href="/" className="inline-flex min-h-[40px] items-center hover:opacity-90">
-              <PrismMark size={24} variant="dark" />
-            </Link>
-            <nav aria-label={tr('Comparison navigation', '对比页导航')} className="hidden items-center gap-4 text-[13px] font-medium text-[#A4C1CA] md:flex">
-              <Link href="/" className="inline-flex min-h-[36px] items-center px-1.5 hover:text-white">
-                {tr('Home', '官网首页')}
-              </Link>
-              <Link href="/docs" className="inline-flex min-h-[36px] items-center px-1.5 hover:text-white">
-                {tr('Docs & MCP', '文档与 MCP')}
-              </Link>
-              <Link href="/live/lokadrop" className="inline-flex min-h-[36px] items-center px-1.5 hover:text-white">
-                {tr('Live Telemetry Sample', '真实公开数据样例')}
-              </Link>
-              <a href="/llms-full.txt" className="inline-flex min-h-[36px] items-center px-1.5 font-mono text-[12px] hover:text-white">
-                /llms-full.txt
-              </a>
-            </nav>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={toggleLang}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[12.5px] font-medium text-[#EBF4F3] hover:bg-white/10"
-            >
-              <Languages className="h-3.5 w-3.5 text-[#10F5A0]" />
-              <span>{lang === 'en' ? '中文' : 'EN'}</span>
-            </button>
-            <Link
-              href="/app/sites/new"
-              onClick={() => trackCta('header_signup')}
-              className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full bg-[#10F5A0] px-4 py-1.5 text-[12.5px] font-bold text-[#031510] hover:opacity-90"
-            >
-              {tr('Try Free', '免费试用')}
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-6xl space-y-14 px-4 py-12 sm:px-6">
-        {/* Answer-First Verdict */}
-        <section className="space-y-5">
+    <PublicDarkShell activePath="/vs/plausible" ctaSource="vs_plausible">
+      {/* Answer-First Verdict */}
+      <section className="space-y-5">
           <div className="inline-flex items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-[12px] font-semibold text-[#10F5A0]">
             <ShieldCheck className="h-3.5 w-3.5" />
             <span>{tr('Verified December 2026 · Same-Criteria Benchmark (PrismUV v3.3.0)', '2026 年 12 月同口径核验 · PrismUV v3.3.0 工程选型评测')}</span>
@@ -323,40 +270,10 @@ export function VsPlausibleClient({ faqs }: { faqs: VsFaqItem[] }) {
           </div>
         </section>
 
-        {/* Native <details> FAQ synced 1:1 with FAQPage JSON-LD */}
-        <section className="space-y-5">
-          <h2 className="font-display text-[1.55rem] font-bold text-white">
-            {tr('Migration & Architecture FAQ', '迁移与架构常见问题')}
-          </h2>
-          <div className="panel divide-y divide-[#14253B] overflow-hidden">
-            {faqs.map((item, idx) => (
-              <details key={item.qEn} open={idx === 0} className="group">
-                <summary className="flex min-h-[52px] w-full cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-white hover:bg-[#0D1A2D] [&::-webkit-details-marker]:hidden">
-                  <span className="text-[14.5px]">{lang === 'zh' ? item.qZh : item.qEn}</span>
-                  <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
-                </summary>
-                <div className="max-w-[72ch] px-5 pb-4 text-[14px] leading-relaxed text-[#B4CAD1]">
-                  <p className="m-0">{lang === 'zh' ? item.aZh : item.aEn}</p>
-                </div>
-              </details>
-            ))}
-          </div>
-        </section>
-      </main>
-
-      <footer className="border-t border-[#14253B] bg-[#040812] py-8 text-[13px] text-[#8FB0BA]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
-          <span>PrismUV · {tr('Same-Criteria Plausible, Umami & GA4 Alternative', '面向独立站与出海 SaaS 的新一代数据统计与 GEO 平台')}</span>
-          <div className="flex flex-wrap gap-4">
-            <Link href="/" className="hover:text-white">{tr('Home', '首页')}</Link>
-            <Link href="/docs" className="hover:text-white">{tr('Docs', '文档')}</Link>
-            <Link href="/live/lokadrop" className="hover:text-white">LokaDrop Live</Link>
-            <a href="/llms-full.txt" className="hover:text-white">/llms-full.txt</a>
-            <Link href="/privacy" className="hover:text-white">{tr('Privacy', '隐私政策')}</Link>
-            <Link href="/terms" className="hover:text-white">{tr('Terms', '服务条款')}</Link>
-          </div>
-        </div>
-      </footer>
-    </div>
+        <PublicFaqSection
+          heading={tr('Migration & Architecture FAQ', '迁移与架构常见问题')}
+          faqs={faqs}
+        />
+    </PublicDarkShell>
   );
 }

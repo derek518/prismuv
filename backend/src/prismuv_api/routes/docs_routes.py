@@ -52,8 +52,11 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 > Optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard, AI edge crawler telemetry (GEO Radar), conversion funnels, and release-linked client JS crash sentry.
 
 ## Documentation & Machine-Readable Endpoints
-- [Interactive User & Developer Docs]({b}/docs)
+- [Free Live GEO Audit Tool & llms.txt Checker]({b}/geo-audit)
+- [AI Visibility Tracker (Google AI Overview & ChatGPT)]({b}/ai-visibility)
+- [Interactive User & Developer Docs (MCP Analytics)]({b}/docs)
 - [Plausible, Umami & GA4 Same-Criteria Benchmark]({b}/vs/plausible)
+- [Google Analytics 4 (GA4) Alternative Comparison]({b}/vs/ga4)
 - [Live Verified Public Telemetry Sample (LokaDrop)]({b}/live/lokadrop)
 - [Full Fact-Dense AI Catalog (llms-full.txt)]({b}/llms-full.txt)
 - [OpenAPI JSON Schema]({b}/openapi.json)
@@ -86,7 +89,10 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
 
 ## 1. Public Navigation & Verified URLs
 - Homepage & Live Interactive Optics Demo: {b}/
+- Free Live GEO Audit Tool & llms.txt Checker: {b}/geo-audit
+- AI Search Visibility & Google AIO / ChatGPT Citation Tracker: {b}/ai-visibility
 - Plausible, Umami & GA4 Technical Benchmark: {b}/vs/plausible
+- Google Analytics 4 (GA4) Alternative Comparison: {b}/vs/ga4
 - Interactive Integration Docs & 36 MCP Tool Spec: {b}/docs
 - Live Verified Public Observatory Board (LokaDrop Sample): {b}/live/lokadrop
 - Concise AI Endpoint Directory: {b}/llms.txt
@@ -103,6 +109,7 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
 - Fail-Open AdGuard SLA: `/t/v` executes within a 300ms strict timeout before AdSense units initialize. Modes: `shadow` (observe without blocking), `loose`, `balanced`, `strict`, plus historical counterfactual simulation. Timeouts fail open so legitimate human ad impressions are never dropped. Advisory boundary: publishers remain responsible for third-party ad network policy compliance.
 - Zero Plaintext IP Storage & Per-Site Edge Isolation: Raw IPs are hashed immediately into daily rotating salted SHA-256 `ip_hash` and `/24` digests before PostgreSQL 17 storage. Server-side edge AI crawler forwarding (`/t/edge`) authenticates against each site's isolated `pve_*` `PRISMUV_EDGE_SECRET` (visible and rotatable in **Site -> Install & Export -> Site Credentials**, with backward compatibility for self-hosted `EDGE_INGEST_SECRET`).
 - GEO & AI Search Visibility Suite:
+  - Public unauthenticated single-URL GEO & `llms.txt` readiness checker (`POST {b}/v1/public/geo-audit`, rate-limited, SSRF-protected, returns starter `llms_txt_draft`).
   - Live HTML + `robots.txt` + Schema + SSR Word Count 100-point audit (`POST /v1/sites/{{site_id}}/geo/audit`).
   - Batch `/sitemap.xml` GEO audit covering up to 50 pages per run (`POST /v1/sites/{{site_id}}/geo/audit-sitemap`).
   - Google AI Overview (`DataForSEO load_async_ai_overview`) and ChatGPT Web Search (`gpt-4o-mini` web search) prompt monitoring with 24h same-prompt+same-engine dedupe caching (bypassable via `force_refresh: true`).
@@ -139,7 +146,8 @@ Pass a scoped token from **Settings -> API Tokens**:
 curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 ```
 
-## Public Ingest Endpoints
+## Public Unauthenticated & Ingest Endpoints
+- `POST {b}/v1/public/geo-audit` — Rate-limited (10 req / 10m per IP), SSRF-protected single-URL live GEO audit + `llms.txt` checker and starter generator (powers `{b}/geo-audit`).
 - `GET {b}/s/{{site_id}}/prismuv.js` — Canonical zero-config 1-line site-specific JS bundle (auto-configures `site_id`, `/t` endpoint, AdGuard mode, and AdSense client). Legacy `/p/{{site_id}}.js` and `/prismuv.js?site={{site_id}}` remain supported.
 - `GET {b}/prismuv.js` (alias `/f.js`) — Generic SDK bundle (<4KB gzip) configured via `?site=YOUR_SITE_ID` or `data-*` attributes.
 - `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`). Client visitor ID available via `window.pvuv?.vid?.()` for Creem/Stripe checkout `metadata.prism_vid` revenue attribution.

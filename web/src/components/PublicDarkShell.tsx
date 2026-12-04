@@ -1,0 +1,139 @@
+'use client';
+
+import React from 'react';
+import Link from 'next/link';
+import { ArrowRight, ChevronDown, Languages } from 'lucide-react';
+import { PrismMark } from '@/components/PrismMark';
+import { useI18n } from '@/components/I18nProvider';
+
+export interface PublicFaqItem {
+  qEn: string;
+  qZh: string;
+  aEn: string;
+  aZh: string;
+}
+
+export function trackPublicEvent(eventName: string, props?: Record<string, unknown>) {
+  try {
+    (window as unknown as { pvuv?: (...a: unknown[]) => void }).pvuv?.('event', eventName, props || {});
+  } catch {}
+}
+
+export function PublicDarkShell({
+  activePath,
+  ctaSource,
+  children,
+}: {
+  activePath: '/geo-audit' | '/ai-visibility' | '/vs/plausible' | '/vs/ga4';
+  ctaSource: string;
+  children: React.ReactNode;
+}) {
+  const { lang, toggleLang, tr } = useI18n();
+
+  const navItems = [
+    { href: '/', label: tr('Home', '首页') },
+    { href: '/geo-audit', label: tr('GEO Audit', 'GEO 体检') },
+    { href: '/ai-visibility', label: tr('AI Visibility', 'AI 可见性') },
+    { href: '/vs/plausible', label: tr('vs Plausible', '对比 Plausible') },
+    { href: '/vs/ga4', label: tr('vs GA4', '对比 GA4') },
+    { href: '/docs', label: tr('Docs & MCP', '文档与 MCP') },
+  ] as const;
+
+  return (
+    <div data-theme="darkroom" className="min-h-screen bg-[#050914] text-[#EEF6F5]">
+      <header className="border-b border-[#14253B] bg-[#070F1E]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
+          <div className="flex items-center gap-5">
+            <Link href="/" className="inline-flex min-h-[40px] shrink-0 items-center hover:opacity-90">
+              <PrismMark size={24} variant="dark" />
+            </Link>
+            <nav aria-label={tr('Primary site navigation', '站点主导航')} className="hidden items-center gap-3 text-[13px] font-medium text-[#A4C1CA] lg:flex">
+              {navItems.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-md px-2 transition-colors ${
+                    activePath === item.href
+                      ? 'bg-white/10 font-semibold text-[#10F5A0]'
+                      : 'hover:text-white'
+                  }`}
+                >
+                  {item.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleLang}
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[12.5px] font-medium text-[#EBF4F3] hover:bg-white/10"
+            >
+              <Languages className="h-3.5 w-3.5 text-[#10F5A0]" />
+              <span>{lang === 'en' ? '中文' : 'EN'}</span>
+            </button>
+            <Link
+              href="/app/sites/new"
+              onClick={() => trackPublicEvent('pricing_cta_clicked', { source: ctaSource, tier: 'header_signup' })}
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#10F5A0] px-4 py-1.5 text-[12.5px] font-bold text-[#031510] hover:opacity-90"
+            >
+              {tr('Try Free', '免费试用')}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl space-y-14 px-4 py-10 sm:px-6 sm:py-12">{children}</main>
+
+      <footer className="border-t border-[#14253B] bg-[#040812] py-8 text-[13px] text-[#8FB0BA]">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
+          <span>
+            PrismUV · {tr('Pure Human Analytics, AdGuard Shield & GEO Radar', '面向独立站与出海 SaaS 的真实统计与 GEO 平台')}
+          </span>
+          <div className="flex flex-wrap gap-4">
+            <Link href="/" className="hover:text-white">{tr('Home', '首页')}</Link>
+            <Link href="/geo-audit" className="hover:text-white">{tr('GEO Audit', 'GEO 体检')}</Link>
+            <Link href="/ai-visibility" className="hover:text-white">{tr('AI Visibility', 'AI 可见性')}</Link>
+            <Link href="/vs/plausible" className="hover:text-white">{tr('vs Plausible', '对比 Plausible')}</Link>
+            <Link href="/vs/ga4" className="hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>
+            <Link href="/docs" className="hover:text-white">{tr('Docs', '文档')}</Link>
+            <Link href="/live/lokadrop" className="hover:text-white">LokaDrop Live</Link>
+            <a href="/llms.txt" className="hover:text-white">/llms.txt</a>
+            <a href="/llms-full.txt" className="hover:text-white">/llms-full.txt</a>
+            <Link href="/privacy" className="hover:text-white">{tr('Privacy', '隐私政策')}</Link>
+            <Link href="/terms" className="hover:text-white">{tr('Terms', '服务条款')}</Link>
+          </div>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+export function PublicFaqSection({
+  heading,
+  faqs,
+}: {
+  heading: string;
+  faqs: PublicFaqItem[];
+}) {
+  const { lang } = useI18n();
+  return (
+    <section className="space-y-5">
+      <h2 className="font-display text-[1.55rem] font-bold text-white">{heading}</h2>
+      <div className="panel divide-y divide-[#14253B] overflow-hidden">
+        {faqs.map((item, idx) => (
+          <details key={item.qEn} open={idx === 0} className="group">
+            <summary className="flex min-h-[52px] w-full cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-white hover:bg-[#0D1A2D] [&::-webkit-details-marker]:hidden">
+              <span className="text-[14.5px]">{lang === 'zh' ? item.qZh : item.qEn}</span>
+              <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
+            </summary>
+            <div className="max-w-[74ch] px-5 pb-4 text-[14px] leading-relaxed text-[#B4CAD1]">
+              <p className="m-0">{lang === 'zh' ? item.aZh : item.aEn}</p>
+            </div>
+          </details>
+        ))}
+      </div>
+    </section>
+  );
+}

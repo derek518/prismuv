@@ -7,7 +7,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   return [
     { url: `${base}/`, lastModified: now, changeFrequency: 'weekly', priority: 1.0 },
+    { url: `${base}/geo-audit`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },
+    { url: `${base}/ai-visibility`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/vs/plausible`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${base}/vs/ga4`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/docs`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/live/lokadrop`, lastModified: now, changeFrequency: 'daily', priority: 0.8 },
     { url: `${base}/privacy`, lastModified: now, changeFrequency: 'monthly', priority: 0.4 },
