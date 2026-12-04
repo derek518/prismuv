@@ -733,7 +733,7 @@ def run_dataforseo_ai_overview_check(
         }
     ]
     owns = client is None
-    http_client = client or httpx.Client(timeout=35.0)
+    http_client = client or httpx.Client(timeout=55.0)
     try:
         resp = http_client.post(
             DATAFORSEO_SERP_ADVANCED_URL,

@@ -109,7 +109,7 @@ export function AdGuardLandingClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
         <div className="space-y-3">
           <h1 className="font-display max-w-4xl text-[clamp(2rem,4vw,3rem)] font-bold leading-[1.12] tracking-[-0.025em] text-white">
-            {tr('AdSense IVT Shield & Website Bot Detection (300ms Fail-Open)', 'Google AdSense 防误伤护盾与三层网站机器人检测')}
+            {tr('AdSense Invalid Traffic Shield & Website Bot Detection (300ms)', 'Google AdSense 防误伤护盾与三层网站机器人检测')}
           </h1>
           <p className="max-w-[74ch] text-[15.5px] leading-relaxed text-[#CFE0E5]">
             {tr(
@@ -301,8 +301,8 @@ export function AdGuardLandingClient({ faqs }: { faqs: PublicFaqItem[] }) {
       </section>
 
       {/* SHADOW SIMULATOR + 1-LINE DEPLOY */}
-      <section className="panel grid gap-6 p-6 md:grid-cols-2">
-        <div className="space-y-3">
+      <section className="panel grid gap-6 overflow-hidden p-6 md:grid-cols-2">
+        <div className="min-w-0 space-y-3">
           <div className="inline-flex items-center gap-2 text-[12.5px] font-bold uppercase tracking-wider text-[#22D3EE]">
             <ShieldAlert className="h-4 w-4" />
             {tr('Zero-Risk Rollout With Shadow Mode', '先用 Shadow 模式零风险灰度验证')}
@@ -327,7 +327,7 @@ export function AdGuardLandingClient({ faqs }: { faqs: PublicFaqItem[] }) {
           </div>
         </div>
 
-        <div className="space-y-3">
+        <div className="min-w-0 space-y-3">
           <div className="flex items-center justify-between">
             <span className="font-mono text-[12px] font-semibold text-[#10F5A0]">1-Line SDK + Optional AdSense Pre-Bid Check</span>
             <button type="button" onClick={copySnippet} className="btn-secondary px-3 py-1 text-[12px]">

@@ -727,7 +727,7 @@ def create_search_intel_router(
             return (m, "", None, 0.0, "No provider configured")
 
         if len(to_probe) > 1:
-            with ThreadPoolExecutor(max_workers=min(3, len(to_probe))) as executor:
+            with ThreadPoolExecutor(max_workers=min(2, len(to_probe))) as executor:
                 probe_results = list(executor.map(_execute_probe, to_probe))
         else:
             probe_results = [_execute_probe(m) for m in to_probe]
