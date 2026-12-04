@@ -63,6 +63,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 - [Google Analytics 4 (GA4) Alternative Comparison]({b}/vs/ga4)
 - [Live Verified Public Telemetry Sample (LokaDrop)]({b}/live/lokadrop)
 - [Official Press Kit, Facts & UI Screenshots]({b}/press)
+- [Official 1280x720 Product Screenshot]({b}/press/prismuv-landing.png)
 - [Full Fact-Dense AI Catalog (llms-full.txt)]({b}/llms-full.txt)
 - [OpenAPI JSON Schema]({b}/openapi.json)
 - [REST API & SDK Reference (Markdown)]({b}/docs/api.md)

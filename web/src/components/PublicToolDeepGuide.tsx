@@ -109,6 +109,21 @@ const PUBLIC_TOOL_GUIDES: Record<'geo-audit' | 'llms-txt-generator' | 'robots-tx
           'Avoid duplicate or soft-404 URLs in /sitemap.xml: any thin page marked noindex should be excluded before generating /llms.txt summaries.',
         ],
       },
+      {
+        id: 'token-budget-hygiene',
+        heading: 'Token-budget discipline, canonical URL hygiene, and recurring drift maintenance',
+        paragraphs: [
+          'Answer engines typically enforce tight HTTP payload and context-window budgets when retrieving root markdown manifests during live search synthesis. Keeping /llms.txt under 8 KB (roughly 1,200 to 1,800 whitespace tokens) ensures OAI-SearchBot, ChatGPT-User, and ClaudeBot absorb your flagship landing URLs, pricing boundaries, category summaries, press kit proof, and pointer to /llms-full.txt inside the very first chunk without mid-file truncation.',
+          'Treat /llms.txt as a living architectural contract rather than a one-time SEO checkbox. Whenever you ship new calculator categories, localize into Spanish, Japanese, German, French, or Portuguese, adjust API quotas, or publish canonical 1280x720 press screenshots under /press/, wire your static site generator or CI script to rebuild /llms.txt and /llms-full.txt automatically from the exact same source-of-truth route catalog that produces /sitemap.xml.',
+          'Equally important is matching every link in /llms.txt byte-for-byte against rel="canonical" HTML headers: never mix www and apex hostnames, strip trailing slashes consistently with your edge Worker rules, exclude noindex embeds or utility utility routes, and reserve plain factual language over marketing adjectives so language models can lift verifiable specifications verbatim.',
+        ],
+        bullets: [
+          'Keep every root /llms.txt under 8,192 UTF-8 bytes and fail your CI build automatically if a new product route pushes the index summary above threshold.',
+          'Reserve /llms-full.txt (typically 20 KB to 60 KB) for full jurisdiction indexes, parameter tables, API endpoint inventories, same-criteria competitor comparisons, and canonical screenshot URLs.',
+          'List at least one verified /press fact sheet URL and direct PNG UI screenshot URLs inside both manifests so multimodal answer engines can cite authentic interface captures.',
+          'Re-submit modified /llms.txt, /llms-full.txt, and flagship tool URLs via IndexNow immediately after production deploys instead of waiting passively for scheduled crawls.',
+        ],
+      },
     ],
     honestBoundaries: {
       heading: 'Honest boundaries and crawler limits',
@@ -157,6 +172,20 @@ const PUBLIC_TOOL_GUIDES: Record<'geo-audit' | 'llms-txt-generator' | 'robots-tx
           'Verify robots.txt explicitly allows OAI-SearchBot, ChatGPT-User, ClaudeBot, PerplexityBot, and Googlebot on landing pages, tool routes, /press, and /llms.txt.',
           'Keep private workspaces (/app/, /v1/, /auth/, /t/) disallowed so crawlers spend budget exclusively on public evergreen pages.',
           'Confirm Cloudflare Workers do not rewrite or challenge requests coming from verified OpenAI, Anthropic, or Perplexity ASNs.',
+        ],
+      },
+      {
+        id: 'rfc-9309-precedence',
+        heading: 'RFC 9309 path specificity, crawl-delay side effects, and edge WAF parity',
+        paragraphs: [
+          'Under RFC 9309, crawlers do not evaluate robots.txt directives strictly from top to bottom—they select the most specific User-agent group matching their token (so a dedicated OAI-SearchBot or GPTBot block overrides User-agent: *) and then resolve competing Allow and Disallow paths inside that matched group by longest prefix character length. A common silent failure occurs when a site adds Disallow: /tools/*?* after an Allow: /tools/ rule or blocks /_next/ or static screenshot folders needed to inspect page media.',
+          'Avoid setting legacy Crawl-delay directives across AI search user-agents unless your origin server is genuinely CPU-bound on uncached HTML. While Googlebot ignores Crawl-delay, several automated fetchers and emerging search bots honor strict wait intervals that stall multi-page discovery or prevent timely freshness updates after you deploy new pricing, benchmarks, or schema improvements.',
+          'Finally, remember that robots.txt only governs compliant crawler behavior at layer seven after TLS termination—CDN bot fights, Super Bot Fight Mode, managed Turnstile rules, and aggressive ASN rate limits can silently intercept OAI-SearchBot or PerplexityBot with HTTP 403 challenges before GET /robots.txt or GET /llms.txt ever logs in your application. Pair clean robots.txt syntax with live first-party edge crawler logging (/t/edge) to verify real 200 status delivery continuously.',
+        ],
+        bullets: [
+          'Separate search retrieval blocks (OAI-SearchBot, ChatGPT-User, Claude-SearchBot, PerplexityBot: Allow /) cleanly from optional training blocks (GPTBot, CCBot, Bytespider) whenever policy requires training opt-out without losing citations.',
+          'Explicitly permit /press, /press/, /llms.txt, /llms-full.txt, and /sitemap.xml in every active crawler group and declare full absolute https:// Sitemap URLs at the bottom.',
+          'Audit static CDN security rules quarterly so well-intentioned "Block AI Scrapers" dashboard toggles never accidentally block search referral traffic.',
         ],
       },
     ],
