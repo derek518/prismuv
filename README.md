@@ -40,13 +40,13 @@ Paste inside `<head>` or root layout:
 <script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js"></script>
 ```
 
-Attach the **36-tool MCP Server** (`mcp/index.mjs` — details in [mcp/README.md](mcp/README.md)):
+Attach the **36-tool MCP Server** via npm (`npx -y prismuv-mcp` — details in [mcp/README.md](mcp/README.md)):
 ```json
 {
   "mcpServers": {
     "prismuv": {
-      "command": "node",
-      "args": ["/ABS/PATH/TO/prismuv/mcp/index.mjs"],
+      "command": "npx",
+      "args": ["-y", "prismuv-mcp"],
       "env": {
         "PRISMUV_API_URL": "https://prismuv.com",
         "PRISMUV_TOKEN": "prism_live_YOUR_TOKEN"

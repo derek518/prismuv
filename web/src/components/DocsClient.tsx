@@ -148,8 +148,8 @@ export function DocsClient() {
     {
       mcpServers: {
         prismuv: {
-          command: 'node',
-          args: ['/ABS/PATH/TO/prismuv/mcp/index.mjs'],
+          command: 'npx',
+          args: ['-y', 'prismuv-mcp'],
           env: {
             PRISMUV_API_URL: base,
             PRISMUV_TOKEN: 'prism_live_YOUR_TOKEN',
