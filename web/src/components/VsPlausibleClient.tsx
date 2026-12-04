@@ -108,8 +108,8 @@ export function VsPlausibleClient({ faqs }: { faqs: VsFaqItem[] }) {
 
           <h1 className="font-display max-w-4xl text-[clamp(2rem,4vw,3rem)] font-bold leading-[1.12] tracking-[-0.025em] text-white">
             {tr(
-              'PrismUV vs. Plausible, Umami & GA4: When to Switch and What Stays Better in Incumbents',
-              'PrismUV 对比 Plausible、Umami 与 GA4：何时值得替换，各自又有什么边界？'
+              'Plausible Alternative: PrismUV vs. Plausible, Umami & GA4',
+              'Plausible 替代选型：PrismUV 对比 Plausible、Umami 与 GA4'
             )}
           </h1>
 
@@ -119,8 +119,8 @@ export function VsPlausibleClient({ faqs }: { faqs: VsFaqItem[] }) {
             </h2>
             <p className="mt-2 max-w-[78ch] text-[15px] leading-relaxed text-[#CFE0E5]">
               {tr(
-                'Plausible and Umami excel when you only need a lightweight cookie-free pageview counter. GA4 remains unmatched if your acquisition runs heavily on Google Ads automated ROAS bidding. Choose PrismUV when automated scraper traffic distorts conversion metrics, AdSense needs 300ms Fail-Open IVT protection, or you want AI crawler telemetry (OAI-SearchBot/ClaudeBot), Google AI Overview / ChatGPT citations, and Creem/Stripe verified RPV revenue in one 3.9 KB script.',
-                '如果你的唯一诉求是“极简免 Cookie PV 统计看板”，Plausible 和 Umami 已经足够好用；如果你重度依赖 Google Ads 的转化回传自动出价，GA4 依然具备原生优势。当你遇到机房脚本污染转化率、需要保护 Google AdSense 账号免受无效流量威胁，或需要监控 OAI-SearchBot / ClaudeBot 抓取、追踪 Google AIO / ChatGPT 引用并同步 Creem/Stripe 真实净营收时，PrismUV 能用一行 3.9 KB 脚本替代原本 3–4 套独立工具。'
+                'Plausible and Umami excel when you only need a lightweight cookie-free pageview counter. GA4 remains unmatched if your acquisition runs heavily on Google Ads automated ROAS bidding. Choose PrismUV as a Plausible Analytics alternative when automated scraper traffic distorts conversion metrics, AdSense needs 300ms Fail-Open IVT protection, or you want AI crawler telemetry (OAI-SearchBot/ClaudeBot), Google AI Overview / ChatGPT citations, and Creem/Stripe verified RPV revenue in one 3.9 KB script.',
+                '如果你的唯一诉求是“极简免 Cookie PV 统计看板”，Plausible 和 Umami 已经足够好用；如果你重度依赖 Google Ads 的转化回传自动出价，GA4 依然具备原生优势。当你遇到机房脚本污染转化率、需要保护 Google AdSense 账号免受无效流量威胁，或需要监控 OAI-SearchBot / ClaudeBot 抓取、追踪 Google AIO / ChatGPT 引用并同步 Creem/Stripe 真实净营收时，PrismUV 是功能更完整的 Plausible 替代方案。'
               )}
             </p>
           </div>

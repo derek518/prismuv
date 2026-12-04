@@ -189,7 +189,7 @@ export function GeoAuditToolClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
         <div className="space-y-3">
           <h1 className="font-display max-w-4xl text-[clamp(2rem,4vw,3rem)] font-bold leading-[1.12] tracking-[-0.025em] text-white">
-            {tr('Free GEO Audit Tool & llms.txt Checker', '免费在线 GEO 体检与 llms.txt 检测生成器')}
+            {tr('Free GEO Audit Tool, GEO Checker & llms.txt Generator', '免费在线 GEO 体检与 llms.txt 检测生成器')}
           </h1>
           <p className="max-w-[74ch] text-[15.5px] leading-relaxed text-[#CFE0E5]">
             {tr(

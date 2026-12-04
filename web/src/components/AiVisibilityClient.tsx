@@ -179,7 +179,7 @@ export function AiVisibilityClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
         <h1 className="font-display max-w-4xl text-[clamp(2rem,4vw,3rem)] font-bold leading-[1.12] tracking-[-0.025em] text-white">
           {tr(
-            'AI Visibility Tracker for Google AI Overviews, ChatGPT Citations & LLM SEO',
+            'AI Visibility Tools & Answer Engine Optimization Tracker (AIO, ChatGPT & LLM SEO)',
             '面向 Google AI Overviews 与 ChatGPT 的 AI 搜索可见性追踪器'
           )}
         </h1>

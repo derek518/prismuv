@@ -5,16 +5,16 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'PrismUV vs Plausible, Umami & GA4 (2026 Comparison)',
+  title: 'Plausible Alternative: PrismUV vs Plausible, Umami & GA4',
   description:
-    'Same-criteria technical comparison of PrismUV vs Plausible, Umami, and GA4 across bot filtering, Fail-Open AdSense protection, AI crawler GEO, RPV & MCP.',
+    'Looking for a Plausible Analytics alternative? Compare PrismUV vs Plausible, Umami & GA4 across bot filtering, AdSense IVT, AI crawlers, RPV & MCP.',
   alternates: {
     canonical: '/vs/plausible',
   },
   openGraph: {
     url: `${base}/vs/plausible`,
     type: 'article',
-    title: 'PrismUV vs Plausible, Umami & GA4 — Technical & GEO Benchmark',
+    title: 'Plausible Analytics Alternative: PrismUV vs Plausible, Umami & GA4',
     description:
       'Compare script size, IVT AdGuard defense, AI crawler edge logging, Google AI Overview citations, Creem/Stripe RPV, and 36 MCP tools.',
   },
@@ -51,10 +51,10 @@ export default function VsPlausiblePage() {
   const webPageSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    name: 'PrismUV vs Plausible, Umami & GA4 (2026 Comparison)',
+    name: 'Plausible Analytics Alternative: PrismUV vs Plausible, Umami & GA4',
     url: `${base}/vs/plausible`,
     description:
-      'Same-criteria technical benchmark comparing PrismUV v3.3, Plausible Analytics, Umami, and Google Analytics 4.',
+      'Plausible alternative benchmark comparing PrismUV v3.3, Plausible Analytics, Umami, and Google Analytics 4.',
   };
 
   const breadcrumbSchema = {

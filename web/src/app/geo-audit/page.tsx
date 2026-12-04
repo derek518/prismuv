@@ -6,7 +6,7 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Free GEO Audit Tool, GEO Checker & llms.txt Generator',
+  title: 'Free GEO Audit Tool, GEO Tools & llms.txt Generator',
   description:
     'Run a free live GEO audit and llms.txt generator check on any URL. Compare best GEO tools, test GPTBot/ClaudeBot robots.txt access, schema & SSR citability.',
   alternates: {
@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   openGraph: {
     url: `${base}/geo-audit`,
     type: 'website',
-    title: 'Free GEO Audit Tool, GEO Checker & llms.txt Generator · PrismUV',
+    title: 'Free GEO Audit Tool, GEO Tools & llms.txt Generator · PrismUV',
     description:
       'Inspect robots.txt AI crawler permissions, /llms.txt, JSON-LD schema, and SSR citability on any live URL — plus generate a copyable llms.txt starter.',
   },
@@ -64,7 +64,7 @@ export default function GeoAuditPage() {
     operatingSystem: 'Web',
     offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' },
     description:
-      'Free live GEO audit tool and llms.txt generator testing GPTBot, OAI-SearchBot, ClaudeBot, PerplexityBot robots.txt access, JSON-LD schema, and SSR citability.',
+      'Free live GEO audit tool, GEO checker, and llms.txt generator built to compare best GEO tools, test GPTBot/ClaudeBot robots.txt access, JSON-LD schema, and SSR citability.',
   };
 
   const breadcrumbSchema = {

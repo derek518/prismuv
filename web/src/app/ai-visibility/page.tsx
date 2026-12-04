@@ -6,16 +6,16 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'AI Visibility Tracker: Google AI Overview & LLM SEO',
+  title: 'AI Visibility Tools & Google AI Overview Tracker',
   description:
-    'Compare AI visibility tools and track Google AI Overviews, ChatGPT citation rankings, and answer engine optimization across OAI-SearchBot and verified RPV.',
+    'Compare AI visibility tools and track Google AI Overviews, ChatGPT citations, and answer engine optimization tool workflows with OAI-SearchBot & RPV.',
   alternates: {
     canonical: '/ai-visibility',
   },
   openGraph: {
     url: `${base}/ai-visibility`,
     type: 'article',
-    title: 'AI Visibility Tracker: Google AI Overview & LLM SEO · PrismUV',
+    title: 'AI Visibility Tools & Google AI Overview Tracker · PrismUV',
     description:
       'Monitor Google AI Overviews and ChatGPT Web citations alongside edge OAI-SearchBot/ClaudeBot crawls and Creem/Stripe verified RPV.',
   },
@@ -58,19 +58,21 @@ export default function AiVisibilityPage() {
   const webPageSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    name: 'AI Visibility Tracker: Google AI Overview & LLM SEO · PrismUV',
+    name: 'AI Visibility Tools & Google AI Overview Tracker · PrismUV',
     url: `${base}/ai-visibility`,
     description:
-      'Compare AI visibility tools and track Google AI Overviews, ChatGPT citation rankings, and answer engine optimization across OAI-SearchBot and verified RPV.',
+      'Compare AI visibility tools and answer engine optimization tool workflows for LLM SEO across Google AI Overviews, ChatGPT citations, OAI-SearchBot crawls, and verified RPV.',
   };
 
   const softwareSchema = {
     '@context': 'https://schema.org',
     '@type': 'SoftwareApplication',
-    name: 'PrismUV AI Visibility Tracker',
+    name: 'PrismUV AI Visibility Tools & Answer Engine Optimization Tracker',
     applicationCategory: 'BusinessApplication',
     operatingSystem: 'Web, Linux, Docker',
     url: `${base}/ai-visibility`,
+    description:
+      'AI visibility tracker and answer engine optimization tool for LLM SEO, Google AI Overview monitoring, and ChatGPT Web citations.',
     offers: [
       { '@type': 'Offer', name: 'Cloud Free', price: '0', priceCurrency: 'USD' },
       { '@type': 'Offer', name: 'Fleet Pro Studio', price: '19', priceCurrency: 'USD' },
