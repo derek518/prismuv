@@ -4,6 +4,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![Website](https://img.shields.io/badge/website-prismuv.com-0ea5e9)](https://prismuv.com)
 [![GEO Score](https://prismuv.com/v1/public/geo-badge.svg?url=https%3A%2F%2Fprismuv.com%2F)](https://prismuv.com/geo-audit)
+[![PrismUV MCP server on Glama](https://glama.ai/mcp/servers/derek518/prismuv/badges/score.svg)](https://glama.ai/mcp/servers/derek518/prismuv)
 
 Privacy-first, self-hosted & cloud web analytics built around optical traffic separation: isolating **Clean Humans**, **AI Search Crawlers** (`OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `PerplexityBot`), **Suspect Traffic**, and **Confirmed Bots** inside one **3.9 KB gzip** script (`/s/{site_id}/prismuv.js`).
 
@@ -50,6 +51,13 @@ Attach the **36-tool MCP Server** via npm (`npx -y prismuv-mcp` — details in [
   }
 }
 ```
+
+### Try `prismuv-mcp` on Glama
+
+Explore the [PrismUV MCP Server listing on Glama](https://glama.ai/mcp/servers/derek518/prismuv) to:
+
+- browse all 36 MCP tools and check its quality score;
+- test the server online using [MCP Inspector](https://glama.ai/mcp/inspector) before installing locally.
 
 ## Quick Start (Self-Hosted Docker Compose)
 

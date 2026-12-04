@@ -5,6 +5,7 @@ Official 36-tool Model Context Protocol (MCP) server for **PrismUV** — privacy
 - Docs & API Reference: https://prismuv.com/docs
 - Free Live GEO Audit Tool: https://prismuv.com/geo-audit
 - Free Full-Site `llms.txt` Generator: https://prismuv.com/llms-txt-generator
+- Glama MCP Directory & Inspector: https://glama.ai/mcp/servers/derek518/prismuv
 
 ## Quick Setup (Claude Code / Cursor / Windsurf / OpenAI Codex CLI)
 
