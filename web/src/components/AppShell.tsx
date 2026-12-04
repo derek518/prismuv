@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
   BookOpen,
+  CreditCard,
   Globe,
   Languages,
   LayoutGrid,
@@ -14,6 +15,7 @@ import {
   Plus,
   Search,
   Settings,
+  Sparkles,
   Sun,
   X,
 } from 'lucide-react';
@@ -85,9 +87,18 @@ export function AppShell({
   const navItems = [
     { href: '/app', label: tr('Fleet Command', '站点矩阵总览'), icon: LayoutGrid, active: pathname === '/app' },
     { href: '/app/sites/new', label: tr('Add & Instrument', '新增与接码向导'), icon: Plus, active: pathname === '/app/sites/new' },
-    { href: '/app/settings', label: tr('Settings & Alerts', '密钥与 Webhook 告警'), icon: Settings, active: pathname === '/app/settings' },
+    { href: '/app/settings', label: tr('Billing & Settings', '套餐订阅与设置'), icon: Settings, active: pathname === '/app/settings' },
     { href: '/docs', label: tr('Docs & AI / MCP', '用户文档与 AI 集成'), icon: BookOpen, active: pathname === '/docs' },
   ];
+
+  const planKey = (user?.plan || 'free').toLowerCase();
+  const isFree = planKey === 'free';
+  const planBadgeCls =
+    planKey === 'enterprise'
+      ? 'bg-[#22D3EE]/15 text-[#22D3EE] border-[#22D3EE]/30'
+      : planKey === 'pro'
+      ? 'bg-[#10F5A0]/15 text-[#34D399] border-[#10F5A0]/30'
+      : 'bg-white/10 text-[var(--rail-muted)] border-white/15';
 
   const railContent = (
     <div className="flex h-full flex-col justify-between bg-[#050914] text-[var(--rail-ink)]">
@@ -190,6 +201,19 @@ export function AppShell({
 
       {/* Bottom Controls + Account */}
       <div className="space-y-3 border-t border-[var(--rail-border)] p-4">
+        {user && isFree && (
+          <Link
+            href="/app/settings#billing"
+            className="flex items-center justify-between gap-2 rounded-lg border border-[#10F5A0]/35 bg-[#10F5A0]/10 px-3 py-2 text-[12px] font-semibold text-[#34D399] transition-colors hover:bg-[#10F5A0]/20"
+          >
+            <span className="inline-flex items-center gap-1.5">
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
+              <span>{tr('Upgrade to Pro · $19/mo', '升级 Pro 套餐 · $19/月')}</span>
+            </span>
+            <CreditCard className="h-3.5 w-3.5 shrink-0 opacity-80" />
+          </Link>
+        )}
+
         <div className="grid grid-cols-2 gap-2">
           <button
             type="button"
@@ -214,14 +238,21 @@ export function AppShell({
         </div>
 
         <div className="flex items-center justify-between gap-2 rounded-lg border border-[var(--rail-border)] bg-black/20 px-3 py-2">
-          <div className="min-w-0">
-            <div className="truncate text-[12px] font-semibold text-white">
-              {user?.name || 'Operator'}
+          <Link href="/app/settings#billing" className="min-w-0 flex-1 hover:opacity-90">
+            <div className="flex items-center gap-1.5">
+              <span className="truncate text-[12px] font-semibold text-white">
+                {user?.name || 'Operator'}
+              </span>
+              {user && (
+                <span className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9.5px] font-bold uppercase leading-none ${planBadgeCls}`}>
+                  {planKey}
+                </span>
+              )}
             </div>
-            <div className="truncate text-[11px] text-[var(--rail-muted)]">
+            <div className="mt-0.5 truncate text-[11px] text-[var(--rail-muted)]">
               {user?.email || ''}
             </div>
-          </div>
+          </Link>
           <button
             type="button"
             onClick={handleLogout}

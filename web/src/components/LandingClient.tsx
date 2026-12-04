@@ -1015,11 +1015,11 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   </ul>
                 </div>
                 <Link
-                  href="/login?mode=signup"
+                  href={currentUser ? '/app' : '/login?mode=signup'}
                   onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'free' })}
                   className="btn-primary mt-6 w-full"
                 >
-                  {tr('Start Free Workspace', '免费创建账户')}
+                  {currentUser ? tr('Open Dashboard', '进入控制台') : tr('Start Free Workspace', '免费创建账户')}
                 </Link>
               </div>
 
@@ -1039,11 +1039,11 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   </ul>
                 </div>
                 <Link
-                  href="/login?mode=signup"
+                  href={currentUser ? '/app/settings#billing' : '/login?mode=signup&next=/app/settings'}
                   onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'pro' })}
                   className="btn-emerald mt-6 w-full"
                 >
-                  {tr('Start Pro Workspace', '登录或注册开通')}
+                  {currentUser ? tr('Upgrade to Pro ($19/mo)', '前往开通 Pro ($19/月)') : tr('Start Pro Workspace', '注册并开通 Pro')}
                 </Link>
               </div>
 
@@ -1063,11 +1063,11 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   </ul>
                 </div>
                 <Link
-                  href="/login?mode=signup"
+                  href={currentUser ? '/app/settings#billing' : '/login?mode=signup&next=/app/settings'}
                   onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'enterprise' })}
                   className="btn-secondary mt-6 w-full"
                 >
-                  {tr('Start Enterprise Workspace', '开通站群企业版')}
+                  {currentUser ? tr('Upgrade to Enterprise ($79/mo)', '前往开通 Enterprise ($79/月)') : tr('Start Enterprise Workspace', '注册并开通企业版')}
                 </Link>
               </div>
             </div>

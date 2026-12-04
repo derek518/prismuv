@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BookOpen, Globe, Languages, LayoutGrid, Moon, Plus, Search, Settings, Sun } from 'lucide-react';
+import { BookOpen, CreditCard, Globe, Languages, LayoutGrid, Moon, Plus, Search, Settings, Sun } from 'lucide-react';
 import type { SiteConfig } from '@/lib/types';
 import { useTheme } from '@/components/ThemeProvider';
 import { useI18n } from '@/components/I18nProvider';
@@ -29,7 +29,8 @@ export function CommandPalette({ open, onClose, sites }: CommandPaletteProps) {
       { id: 'fleet', label: tr('Fleet Command Matrix', '站点矩阵总览'), hint: '/app', icon: LayoutGrid, run: () => router.push('/app') },
       { id: 'new', label: tr('Add & Instrument Site', '新增接入站点'), hint: '/app/sites/new', icon: Plus, run: () => router.push('/app/sites/new') },
       { id: 'docs', label: tr('Docs, SDK & AI Integration Hub', '文档与 AI/MCP 集成中心'), hint: '/docs', icon: BookOpen, run: () => router.push('/docs') },
-      { id: 'settings', label: tr('Settings, Tokens & Webhooks', 'API 密钥与 Webhook 告警设置'), hint: '/app/settings', icon: Settings, run: () => router.push('/app/settings') },
+      { id: 'billing', label: tr('Billing, VIP Plan & Upgrade (Creem)', '套餐订阅、升级 VIP 与用量配额'), hint: '/app/settings#billing', icon: CreditCard, run: () => router.push('/app/settings#billing') },
+      { id: 'settings', label: tr('Settings, Billing, API Keys & Webhooks', '套餐设置、API 密钥与 Webhook 告警'), hint: '/app/settings', icon: Settings, run: () => router.push('/app/settings') },
       {
         id: 'theme',
         label: theme === 'daylight' ? tr('Switch to Darkroom Observatory', '切换为暗房模式') : tr('Switch to Daylight Lab', '切换为白昼实验室模式'),

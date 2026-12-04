@@ -56,6 +56,7 @@ export default function LoginPage() {
   const [err, setErr] = useState('');
   const [showGoogleGuide, setShowGoogleGuide] = useState(false);
   const [copiedCallback, setCopiedCallback] = useState(false);
+  const [nextPath, setNextPath] = useState('/app');
 
   useEffect(() => {
     apiFetch<ProvidersResponse>('/auth/providers')
@@ -67,6 +68,10 @@ export default function LoginPage() {
       if (qs.get('mode') === 'signup') {
         setAuthMode('signup');
         setEmail('');
+      }
+      const nextQ = (qs.get('next') || '').trim();
+      if (nextQ.startsWith('/app') && !nextQ.includes('//')) {
+        setNextPath(nextQ);
       }
       const qErr = qs.get('error');
       if (qErr === 'google_oauth_not_configured') {
@@ -125,7 +130,7 @@ export default function LoginPage() {
           body: JSON.stringify({ email, password }),
         });
       }
-      router.push('/app');
+      router.push(nextPath);
     } catch (e: unknown) {
       setErr(
         e instanceof Error

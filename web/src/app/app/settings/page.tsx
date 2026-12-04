@@ -191,16 +191,16 @@ export default function WorkspaceSettingsPage() {
     <AppShell
       user={user}
       sites={sites}
-      title={tr('Workspace Settings, API Keys & Alerts', '工作区密钥、Webhook 告警与 AI 接入设置')}
+      title={tr('Billing, Plan Quotas & Settings', '套餐订阅、密钥与工作区设置')}
       subtitle={tr(
-        'Manage scoped Bearer tokens for REST/MCP clients and real-time webhook notifications.',
-        '创建用于 MCP/脚本的只读或读写 API 密钥，以及配置 Discord / Slack / 飞书实时异常推送。'
+        'Manage your Pro/Enterprise subscription, real-time quotas, scoped REST/MCP tokens, and webhook alerts.',
+        '管理 Pro / Enterprise 订阅方案与配额用量，以及 API 密钥和实时告警通道。'
       )}
     >
       <div className="space-y-6">
         {/* 0. Plan, Quotas & Stripe Billing */}
         {billing && (
-          <section className="panel space-y-5 p-5 sm:p-6">
+          <section id="billing" className="panel space-y-5 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
               <div className="flex items-center gap-2.5">
                 <CreditCard className="h-5 w-5 text-[var(--spec-human)]" />
@@ -360,9 +360,10 @@ export default function WorkspaceSettingsPage() {
                                     : billingProvider === 'creem'
                                     ? 'Creem'
                                     : 'Stripe';
+                                const isDowngrade = billing.plan === 'enterprise' && tier.id === 'pro';
                                 return tr(
-                                  `Upgrade to ${tier.id.toUpperCase()} (${resolvedProv})`,
-                                  `升级至 ${tier.id.toUpperCase()} (${resolvedProv})`
+                                  `${isDowngrade ? 'Switch to' : 'Upgrade to'} ${tier.id.toUpperCase()} (${resolvedProv})`,
+                                  `${isDowngrade ? '切换至' : '升级至'} ${tier.id.toUpperCase()} (${resolvedProv})`
                                 );
                               })()}
                         </button>
