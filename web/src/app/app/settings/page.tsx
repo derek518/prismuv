@@ -197,43 +197,48 @@ export default function WorkspaceSettingsPage() {
         '管理 Pro / Enterprise 订阅方案与配额用量，以及 API 密钥和实时告警通道。'
       )}
     >
-      <div className="space-y-6">
-        {/* 0. Plan, Quotas & Billing (Always rendered with matching skeleton height to eliminate CLS) */}
-        <section id="billing" className="panel space-y-5 p-5 sm:p-6">
-          {!billing ? (
-            <div className="animate-pulse space-y-5" aria-busy="true" aria-label={tr('Loading plan and billing details', '加载套餐与配额用量')}>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
-                <div className="space-y-2">
-                  <div className="h-5 w-64 rounded bg-[var(--bg-inset)]" />
-                  <div className="h-3.5 w-80 max-w-full rounded bg-[var(--bg-inset)]" />
-                </div>
-                <div className="h-7 w-44 rounded-full bg-[var(--bg-inset)]" />
+      {!billing ? (
+        <div key="settings-loading" className="animate-pulse space-y-6" aria-busy="true" aria-label={tr('Loading plan and settings', '加载订阅套餐与设置')}>
+          <section className="panel space-y-5 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+              <div className="space-y-2">
+                <div className="h-5 w-64 rounded bg-[var(--bg-inset)]" />
+                <div className="h-3.5 w-80 max-w-full rounded bg-[var(--bg-inset)]" />
               </div>
-              <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-[var(--border-hairline)] bg-[var(--border-hairline)] sm:grid-cols-4">
-                {Array.from({ length: 8 }).map((_, idx) => (
-                  <div key={idx} className="space-y-2 bg-[var(--bg-surface)] p-3.5">
-                    <div className="h-3 w-20 rounded bg-[var(--bg-inset)]" />
-                    <div className="h-4 w-24 rounded bg-[var(--bg-inset)]" />
-                    <div className="h-1.5 w-full rounded-full bg-[var(--bg-inset)]" />
-                  </div>
-                ))}
-              </div>
-              <div className="grid gap-4 md:grid-cols-3">
-                {Array.from({ length: 3 }).map((_, idx) => (
-                  <div key={idx} className="flex min-h-[210px] flex-col justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
-                    <div className="space-y-2.5">
-                      <div className="h-5 w-36 rounded bg-[var(--bg-inset)]" />
-                      <div className="h-3.5 w-44 rounded bg-[var(--bg-inset)]" />
-                      <div className="h-3.5 w-40 rounded bg-[var(--bg-inset)]" />
-                      <div className="h-3.5 w-48 rounded bg-[var(--bg-inset)]" />
-                    </div>
-                    <div className="mt-4 h-9 w-full rounded bg-[var(--bg-inset)]" />
-                  </div>
-                ))}
-              </div>
+              <div className="h-7 w-44 rounded-full bg-[var(--bg-inset)]" />
             </div>
-          ) : (
-          <>
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-md border border-[var(--border-hairline)] bg-[var(--border-hairline)] sm:grid-cols-4">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div key={idx} className="space-y-2 bg-[var(--bg-surface)] p-3.5">
+                  <div className="h-3 w-20 rounded bg-[var(--bg-inset)]" />
+                  <div className="h-4 w-24 rounded bg-[var(--bg-inset)]" />
+                  <div className="h-1.5 w-full rounded-full bg-[var(--bg-inset)]" />
+                </div>
+              ))}
+            </div>
+            <div className="grid gap-4 md:grid-cols-3">
+              {Array.from({ length: 3 }).map((_, idx) => (
+                <div key={idx} className="flex min-h-[210px] flex-col justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-4">
+                  <div className="space-y-2.5">
+                    <div className="h-5 w-36 rounded bg-[var(--bg-inset)]" />
+                    <div className="h-3.5 w-44 rounded bg-[var(--bg-inset)]" />
+                    <div className="h-3.5 w-40 rounded bg-[var(--bg-inset)]" />
+                    <div className="h-3.5 w-48 rounded bg-[var(--bg-inset)]" />
+                  </div>
+                  <div className="mt-4 h-9 w-full rounded bg-[var(--bg-inset)]" />
+                </div>
+              ))}
+            </div>
+          </section>
+          <section className="panel space-y-4 p-5 sm:p-6">
+            <div className="h-5 w-52 rounded bg-[var(--bg-inset)]" />
+            <div className="h-10 w-full rounded bg-[var(--bg-inset)]" />
+          </section>
+        </div>
+      ) : (
+      <div key="settings-loaded" className="space-y-6">
+        {/* 0. Plan, Quotas & Billing */}
+        <section id="billing" className="panel space-y-5 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
               <div className="flex items-center gap-2.5">
                 <CreditCard className="h-5 w-5 text-[var(--spec-human)]" />
@@ -413,8 +418,6 @@ export default function WorkspaceSettingsPage() {
                 );
               })}
             </div>
-          </>
-          )}
         </section>
 
         {/* 1. Scoped API Tokens */}
@@ -646,6 +649,7 @@ export default function WorkspaceSettingsPage() {
           </pre>
         </section>
       </div>
+      )}
     </AppShell>
   );
 }

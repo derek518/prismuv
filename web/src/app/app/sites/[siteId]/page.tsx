@@ -247,7 +247,7 @@ export default function SiteObservatoryPage({
   ];
 
   const actions = (
-    <div className="flex max-w-full flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
+    <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
       <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
         {PERIODS.map((p) => (
           <button

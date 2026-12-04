@@ -56,6 +56,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 - [Free Full-Site llms.txt & llms-full.txt Generator]({b}/llms-txt-generator)
 - [AI Crawler robots.txt Checker & Rule Generator]({b}/robots-txt-ai-checker)
 - [AI Visibility Tracker (Google AI Overview & ChatGPT)]({b}/ai-visibility)
+- [Answer Engine Optimization Tool & AI Citation Tracker]({b}/answer-engine-optimization)
 - [Fail-Open AdSense IVT Shield & Website Bot Detection]({b}/adguard)
 - [Interactive User & Developer Docs (MCP Analytics)]({b}/docs)
 - [Plausible, Umami & GA4 Same-Criteria Benchmark]({b}/vs/plausible)
@@ -96,6 +97,7 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
 - Free Full-Site llms.txt & llms-full.txt Generator: {b}/llms-txt-generator
 - AI Crawler robots.txt Checker & Rule Generator: {b}/robots-txt-ai-checker
 - AI Search Visibility & Google AIO / ChatGPT Citation Tracker: {b}/ai-visibility
+- Answer Engine Optimization Tool & AI Citation Tracker: {b}/answer-engine-optimization
 - Fail-Open AdSense IVT Shield & Website Bot Detection: {b}/adguard
 - Plausible, Umami & GA4 Technical Benchmark: {b}/vs/plausible
 - Google Analytics 4 (GA4) Alternative Comparison: {b}/vs/ga4

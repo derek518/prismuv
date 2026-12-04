@@ -11,6 +11,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/llms-txt-generator`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },
     { url: `${base}/robots-txt-ai-checker`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/ai-visibility`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${base}/answer-engine-optimization`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/adguard`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/vs/plausible`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/vs/ga4`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },

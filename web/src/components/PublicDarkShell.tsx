@@ -29,6 +29,7 @@ export function PublicDarkShell({
     | '/llms-txt-generator'
     | '/robots-txt-ai-checker'
     | '/ai-visibility'
+    | '/answer-engine-optimization'
     | '/adguard'
     | '/vs/plausible'
     | '/vs/ga4';
@@ -110,6 +111,7 @@ export function PublicDarkShell({
             <Link href="/llms-txt-generator" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">llms.txt Generator</Link>
             <Link href="/robots-txt-ai-checker" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">robots.txt AI Checker</Link>
             <Link href="/ai-visibility" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('AI Visibility', 'AI 可见性')}</Link>
+            <Link href="/answer-engine-optimization" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">AEO &amp; Citations</Link>
             <Link href="/adguard" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">AdGuard IVT</Link>
             <Link href="/vs/plausible" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs Plausible', '对比 Plausible')}</Link>
             <Link href="/vs/ga4" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>

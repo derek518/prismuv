@@ -8,7 +8,7 @@ const base = getSiteBaseUrl();
 export const metadata: Metadata = {
   title: 'Free llms.txt Generator & Full-Site Sitemap Checker',
   description:
-    'Generate clean llms.txt and llms-full.txt files automatically from any domain sitemap.xml. Inspect titles, descriptions & AI crawler discovery in seconds.',
+    'Use this free llms.txt generator to build clean llms.txt and llms-full.txt files from any domain sitemap.xml. Inspect titles, meta & AI crawler discovery.',
   alternates: {
     canonical: '/llms-txt-generator',
   },

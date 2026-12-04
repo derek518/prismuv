@@ -214,7 +214,7 @@ export function VsPlausibleClient({ faqs }: { faqs: VsFaqItem[] }) {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-[1.45rem] font-bold text-white">
-                {tr('3-Step Side-by-Side Migration (Run Parallel Before Removing Old Tags)', '三步无痛迁移方案（支持与 Plausible / Umami 并行对比）')}
+                {tr('Plausible vs Umami Migration: Run PrismUV Parallel in 3 Steps', 'Plausible vs Umami 迁移对比：三步并行无痛切换')}
               </h2>
               <p className="mt-1 text-[14px] text-[#9CB7C0]">
                 {tr(

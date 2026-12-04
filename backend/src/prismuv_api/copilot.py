@@ -593,13 +593,25 @@ def synthesize_growth_recommendations(
         })
 
     # 4. Tracked Keyword Coverage Gaps & Google PAA FAQ Opportunity
-    high_val_kws = [
-        k for k in keywords
-        if ((k.get("search_volume") or 0) >= 50 or (k.get("cpc_usd") or 0) >= 1.0)
-        and (k.get("last_match_score") is None or int(k.get("last_match_score") or 0) < 75)
-    ]
+    strong_paths: set[str] = {
+        str(k.get("target_path") or "/")
+        for k in keywords
+        if k.get("last_match_score") is not None and int(k.get("last_match_score") or 0) >= 75
+    }
+    high_val_kws = []
+    for k in keywords:
+        if not ((k.get("search_volume") or 0) >= 50 or (k.get("cpc_usd") or 0) >= 1.0):
+            continue
+        raw_score = k.get("last_match_score")
+        if raw_score is not None and int(raw_score) >= 75:
+            continue
+        k_path = str(k.get("target_path") or "/")
+        vol = int(k.get("search_volume") or 0)
+        if k_path in strong_paths and raw_score is not None and int(raw_score) >= 40 and vol < 250:
+            continue
+        high_val_kws.append(k)
     high_val_kws.sort(key=lambda k: (int(k.get("search_volume") or 0), float(k.get("cpc_usd") or 0)), reverse=True)
-    claimed_head_paths: set[str] = set()
+    claimed_head_paths: set[str] = set(strong_paths)
     for kw in high_val_kws[:3]:
         kw_str = str(kw.get("keyword") or "")
         kw_path = str(kw.get("target_path") or "/")

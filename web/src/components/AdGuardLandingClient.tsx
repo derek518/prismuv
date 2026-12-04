@@ -262,7 +262,7 @@ export function AdGuardLandingClient({ faqs }: { faqs: PublicFaqItem[] }) {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <div>
             <h2 className="font-display text-[1.65rem] font-bold text-white">
-              {tr('How 3-Layer Website Bot Detection Scores Every Request', '三层实时风控如何给每次访问打分')}
+              {tr('AdSense Invalid Traffic Protection: 3-Layer Website Bot Detection', 'AdSense 无效流量防护与三层网站机器人检测')}
             </h2>
             <p className="mt-1 max-w-[72ch] text-[14.5px] text-[#9CB7C0]">
               {tr(

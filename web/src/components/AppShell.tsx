@@ -249,8 +249,8 @@ export function AppShell({
                 </span>
               )}
             </div>
-            <div className="mt-0.5 truncate text-[11px] text-[var(--rail-muted)]">
-              {user?.email || ''}
+            <div className="mt-0.5 min-h-[16px] truncate text-[11px] text-[var(--rail-muted)]">
+              {user?.email || '\u00A0'}
             </div>
           </Link>
           <button
@@ -324,7 +324,7 @@ export function AppShell({
               </div>
             </div>
 
-            {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+            {actions && <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">{actions}</div>}
           </div>
           {siteSubNav && siteSubNav.length > 0 && (
             <div className="flex items-center gap-1.5 overflow-x-auto border-t border-[var(--border-hairline)] px-4 py-2 lg:hidden">

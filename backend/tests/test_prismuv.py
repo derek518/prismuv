@@ -3703,3 +3703,55 @@ Allow: /
         reset_public_audit_state()
 
 
+def test_copilot_skips_minor_secondary_synonyms_on_strong_paths() -> None:
+    from prismuv_api.copilot import synthesize_growth_recommendations
+
+    site = {
+        "site_id": "prismuv",
+        "name": "PrismUV",
+        "domains": ["prismuv.com"],
+        "adguard_mode": "balanced",
+        "public_share_enabled": True,
+        "public_share_slug": "prismuv",
+    }
+    overview = {"clean_uv": 100, "purity_pct": 85.0, "bot_pv": 15, "open_js_errors": 0}
+    keywords = [
+        {
+            "keyword": "web analytics",
+            "target_path": "/",
+            "search_volume": 1300,
+            "cpc_usd": 25.0,
+            "last_match_score": 100,
+        },
+        {
+            "keyword": "ai search analytics",
+            "target_path": "/",
+            "search_volume": 110,
+            "cpc_usd": 44.0,
+            "last_match_score": 45,
+        },
+        {
+            "keyword": "primary unowned topic",
+            "target_path": "/new-guide",
+            "search_volume": 200,
+            "cpc_usd": 12.0,
+            "last_match_score": 45,
+        },
+    ]
+    tasks = synthesize_growth_recommendations(
+        site,
+        overview=overview,
+        pages=[],
+        geo_audits=[],
+        keywords=keywords,
+        gsc_queries=[],
+        errors=[],
+    )
+    kw_tasks = {t["evidence"].get("keyword"): t for t in tasks if t.get("category") == "content_gap" and t.get("evidence", {}).get("keyword")}
+    assert "ai search analytics" not in kw_tasks
+    assert "primary unowned topic" in kw_tasks
+    assert kw_tasks["primary unowned topic"]["priority"] == "P1"
+    assert kw_tasks["primary unowned topic"]["evidence"]["is_primary_for_path"] is True
+
+
+

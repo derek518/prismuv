@@ -365,7 +365,7 @@ export function AiVisibilityClient({ faqs }: { faqs: PublicFaqItem[] }) {
       {/* QUOTAS TABLE */}
       <section className="space-y-4">
         <h2 className="font-display text-[1.55rem] font-bold text-white">
-          {tr('Monthly Google AI Overview & ChatGPT Citation Quotas', '各档位每月 AI 引用监测配额与 24h 智能防重机制')}
+          {tr('AI Visibility Tools: Monthly Google AIO & ChatGPT Quotas', '各档位每月 AI 引用监测配额与 24h 智能防重机制')}
         </h2>
         <div className="panel overflow-hidden">
           <div className="overflow-x-auto">
