@@ -115,13 +115,15 @@ const PUBLIC_TOOL_GUIDES: Record<'geo-audit' | 'llms-txt-generator' | 'robots-tx
         paragraphs: [
           'Answer engines typically enforce tight HTTP payload and context-window budgets when retrieving root markdown manifests during live search synthesis. Keeping /llms.txt under 8 KB (roughly 1,200 to 1,800 whitespace tokens) ensures OAI-SearchBot, ChatGPT-User, and ClaudeBot absorb your flagship landing URLs, pricing boundaries, category summaries, press kit proof, and pointer to /llms-full.txt inside the very first chunk without mid-file truncation.',
           'Treat /llms.txt as a living architectural contract rather than a one-time SEO checkbox. Whenever you ship new calculator categories, localize into Spanish, Japanese, German, French, or Portuguese, adjust API quotas, or publish canonical 1280x720 press screenshots under /press/, wire your static site generator or CI script to rebuild /llms.txt and /llms-full.txt automatically from the exact same source-of-truth route catalog that produces /sitemap.xml.',
-          'Equally important is matching every link in /llms.txt byte-for-byte against rel="canonical" HTML headers: never mix www and apex hostnames, strip trailing slashes consistently with your edge Worker rules, exclude noindex embeds or utility utility routes, and reserve plain factual language over marketing adjectives so language models can lift verifiable specifications verbatim.',
+          'Equally important is matching every link in /llms.txt byte-for-byte against rel="canonical" HTML headers: never mix www and apex hostnames, strip trailing slashes consistently with your edge Worker rules, exclude noindex embeds or utility routes, and reserve plain factual language over marketing adjectives so language models can lift verifiable specifications verbatim.',
+          'When auditing generated Markdown output before deploy, verify that each category heading groups tightly related workflows and exposes explicit numeric specs—such as supported file limits, dataset versions, free tier quotas, or supported programming languages—rather than marketing slogans. Answer engines frequently synthesize structured comparison tables directly from clean /llms.txt and /llms-full.txt sections.',
         ],
         bullets: [
           'Keep every root /llms.txt under 8,192 UTF-8 bytes and fail your CI build automatically if a new product route pushes the index summary above threshold.',
           'Reserve /llms-full.txt (typically 20 KB to 60 KB) for full jurisdiction indexes, parameter tables, API endpoint inventories, same-criteria competitor comparisons, and canonical screenshot URLs.',
           'List at least one verified /press fact sheet URL and direct PNG UI screenshot URLs inside both manifests so multimodal answer engines can cite authentic interface captures.',
           'Re-submit modified /llms.txt, /llms-full.txt, and flagship tool URLs via IndexNow immediately after production deploys instead of waiting passively for scheduled crawls.',
+          'Configure Cloudflare Workers or CDN page rules with explicit s-maxage=86400 public edge caching and text/markdown charset headers so automated LLM crawlers receive instant cached responses globally.',
         ],
       },
     ],
