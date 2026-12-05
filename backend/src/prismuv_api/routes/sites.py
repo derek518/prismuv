@@ -62,6 +62,11 @@ class UpdateErrorStatusRequest(BaseModel):
     status: Literal["open", "resolved", "ignored"]
 
 
+class CreateReleaseRequest(BaseModel):
+    release_tag: str = Field(min_length=1, max_length=120)
+    note: str | None = Field(default=None, max_length=500)
+
+
 class CreateTokenRequest(BaseModel):
     name: str
     site_id: str | None = None
@@ -636,14 +641,30 @@ def create_sites_router(
             raise HTTPException(status_code=404, detail="JS error record not found")
         return {"error": updated}
 
-    @router.post("/sites/{site_id}/sync-autosite")
-    def trigger_autosite_sync(
+    @router.post("/sites/{site_id}/releases", status_code=201)
+    def create_site_release(
         site_id: str,
+        body: CreateReleaseRequest,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
         require_site_access(site_id, user, write=True)
-        count = sync_telemetry_to_autosite_hub(repo, settings)
-        return {"synced_rows": count}
+        _require_write_token(user)
+        release = repo.record_release(
+            site_id=site_id,
+            release_tag=body.release_tag.strip(),
+            note=body.note.strip() if body.note and body.note.strip() else None,
+        )
+        return {"release": release}
+
+    @router.post("/sites/{site_id}/sync-autosite")
+    def trigger_autosite_sync(
+        site_id: str,
+        days: int = Query(default=2, ge=1, le=30),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=True)
+        count = sync_telemetry_to_autosite_hub(repo, settings, days_back=days)
+        return {"synced_rows": count, "days": days}
 
     # ---------------- Realtime, Geo Map, Session Timeline ----------------
 

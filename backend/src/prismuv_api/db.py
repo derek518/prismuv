@@ -24,6 +24,49 @@ _ALLOWED_PERIODS: dict[str, tuple[timedelta, str]] = {
 }
 
 
+_TOOL_LOCALES = {"en", "es", "ja", "de", "pt", "fr"}
+_NON_TOOL_ROOT_SLUGS = {
+    "about",
+    "privacy",
+    "terms",
+    "contact",
+    "methodology",
+    "editorial-policy",
+    "category",
+    "reveal",
+    "docs",
+    "pricing",
+    "login",
+    "app",
+    "vs",
+    "settings",
+    "billing",
+    "sitemap.xml",
+    "robots.txt",
+    "llms.txt",
+    "ads.txt",
+}
+
+
+def _extract_tool_slug(path: str) -> str | None:
+    clean = str(path or "").split("?", 1)[0].split("#", 1)[0].strip("/")
+    if not clean:
+        return None
+    segments = [seg.strip() for seg in clean.split("/") if seg.strip()]
+    if not segments:
+        return None
+    if segments[0].lower() in _TOOL_LOCALES:
+        segments = segments[1:]
+    if not segments:
+        return None
+    head = segments[0].lower()
+    if head in {"tools", "convert", "embed"} and len(segments) >= 2:
+        return segments[1]
+    if len(segments) == 1 and head not in _NON_TOOL_ROOT_SLUGS:
+        return segments[0]
+    return None
+
+
 def generate_edge_secret() -> str:
     return f"pve_{secrets.token_hex(16)}"
 
@@ -1859,26 +1902,110 @@ class PrismRepository:
             conn.commit()
             return len(clusters)
 
-    def get_autosite_sync_rows(self, metric_date: date | None = None) -> list[dict[str, Any]]:
-        target_day = metric_date or datetime.now(timezone.utc).date()
+    def record_release(self, site_id: str, release_tag: str, note: str | None = None) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO releases (site_id, release_tag, note, deployed_at)
+                VALUES (%s, %s, %s, NOW())
+                ON CONFLICT (site_id, release_tag) DO UPDATE SET
+                    note = COALESCE(EXCLUDED.note, releases.note),
+                    deployed_at = NOW()
+                RETURNING id, site_id, release_tag, note, deployed_at
+                """,
+                (site_id, release_tag, note),
+            ).fetchone()
+            conn.commit()
+            return dict(row)
+
+    def get_autosite_sync_rows(self, metric_date: date | None = None, days_back: int = 2) -> list[dict[str, Any]]:
+        if metric_date is not None:
+            start_day = metric_date
+            end_day = metric_date
+        else:
+            end_day = datetime.now(timezone.utc).date()
+            start_day = end_day - timedelta(days=max(1, int(days_back)) - 1)
+
+        cta_events = (
+            "tool_download_clicked",
+            "pro_cta_clicked",
+            "cta_click",
+            "embed_code_copied",
+            "share_link_copied",
+            "summary_copied",
+            "share_card_downloaded",
+            "csv_exported",
+            "copy_1line_js",
+            "affiliate_click",
+            "reveal_opened",
+        )
+
         with self.pool.connection() as conn:
             rows = conn.execute(
                 """
                 SELECT s.site_id, s.domains, s.primary_goal_event,
+                       (e.ts AT TIME ZONE 'UTC')::date AS metric_date,
                        e.path,
                        COUNT(DISTINCT e.visitor_id) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean')::int AS real_uv,
                        COUNT(*) FILTER (WHERE e.event = s.primary_goal_event AND e.verdict = 'clean')::int AS tool_runs,
-                       COUNT(*) FILTER (WHERE e.event IN ('tool_download_clicked', 'pro_cta_clicked') AND e.verdict = 'clean')::int AS cta_clicks
+                       COUNT(*) FILTER (WHERE e.event = ANY(%s) AND e.verdict = 'clean')::int AS cta_clicks,
+                       COUNT(DISTINCT e.visitor_id) FILTER (WHERE e.verdict = 'clean' AND COALESCE(e.ai_ref_source, '') <> '')::int AS ai_ref_uv,
+                       COALESCE(SUM(e.revenue_usd) FILTER (WHERE e.verdict = 'clean'), 0)::float AS revenue_usd
                 FROM sites s
                 JOIN events e ON e.site_id = s.site_id
                 WHERE s.autosite_sync_enabled = TRUE
                   AND s.status = 'active'
-                  AND e.ts >= %s::timestamptz
+                  AND e.ts >= %s::date::timestamptz
                   AND e.ts < (%s::date + INTERVAL '1 day')::timestamptz
-                GROUP BY s.site_id, s.domains, s.primary_goal_event, e.path
+                GROUP BY s.site_id, s.domains, s.primary_goal_event, (e.ts AT TIME ZONE 'UTC')::date, e.path
                 """,
-                (target_day, target_day),
+                (list(cta_events), start_day, end_day),
             ).fetchall()
+
+            custom_rows = conn.execute(
+                """
+                SELECT e.site_id,
+                       (e.ts AT TIME ZONE 'UTC')::date AS metric_date,
+                       e.path,
+                       e.event,
+                       COUNT(*)::int AS cnt
+                FROM sites s
+                JOIN events e ON e.site_id = s.site_id
+                WHERE s.autosite_sync_enabled = TRUE
+                  AND s.status = 'active'
+                  AND e.verdict = 'clean'
+                  AND e.event <> 'pageview'
+                  AND e.ts >= %s::date::timestamptz
+                  AND e.ts < (%s::date + INTERVAL '1 day')::timestamptz
+                GROUP BY e.site_id, (e.ts AT TIME ZONE 'UTC')::date, e.path, e.event
+                """,
+                (start_day, end_day),
+            ).fetchall()
+            custom_map: dict[tuple[str, date, str], dict[str, int]] = {}
+            for cr in custom_rows:
+                key = (cr["site_id"], cr["metric_date"], cr["path"])
+                custom_map.setdefault(key, {})[str(cr["event"])] = int(cr["cnt"] or 0)
+
+            crawl_rows = conn.execute(
+                """
+                SELECT c.site_id,
+                       (c.ts AT TIME ZONE 'UTC')::date AS metric_date,
+                       c.path,
+                       COUNT(*)::int AS edge_ai_crawls
+                FROM sites s
+                JOIN edge_crawls c ON c.site_id = s.site_id
+                WHERE s.autosite_sync_enabled = TRUE
+                  AND s.status = 'active'
+                  AND c.ts >= %s::date::timestamptz
+                  AND c.ts < (%s::date + INTERVAL '1 day')::timestamptz
+                GROUP BY c.site_id, (c.ts AT TIME ZONE 'UTC')::date, c.path
+                """,
+                (start_day, end_day),
+            ).fetchall()
+            crawl_map = {
+                (cr["site_id"], cr["metric_date"], cr["path"]): int(cr["edge_ai_crawls"] or 0)
+                for cr in crawl_rows
+            }
 
             err_rows = conn.execute(
                 """
@@ -1891,21 +2018,29 @@ class PrismRepository:
             err_map = {(r["site_id"], r["path"]): int(r["js_errors"]) for r in err_rows}
 
         out = []
+        seen_keys: set[tuple[str, date, str]] = set()
         for r in rows:
+            m_date = r["metric_date"]
             domains = r["domains"] or []
             primary_dom = domains[0] if domains else r["site_id"]
             page_url = f"https://{primary_dom}{r['path']}"
-            slug = r["path"].split("/tools/")[-1].split("/")[0] if "/tools/" in r["path"] else None
+            key = (r["site_id"], m_date, r["path"])
+            seen_keys.add(key)
             out.append(
                 {
-                    "metric_date": target_day.isoformat(),
+                    "metric_date": m_date.isoformat(),
                     "site_id": r["site_id"],
-                    "slug": slug,
+                    "site_key": r["site_id"],
+                    "slug": _extract_tool_slug(r["path"]),
                     "page_url": page_url,
                     "real_uv": int(r["real_uv"] or 0),
                     "tool_runs": int(r["tool_runs"] or 0),
                     "cta_clicks": int(r["cta_clicks"] or 0),
                     "js_errors": err_map.get((r["site_id"], r["path"]), 0),
+                    "edge_ai_crawls": crawl_map.get(key, 0),
+                    "ai_ref_uv": int(r["ai_ref_uv"] or 0),
+                    "revenue_usd": round(float(r["revenue_usd"] or 0.0), 4),
+                    "custom_events": custom_map.get(key, {}),
                 }
             )
         return out

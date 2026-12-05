@@ -93,11 +93,18 @@ def refresh_daily_keyword_snapshots(repo: PrismRepository) -> int:
     return total_checked
 
 
-def sync_telemetry_to_autosite_hub(repo: PrismRepository, settings: Settings) -> int:
+def sync_telemetry_to_autosite_hub(
+    repo: PrismRepository,
+    settings: Settings,
+    days_back: int = 2,
+) -> int:
     hub_url = settings.autosite_hub_url.strip().rstrip("/")
     if not hub_url:
         return 0
-    rows = repo.get_autosite_sync_rows()
+    try:
+        rows = repo.get_autosite_sync_rows(days_back=days_back)
+    except TypeError:
+        rows = repo.get_autosite_sync_rows()
     if not rows:
         return 0
     headers = {"Content-Type": "application/json"}
