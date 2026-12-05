@@ -3468,6 +3468,16 @@ def test_llms_full_txt_and_machine_docs_endpoints(tmp_path: Path) -> None:
         ):
             assert new_path in r_full.text
 
+        h_idx = client.head("/llms.txt")
+        assert h_idx.status_code == 200
+        assert "text/markdown" in h_idx.headers.get("content-type", "")
+        assert "s-maxage=86400" in h_idx.headers.get("cache-control", "")
+
+        h_full = client.head("/llms-full.txt")
+        assert h_full.status_code == 200
+        assert "text/markdown" in h_full.headers.get("content-type", "")
+        assert "s-maxage=86400" in h_full.headers.get("cache-control", "")
+
 
 def test_schema_checker_and_geo_authority_diagnostics(tmp_path: Path) -> None:
     from unittest.mock import patch
