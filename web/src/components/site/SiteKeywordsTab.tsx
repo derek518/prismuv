@@ -1,32 +1,12 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import {
-  AlertTriangle,
-  Bot,
-  CheckCircle2,
-  Download,
-  ExternalLink,
-  Globe2,
-  Link2,
-  Plus,
-  RefreshCw,
-  Search,
-  Sparkles,
-  Trash2,
-  TrendingUp,
-  Unplug,
-  XCircle,
-} from 'lucide-react';
-import { useI18n } from '@/components/I18nProvider';
-import { AiVisibilityPanel } from '@/components/site/AiVisibilityPanel';
+import { Bot, ExternalLink, Globe2, Link2, Plus, RefreshCw, Search, TrendingUp, Unplug } from 'lucide-react';
+import { ConfirmActionButton } from '@/components/ConfirmActionButton';
 import { SearchGeoTrendChart } from '@/components/site/SearchGeoTrendChart';
-import { SitemapAuditPanel } from '@/components/site/SitemapAuditPanel';
-import { apiFetch, csvExportUrl, formatCompact, formatRelativeTime } from '@/lib/api';
+import { useI18n } from '@/components/I18nProvider';
+import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
 import type {
-  CrawlersResponse,
-  GeoAuditRecord,
-  GeoTrendResponse,
   GscQueryRow,
   KeywordHistoryResponse,
   KeywordSuggestion,
@@ -36,10 +16,9 @@ import type {
   SiteKeywordRow,
 } from '@/lib/types';
 
-interface SiteGeoTabProps {
+interface SiteKeywordsTabProps {
   site: SiteConfig;
   period: PeriodKey;
-  crawlers: CrawlersResponse | null;
 }
 
 function scoreTone(score: number): string {
@@ -68,9 +47,8 @@ function gscPropertyMatchesDomains(propertyUrl: string, domains: string[]): bool
   });
 }
 
-export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
+export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
   const { lang, tr } = useI18n();
-  const defaultDomain = site.domains[0] || '';
 
   const [kwView, setKwView] = useState<'tracked' | 'gsc'>('tracked');
   const [intelStatus, setIntelStatus] = useState<SearchIntelStatus | null>(null);
@@ -85,28 +63,16 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
   const [kwNotice, setKwNotice] = useState('');
   const [busyAction, setBusyAction] = useState('');
 
-  const [auditUrl, setAuditUrl] = useState(defaultDomain ? `https://${defaultDomain}/` : '');
-  const [audits, setAudits] = useState<GeoAuditRecord[]>([]);
-  const [selectedAuditId, setSelectedAuditId] = useState('');
-  const [auditing, setAuditing] = useState(false);
-  const [auditErr, setAuditErr] = useState('');
   const [selectedKeywordId, setSelectedKeywordId] = useState('');
   const [kwHistory, setKwHistory] = useState<KeywordHistoryResponse | null>(null);
-  const [geoTrend, setGeoTrend] = useState<GeoTrendResponse | null>(null);
 
-  const loadGeoState = async () => {
-    const [stRes, aRes, kRes, gRes, gtRes] = await Promise.all([
+  const loadKeywordsState = async () => {
+    const [stRes, kRes, gRes] = await Promise.all([
       apiFetch<SearchIntelStatus>(`/v1/sites/${site.site_id}/search-intel/status`),
-      apiFetch<{ audits: GeoAuditRecord[] }>(`/v1/sites/${site.site_id}/geo/audits`),
       apiFetch<{ keywords: SiteKeywordRow[] }>(`/v1/sites/${site.site_id}/keywords?period=${period}`),
       apiFetch<{ queries: GscQueryRow[] }>(`/v1/sites/${site.site_id}/gsc/queries?limit=100`),
-      apiFetch<GeoTrendResponse>(`/v1/sites/${site.site_id}/geo/trend?days=90`).catch(() => null),
     ]);
     setIntelStatus(stRes);
-    setAudits(aRes.audits || []);
-    if ((aRes.audits || []).length > 0) {
-      setSelectedAuditId((prev) => (aRes.audits.some((a) => a.id === prev) ? prev : aRes.audits[0].id));
-    }
     const kwList = kRes.keywords || [];
     setKeywords(kwList);
     if (kwList.length > 0) {
@@ -116,33 +82,39 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
       setKwHistory(null);
     }
     setGscQueries(gRes.queries || []);
-    setGeoTrend(gtRes);
   };
 
   useEffect(() => {
-    if (!selectedKeywordId) return;
+    if (!selectedKeywordId) {
+      setKwHistory(null);
+      return;
+    }
+    let active = true;
     apiFetch<KeywordHistoryResponse>(`/v1/sites/${site.site_id}/keywords/${selectedKeywordId}/history?days=90`)
-      .then((res) => setKwHistory(res))
-      .catch(() => setKwHistory(null));
+      .then((res) => {
+        if (active) setKwHistory(res);
+      })
+      .catch(() => {
+        if (active) setKwHistory(null);
+      });
+    return () => {
+      active = false;
+    };
   }, [site.site_id, selectedKeywordId]);
 
   useEffect(() => {
-    setAuditUrl(defaultDomain ? `https://${defaultDomain}/` : '');
     try {
       const qs = new URLSearchParams(window.location.search);
       const gOk = qs.get('gsc');
       const gErr = qs.get('gsc_error');
       if (gOk === 'connected') {
         setKwView('gsc');
-        setGscBanner({
-          kind: 'ok',
-          text: tr('Google Search Console connected & synced.', 'Google Search Console 授权连接并同步成功！'),
-        });
+        setGscBanner({ kind: 'ok', text: tr('Google Search Console connected & synced.', 'Google Search Console 授权连接并同步成功！') });
       } else if (gOk === 'no_match') {
         setGscBanner({
           kind: 'err',
           text: tr(
-            'Google account connected, but no verified Search Console property matched this site domain yet. Verify your domain in Google Search Console or select a property manually.',
+            'Google account connected, but no verified Search Console property matched this site domain yet.',
             '已连接 Google 账号，但名下暂无与当前站点域名匹配的已验证 GSC 资源；请先在 Search Console 完成验证，或手动选择资源。'
           ),
         });
@@ -162,19 +134,19 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
         });
       }
     } catch {}
-    loadGeoState().catch(() => {});
-  }, [site.site_id, period, defaultDomain]);
+    loadKeywordsState().catch(() => {});
+  }, [site.site_id, period]);
 
   const pullRankedKeywords = async () => {
     setBusyAction('pull');
     setKwNotice('');
     try {
-      const res = await apiFetch<{ domain: string; fetched: number; saved: number; cost_usd: number; keywords: SiteKeywordRow[] }>(
+      const res = await apiFetch<{ domain: string; fetched: number; cost_usd: number; keywords: SiteKeywordRow[] }>(
         `/v1/sites/${site.site_id}/keywords/pull-ranked`,
         { method: 'POST', body: JSON.stringify({ limit: 30, country: 'US' }) }
       );
       setKeywords(res.keywords || []);
-      await loadGeoState();
+      await loadKeywordsState();
       setKwNotice(
         res.fetched > 0
           ? tr(
@@ -182,8 +154,8 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
               `已通过 DataForSEO 拉取 ${res.domain} 当前在 Google 有排名的 ${res.fetched} 个词（本次成本 $${res.cost_usd.toFixed(4)}）。`
             )
           : tr(
-              `DataForSEO has 0 indexed Top-100 keywords for ${res.domain} yet (typical for new sites). Add seed keywords below or connect GSC.`,
-              `DataForSEO 暂未收录 ${res.domain} 的 Google 前 100 名词（新站常见现象），可下方点击「自动挖掘页面词」或连接 GSC 查看真实曝光词。`
+              `DataForSEO has 0 indexed Top-100 keywords for ${res.domain} yet. Add seed keywords below or connect GSC.`,
+              `DataForSEO 暂未收录 ${res.domain} 的 Google 前 100 名词，可下方点击「提取页面核心词」或连接 GSC 查看真实曝光词。`
             )
       );
     } catch (err: unknown) {
@@ -197,16 +169,16 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
     setBusyAction('enrich');
     setKwNotice('');
     try {
-      const res = await apiFetch<{ volume_enriched: number; serp_checked: number; cost_usd: number; keywords: SiteKeywordRow[] }>(
+      const res = await apiFetch<{ volume_enriched: number; serp_checked: number; keywords: SiteKeywordRow[] }>(
         `/v1/sites/${site.site_id}/keywords/enrich`,
         { method: 'POST', body: JSON.stringify({ limit: 10, country: 'US' }) }
       );
       setKeywords(res.keywords || []);
-      await loadGeoState();
+      await loadKeywordsState();
       setKwNotice(
         tr(
-          `Updated ${res.volume_enriched} search volumes/CPC (DataForSEO) & ${res.serp_checked} live Google SERP ranks (Serper).`,
-          `已刷新 ${res.volume_enriched} 个词的月搜索量与 CPC 单价（DataForSEO），并实时检测 ${res.serp_checked} 个 Google 当前排名（Serper）。`
+          `Updated ${res.volume_enriched} search volumes/CPC & ${res.serp_checked} live Google SERP ranks.`,
+          `已刷新 ${res.volume_enriched} 个词的月搜索量与 CPC 单价，并实时检测 ${res.serp_checked} 个 Google 当前排名。`
         )
       );
     } catch (err: unknown) {
@@ -225,7 +197,7 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
         { method: 'POST' }
       );
       setGscQueries(res.queries || []);
-      await loadGeoState();
+      await loadKeywordsState();
       setKwView('gsc');
       setGscBanner({
         kind: 'ok',
@@ -252,7 +224,7 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
         body: JSON.stringify({ property_url: propUrl }),
       });
       setGscQueries(res.queries || []);
-      await loadGeoState();
+      await loadKeywordsState();
     } catch (err: unknown) {
       setGscBanner({ kind: 'err', text: err instanceof Error ? err.message : 'Property update failed' });
     } finally {
@@ -262,10 +234,13 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
 
   const disconnectGsc = async () => {
     setBusyAction('gsc-del');
-    await apiFetch(`/v1/sites/${site.site_id}/gsc`, { method: 'DELETE' });
-    setGscQueries([]);
-    await loadGeoState();
-    setBusyAction('');
+    try {
+      await apiFetch(`/v1/sites/${site.site_id}/gsc`, { method: 'DELETE' });
+      setGscQueries([]);
+      await loadKeywordsState();
+    } finally {
+      setBusyAction('');
+    }
   };
 
   const addKeyword = async (e: React.FormEvent) => {
@@ -282,8 +257,8 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
         }),
       });
       setKwInput('');
-      await loadGeoState();
-      setKwNotice(tr('Keyword added. Click "Check Vol / CPC / Rank" to populate live Google metrics.', '关键词已添加，点击上方「查搜索量 / CPC / 实时排名」即可拉取真实数据。'));
+      await loadKeywordsState();
+      setKwNotice(tr('Keyword added. Click "Check Vol / CPC / Rank" to populate live Google metrics.', '关键词已添加，点击「查搜索量 / CPC / 实时排名」即可拉取真实数据。'));
     } catch (err: unknown) {
       setKwNotice(err instanceof Error ? err.message : tr('Add failed', '添加失败'));
     }
@@ -296,7 +271,7 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
         body: JSON.stringify({ keyword: s.keyword, target_path: s.target_path, intent: s.intent }),
       });
       setSuggestions((prev) => prev.filter((x) => x.keyword !== s.keyword));
-      await loadGeoState();
+      await loadKeywordsState();
     } catch (err: unknown) {
       setKwNotice(err instanceof Error ? err.message : tr('Add failed', '添加失败'));
     }
@@ -338,30 +313,15 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
   };
 
   const removeKeyword = async (id: string) => {
-    await apiFetch(`/v1/sites/${site.site_id}/keywords/${id}`, { method: 'DELETE' });
-    setKeywords((prev) => prev.filter((k) => k.id !== id));
-  };
-
-  const activeAudit = audits.find((a) => a.id === selectedAuditId) || audits[0] || null;
-
-  const runAudit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuditing(true);
-    setAuditErr('');
     try {
-      const res = await apiFetch<{ audit: GeoAuditRecord }>(`/v1/sites/${site.site_id}/geo/audit`, {
-        method: 'POST',
-        body: JSON.stringify({ url: auditUrl.trim() || undefined }),
-      });
-      setAudits((prev) => [res.audit, ...prev]);
-      setSelectedAuditId(res.audit.id);
-      apiFetch<GeoTrendResponse>(`/v1/sites/${site.site_id}/geo/trend?days=90`)
-        .then((gt) => setGeoTrend(gt))
-        .catch(() => {});
+      await apiFetch(`/v1/sites/${site.site_id}/keywords/${id}`, { method: 'DELETE' });
+      const remaining = keywords.filter((k) => k.id !== id);
+      setKeywords(remaining);
+      if (selectedKeywordId === id) {
+        setSelectedKeywordId(remaining[0]?.id || '');
+      }
     } catch (err: unknown) {
-      setAuditErr(err instanceof Error ? err.message : tr('Audit failed', '体检请求失败'));
-    } finally {
-      setAuditing(false);
+      setKwNotice(err instanceof Error ? err.message : tr('Delete failed', '删除失败'));
     }
   };
 
@@ -374,7 +334,6 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
 
   return (
     <div className="space-y-6">
-      {/* 1. Real Search Keywords, Volume/CPC, Live Google Rank & GSC Incoming Queries */}
       <section className="panel space-y-5 overflow-hidden p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
           <div>
@@ -407,46 +366,24 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
           )}
         </div>
 
-        {/* Action Toolbar: DataForSEO + Serper + GSC */}
+        {/* Action Toolbar */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={!!busyAction}
-              onClick={pullRankedKeywords}
-              className="btn-primary text-[12px]"
-            >
+            <button type="button" disabled={!!busyAction} onClick={pullRankedKeywords} className="btn-primary text-[12px]">
               <Globe2 className="h-3.5 w-3.5" />
               {busyAction === 'pull'
                 ? tr('Pulling Domain Ranks...', '正在拉取域名排名词...')
                 : tr('Pull Ranked Keywords (DataForSEO)', '拉取域名已排名词 (DataForSEO)')}
             </button>
-            <button
-              type="button"
-              disabled={!!busyAction || keywords.length === 0}
-              onClick={enrichKeywords}
-              className="btn-secondary text-[12px]"
-            >
+            <button type="button" disabled={!!busyAction || keywords.length === 0} onClick={enrichKeywords} className="btn-secondary text-[12px]">
               <Search className="h-3.5 w-3.5" />
-              {busyAction === 'enrich'
-                ? tr('Querying Vol/CPC/SERP...', '查询搜索量与排名...')
-                : tr('Check Vol / CPC / Rank', '查搜索量 / CPC / 实时排名')}
+              {busyAction === 'enrich' ? tr('Querying Vol/CPC/SERP...', '查询搜索量与排名...') : tr('Check Vol / CPC / Rank', '查搜索量 / CPC / 实时排名')}
             </button>
-            <button
-              type="button"
-              disabled={!!busyAction || keywords.length === 0}
-              onClick={checkAllKeywords}
-              className="btn-secondary text-[12px]"
-            >
+            <button type="button" disabled={!!busyAction || keywords.length === 0} onClick={checkAllKeywords} className="btn-secondary text-[12px]">
               <RefreshCw className={`h-3.5 w-3.5 ${busyAction === 'check-page' ? 'animate-spin' : ''}`} />
               {tr('Check On-Page', '页面标题体检')}
             </button>
-            <button
-              type="button"
-              disabled={!!busyAction}
-              onClick={discoverKeywords}
-              className="btn-secondary text-[12px]"
-            >
+            <button type="button" disabled={!!busyAction} onClick={discoverKeywords} className="btn-secondary text-[12px]">
               <Bot className="h-3.5 w-3.5" />
               {busyAction === 'discover' ? tr('Scanning...', '扫描中...') : tr('Extract Page Terms', '提取页面核心词')}
             </button>
@@ -486,15 +423,15 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
                   <RefreshCw className={`h-3.5 w-3.5 ${busyAction === 'gsc-sync' ? 'animate-spin' : ''}`} />
                   {tr('Sync GSC Queries', '同步进站词')}
                 </button>
-                <button
-                  type="button"
+                <ConfirmActionButton
+                  compact
                   disabled={!!busyAction}
-                  onClick={disconnectGsc}
+                  onConfirm={disconnectGsc}
+                  icon={<Unplug className="h-3.5 w-3.5 shrink-0" />}
+                  ariaLabel={tr('Disconnect GSC', '断开 GSC 授权')}
                   title={tr('Disconnect GSC', '断开 GSC 授权')}
-                  className="rounded border border-[var(--border-hairline)] px-2.5 py-1.5 text-[12px] text-[var(--ink-muted)] hover:text-[var(--spec-bot)]"
-                >
-                  <Unplug className="h-3.5 w-3.5" />
-                </button>
+                  confirmLabel={tr('Disconnect?', '确认断开?')}
+                />
               </>
             )}
           </div>
@@ -528,12 +465,12 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
             <span>
               {!intelStatus.gsc.property_url
                 ? tr(
-                    `No verified GSC property matches ${site.domains[0] || site.site_id} yet. Verify ownership in Google Search Console first so unrelated domains are never mixed into your reports.`,
-                    `当前 Google 账号下尚未验证 ${site.domains[0] || site.site_id} 对应的 GSC 资源，系统已阻止自动绑定其他域名，以免污染关键词与 Copilot 建议。`
+                    `No verified GSC property matches ${site.domains[0] || site.site_id} yet.`,
+                    `当前 Google 账号下尚未验证 ${site.domains[0] || site.site_id} 对应的 GSC 资源，系统已阻止自动绑定其他域名。`
                   )
                 : tr(
-                    `Selected GSC property (${intelStatus.gsc.property_url}) does not match ${site.domains[0] || site.site_id}. Switch to a matching property or disconnect.`,
-                    `当前选中的 GSC 资源（${intelStatus.gsc.property_url}）与站点域名 ${site.domains[0] || site.site_id} 不匹配，请切换到对应域名或先断开连接。`
+                    `Selected GSC property (${intelStatus.gsc.property_url}) does not match ${site.domains[0] || site.site_id}.`,
+                    `当前选中的 GSC 资源（${intelStatus.gsc.property_url}）与站点域名 ${site.domains[0] || site.site_id} 不匹配。`
                   )}
             </span>
             <a
@@ -550,7 +487,6 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
 
         {kwNotice && <div className="text-[12.5px] font-medium text-[var(--spec-human)]">{kwNotice}</div>}
 
-        {/* Inner View Switcher: Tracked SERP Keywords vs GSC Real Incoming Queries */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
             <button
@@ -617,7 +553,7 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
             {suggestions.length > 0 && (
               <div className="space-y-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3">
                 <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  {tr('Extracted from site pages (click to track, then click "Check Vol / CPC / Rank"):', '从网站页面提取的候选词（点击加入追踪后，再点「查搜索量/排名」）：')}
+                  {tr('Extracted from site pages (click to track):', '从网站页面提取的候选词（点击加入追踪）：')}
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {suggestions.map((s) => (
@@ -663,7 +599,14 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
                     keywords.map((k) => (
                       <tr
                         key={k.id}
+                        tabIndex={0}
                         onClick={() => setSelectedKeywordId(k.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            setSelectedKeywordId(k.id);
+                          }
+                        }}
                         className={`cursor-pointer transition-colors hover:bg-[var(--bg-inset)] ${
                           selectedKeywordId === k.id ? 'bg-[var(--bg-inset)]/80' : ''
                         }`}
@@ -737,15 +680,13 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
                           <span className="ml-1 font-mono text-[11px] text-[var(--spec-human)]">({k.conversion_rate}%)</span>
                         </td>
                         <td className="tabular px-3 py-2.5 text-right font-mono">{k.ai_crawl_hits}</td>
-                        <td className="px-3 py-2.5 text-right">
-                          <button
-                            type="button"
-                            aria-label={`Delete ${k.keyword}`}
-                            onClick={() => removeKeyword(k.id)}
-                            className="rounded p-1.5 text-[var(--ink-muted)] hover:bg-[var(--spec-bot-soft)] hover:text-[var(--spec-bot)]"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
+                        <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                          <ConfirmActionButton
+                            compact
+                            ariaLabel={tr(`Delete keyword ${k.keyword}`, `删除关键词 ${k.keyword}`)}
+                            confirmLabel={tr('Confirm?', '确认?')}
+                            onConfirm={() => removeKeyword(k.id)}
+                          />
                         </td>
                       </tr>
                     ))
@@ -798,8 +739,8 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
                   <tr>
                     <td colSpan={6} className="px-4 py-6 text-center text-[var(--ink-muted)]">
                       {intelStatus?.gsc.connected
-                        ? tr('No Search Console queries synced for this property yet. Click "Sync GSC Queries".', '当前资源暂未拉取到搜索词数据（或站点刚接入 GSC 尚无曝光），可点击右上角「同步进站词」。')
-                        : tr('Click "Connect Google Search Console" above to import real Google queries, clicks, impressions, and CTR.', '点击右上角「连接 Google Search Console」授权站点后，即可每天自动同步用户真实搜索进站的查询词、曝光与点击。')}
+                        ? tr('No Search Console queries synced for this property yet. Click "Sync GSC Queries".', '当前资源暂未拉取到搜索词数据，可点击右上角「同步进站词」。')
+                        : tr('Click "Connect Google Search Console" above to import real Google queries, clicks, impressions, and CTR.', '点击右上角「连接 Google Search Console」授权站点后即可同步真实进站查询词。')}
                     </td>
                   </tr>
                 ) : (
@@ -832,242 +773,6 @@ export function SiteGeoTab({ site, period, crawlers }: SiteGeoTabProps) {
           </div>
         )}
       </section>
-
-      {/* 2. Live GEO Citability & AI Readiness Auditor */}
-      <section className="panel space-y-5 p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
-          <div>
-            <h2 className="flex items-center gap-2 text-[16px] font-semibold">
-              <Sparkles className="h-4 w-4 text-[var(--spec-crawler)]" />
-              {tr('Live GEO Citability & AI Readiness Auditor', 'GEO 可引用度与大模型收录自动体检')}
-            </h2>
-            <p className="mt-1 text-[13px] text-[var(--ink-secondary)]">
-              {tr(
-                'Audits SSR content density, robots.txt AI crawler access, /llms.txt, JSON-LD schema, and live AI referral telemetry.',
-                '实时抓取目标页面 HTML、robots.txt AI 爬虫策略、/llms.txt 与 JSON-LD 结构化数据，叠加 PrismUV 真实 AI 引流给出 100 分诊断。'
-              )}
-            </p>
-          </div>
-          {activeAudit && (
-            <div className="text-right">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                {tr('GEO Score', 'GEO 综合评分')}
-              </div>
-              <div className={`font-display tabular text-[2rem] font-bold leading-none ${scoreTone(activeAudit.overall_score)}`}>
-                {activeAudit.overall_score}
-                <span className="text-[13px] font-normal text-[var(--ink-muted)]">/100</span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <form onSubmit={runAudit} className="flex flex-wrap items-center gap-2.5">
-          <input
-            value={auditUrl}
-            onChange={(e) => setAuditUrl(e.target.value)}
-            placeholder={defaultDomain ? `https://${defaultDomain}/` : 'https://example.com/'}
-            aria-label={tr('Target URL for GEO audit', '要体检的网页地址')}
-            className="min-h-[42px] min-w-[240px] flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px]"
-          />
-          <button type="submit" disabled={auditing} className="btn-primary min-h-[42px] text-[12.5px]">
-            <Search className="h-3.5 w-3.5" />
-            {auditing ? tr('Auditing Live URL...', '正在抓取诊断...') : tr('Run GEO Audit', '运行 GEO 体检')}
-          </button>
-          {audits.length > 1 && (
-            <select
-              aria-label={tr('Select historical audit', '历史体检记录')}
-              value={activeAudit?.id || ''}
-              onChange={(e) => setSelectedAuditId(e.target.value)}
-              className="min-h-[42px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12px]"
-            >
-              {audits.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.path} · {a.overall_score}/100 ({new Date(a.created_at).toLocaleDateString()})
-                </option>
-              ))}
-            </select>
-          )}
-        </form>
-
-        {auditErr && (
-          <div className="rounded-md border border-rose-500/40 bg-[var(--spec-bot-soft)] px-3.5 py-2 text-[12.5px] text-[var(--spec-bot)]">
-            {auditErr}
-          </div>
-        )}
-
-        {!activeAudit ? (
-          <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-6 text-center text-[13px] text-[var(--ink-muted)]">
-            {tr(
-              'No GEO audit recorded yet for this site. Click "Run GEO Audit" to inspect live AI citability and remediation steps.',
-              '当前站点尚无 GEO 诊断记录，点击上方「运行 GEO 体检」即可生成完整报告与优先改造建议。'
-            )}
-          </div>
-        ) : (
-          <div className="space-y-5">
-            <div className="grid grid-cols-2 divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-              {(
-                [
-                  [tr('AI Access', 'AI 抓取准入'), activeAudit.access_score],
-                  [tr('Schema & Meta', 'Schema 与元数据'), activeAudit.schema_score],
-                  [tr('SSR Citability', '文本可引用密度'), activeAudit.citability_score],
-                  [tr('Observed Signal', '真实 AI 引流信号'), activeAudit.signal_score],
-                ] as const
-              ).map(([label, val]) => (
-                <div key={label} className="space-y-1.5 p-3.5">
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="text-[var(--ink-muted)]">{label}</span>
-                    <span className="tabular font-mono font-semibold">{val}/25</span>
-                  </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-[var(--bg-inset)]">
-                    <div
-                      className="h-full rounded-full bg-[var(--spec-crawler)]"
-                      style={{ width: `${Math.min(100, Math.round((val / 25) * 100))}%` }}
-                    />
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2 text-[12px]">
-              <span className="font-semibold text-[var(--ink-secondary)]">{tr('robots.txt:', '爬虫权限:')}</span>
-              {Object.entries(activeAudit.bot_access || {}).map(([bot, st]) => (
-                <span
-                  key={bot}
-                  className={`rounded px-2 py-0.5 font-mono text-[11px] font-medium ${
-                    st === 'blocked'
-                      ? 'bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]'
-                      : 'bg-[var(--spec-human-soft)] text-[var(--spec-human)]'
-                  }`}
-                >
-                  {bot}: {st === 'blocked' ? 'BLOCKED' : 'ALLOW'}
-                </span>
-              ))}
-              {activeAudit.schema_types.length > 0 && (
-                <>
-                  <span className="ml-2 font-semibold text-[var(--ink-secondary)]">JSON-LD:</span>
-                  {activeAudit.schema_types.map((t) => (
-                    <span key={t} className="rounded bg-[var(--spec-crawler-soft)] px-2 py-0.5 font-mono text-[11px] text-[var(--spec-crawler)]">
-                      {t}
-                    </span>
-                  ))}
-                </>
-              )}
-            </div>
-
-            <div className="grid gap-5 lg:grid-cols-2">
-              <div className="divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] text-[12.5px]">
-                <div className="bg-[var(--bg-inset)] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  {tr('12-Point Diagnostic Breakdown', '12 项细粒度检查结果')}
-                </div>
-                {(activeAudit.checks || []).map((c) => (
-                  <div key={c.id} className="flex items-start gap-2.5 px-3.5 py-2.5">
-                    {c.status === 'pass' ? (
-                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-[var(--spec-human)]" />
-                    ) : c.status === 'warn' ? (
-                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--spec-suspect)]" />
-                    ) : (
-                      <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--spec-bot)]" />
-                    )}
-                    <div className="min-w-0">
-                      <div className="font-semibold text-[var(--ink-primary)]">{c.label}</div>
-                      <div className="break-words text-[var(--ink-secondary)]">{c.detail}</div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-
-              <div className="divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] text-[12.5px]">
-                <div className="bg-[var(--bg-inset)] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  {tr('Prioritized Optimization Plan', '优先优化建议清单')}
-                </div>
-                {(activeAudit.recommendations || []).length === 0 ? (
-                  <div className="p-4 text-[var(--spec-human)]">
-                    {tr('All key GEO & AI readiness checks passed.', '全部核心 GEO 与 AI 抓取检查均已通过！')}
-                  </div>
-                ) : (
-                  (activeAudit.recommendations || []).map((r, i) => (
-                    <div key={`${r.title}-${i}`} className="space-y-1 px-3.5 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`rounded px-1.5 py-0.5 font-mono text-[10.5px] font-bold uppercase ${
-                            r.priority === 'high'
-                              ? 'bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]'
-                              : r.priority === 'medium'
-                              ? 'bg-[var(--spec-suspect-soft)] text-[var(--spec-suspect)]'
-                              : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'
-                          }`}
-                        >
-                          {r.priority}
-                        </span>
-                        <span className="font-semibold text-[var(--ink-primary)]">{r.title}</span>
-                      </div>
-                      <div className="text-[11.5px] font-medium text-[var(--spec-crawler)]">{r.impact}</div>
-                      <div className="text-[var(--ink-secondary)]">{r.action}</div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {geoTrend && geoTrend.points.length > 0 && (
-              <SearchGeoTrendChart
-                mode="geo"
-                title={tr('90d GEO Citability Score Trend', '90 天 GEO 评分历史变化曲线')}
-                subtitle={tr('Tracks overall score changes across site audits & deployed releases', '追踪每次页面改造与发版后的 GEO 综合评分走势')}
-                geoPoints={geoTrend.points}
-                releases={geoTrend.releases}
-              />
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* 3. Site-Wide /sitemap.xml Batch GEO Audit */}
-      <SitemapAuditPanel site={site} />
-
-      {/* 4. AI Answer Citation & Share-of-Voice Tracker */}
-      <AiVisibilityPanel site={site} />
-
-      {/* 5. Edge AI Crawlers & Human Referrals */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="panel overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
-            <h2 className="text-[15.5px] font-semibold">{tr('Edge AI & Search Crawlers', '边缘 AI 与搜索引擎爬虫')}</h2>
-            <a href={csvExportUrl(site.site_id, 'crawlers', period)} className="btn-secondary text-[12px]">
-              <Download className="h-3.5 w-3.5" />
-              CSV
-            </a>
-          </div>
-          <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
-            {(crawlers?.edge_crawlers || []).map((c) => (
-              <div key={c.crawler} className="flex items-center justify-between px-4 py-2.5">
-                <div>
-                  <div className="font-semibold">{c.crawler}</div>
-                  <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">{c.category} · {c.unique_paths} paths</div>
-                </div>
-                <div className="tabular font-mono font-semibold text-[var(--spec-crawler)]">{c.hits} hits</div>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="panel overflow-hidden">
-          <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
-            <h2 className="text-[15.5px] font-semibold">{tr('AI Engine Human Referrals & Conversions', '大模型引用带来的人类访客与转化')}</h2>
-          </div>
-          <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
-            {(crawlers?.ai_referrals || []).map((r) => (
-              <div key={r.source} className="flex items-center justify-between px-4 py-2.5">
-                <span className="font-semibold capitalize">{r.source}</span>
-                <span className="tabular">
-                  {formatCompact(r.clean_uv)} UV ·{' '}
-                  <span className="font-semibold text-[var(--spec-human)]">{r.conversion_rate}% conv</span>
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
     </div>
   );
 }

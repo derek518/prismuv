@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
 export type PrismLang = 'en' | 'zh';
 
@@ -31,19 +31,27 @@ export function I18nProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
-  const setLang = (next: PrismLang) => {
+  const setLang = useCallback((next: PrismLang) => {
     setLangState(next);
     try {
       localStorage.setItem('prismuv_lang', next);
       document.documentElement.setAttribute('lang', next === 'zh' ? 'zh-CN' : 'en');
     } catch {}
-  };
+  }, []);
 
-  const toggleLang = () => setLang(lang === 'en' ? 'zh' : 'en');
-  const tr = (en: string, zh: string) => (lang === 'zh' ? zh : en);
+  const toggleLang = useCallback(() => {
+    setLang(lang === 'en' ? 'zh' : 'en');
+  }, [lang, setLang]);
+
+  const tr = useCallback((en: string, zh: string) => (lang === 'zh' ? zh : en), [lang]);
+
+  const value = useMemo(
+    () => ({ lang, setLang, toggleLang, tr }),
+    [lang, setLang, toggleLang, tr]
+  );
 
   return (
-    <I18nContext.Provider value={{ lang, setLang, toggleLang, tr }}>
+    <I18nContext.Provider value={value}>
       {children}
     </I18nContext.Provider>
   );

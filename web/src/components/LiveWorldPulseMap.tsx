@@ -60,20 +60,33 @@ export function LiveWorldPulseMap({
   const [selectedCode, setSelectedCode] = useState<string | null>(null);
 
   const mapped = useMemo(() => {
+    const num = (v: unknown) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 0;
+    };
     const valid = countries.filter((c) => COUNTRY_POINTS[c.country]);
-    const topMax = Math.max(...valid.map((c) => c.clean_uv + c.edge_crawls + c.bot_pv), 1);
+    const topMax = Math.max(
+      ...valid.map((c) => num(c.clean_uv) + num(c.edge_crawls) + num(c.bot_pv)),
+      1
+    );
     return valid.map((c, idx) => {
       const meta = COUNTRY_POINTS[c.country];
-      const total = c.clean_uv + c.edge_crawls + c.bot_pv;
+      const cleanUv = num(c.clean_uv);
+      const edgeCrawls = num(c.edge_crawls);
+      const botPv = num(c.bot_pv);
+      const total = cleanUv + edgeCrawls + botPv;
       const radius = 4.2 + (total / topMax) * 8.5;
       return {
         ...c,
+        clean_uv: cleanUv,
+        edge_crawls: edgeCrawls,
+        bot_pv: botPv,
         x: meta.x,
         y: meta.y,
         radius,
         label: lang === 'zh' ? meta.nameZh : meta.nameEn,
         isHub: idx === 0,
-        palette: resolveCountryColors(c),
+        palette: resolveCountryColors({ ...c, clean_uv: cleanUv, edge_crawls: edgeCrawls, bot_pv: botPv }),
       };
     });
   }, [countries, lang]);

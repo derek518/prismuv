@@ -209,7 +209,14 @@ export function LiveTrafficMonitor({ siteId, onSelectSession }: LiveTrafficMonit
                 (data?.recent_events || []).map((ev) => (
                   <tr
                     key={ev.id}
+                    tabIndex={ev.session_id ? 0 : undefined}
                     onClick={() => ev.session_id && onSelectSession?.(ev.session_id)}
+                    onKeyDown={(e) => {
+                      if (ev.session_id && (e.key === 'Enter' || e.key === ' ')) {
+                        e.preventDefault();
+                        onSelectSession?.(ev.session_id);
+                      }
+                    }}
                     className="cursor-pointer transition-colors hover:bg-[var(--bg-inset)]"
                   >
                     <td className="tabular whitespace-nowrap px-4 py-2.5 text-[var(--ink-muted)]">

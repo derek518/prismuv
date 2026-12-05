@@ -3983,5 +3983,67 @@ def test_extract_tool_slug_and_autosite_bridge_endpoints(monkeypatch: Any) -> No
         assert captured["json"]["rows"][0]["custom_events"]["embed_code_copied"] == 2
 
 
+def test_fleet_overview_exposes_verdict_breakdown() -> None:
+    from contextlib import contextmanager
+    from prismuv_api.db import PrismRepository
+
+    class _FakeCursor:
+        def __init__(self, rows):
+            self._rows = rows
+        def fetchall(self):
+            return self._rows
+
+    class _FakeConn:
+        def __init__(self):
+            self.queries: list[str] = []
+        def execute(self, sql: str, params=None):
+            self.queries.append(sql)
+            if "AS crawler_pv" in sql:
+                return _FakeCursor([
+                    {
+                        "site_id": "site-1",
+                        "raw_pv": 100,
+                        "clean_pv": 70,
+                        "crawler_pv": 15,
+                        "suspect_pv": 10,
+                        "bot_pv": 5,
+                        "clean_uv": 50,
+                        "last_event_at": None,
+                        "internal_ref_pv": 5,
+                    }
+                ])
+            return _FakeCursor([])
+
+    fake_conn = _FakeConn()
+
+    class _FakePool:
+        @contextmanager
+        def connection(self):
+            yield fake_conn
+
+    repo = PrismRepository.__new__(PrismRepository)
+    repo.pool = _FakePool()
+    repo.list_sites_for_user = lambda _uid: [
+        {
+            "site_id": "site-1",
+            "name": "Demo",
+            "domains": ["demo.example"],
+            "group_tag": "Default",
+            "adguard_mode": "balanced",
+            "public_share_slug": "demo",
+            "public_share_enabled": False,
+            "primary_goal_event": "tool_run_success",
+        }
+    ]
+    res = repo.get_fleet_overview("user-1", period="7d")
+    assert len(res["sites"]) == 1
+    row = res["sites"][0]
+    assert row["clean_pv"] == 70
+    assert row["crawler_pv"] == 15
+    assert row["suspect_pv"] == 10
+    assert row["bot_pv"] == 5
+    assert row["purity_pct"] == 70.0
+
+
 
 

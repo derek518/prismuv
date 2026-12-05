@@ -31,6 +31,9 @@ export interface FleetSiteRow extends SiteConfig {
   clean_uv: number;
   raw_pv: number;
   clean_pv: number;
+  crawler_pv?: number;
+  suspect_pv?: number;
+  bot_pv?: number;
   purity_pct: number;
   conversion_rate: number;
   conversions: number;

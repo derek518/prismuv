@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -26,12 +26,23 @@ import { useI18n } from '@/components/I18nProvider';
 import { apiFetch } from '@/lib/api';
 import type { SiteConfig, UserProfile } from '@/lib/types';
 
+export type SiteNavGroup = 'analytics' | 'geo' | 'ops';
+
 export interface SiteSubNavItem {
   key: string;
   label: string;
   active: boolean;
   onClick: () => void;
   badge?: string | number;
+  group?: SiteNavGroup;
+  groupLabel?: string;
+}
+
+export interface SiteQuickAction {
+  id: string;
+  label: string;
+  hint: string;
+  run: () => void;
 }
 
 interface AppShellProps {
@@ -39,17 +50,25 @@ interface AppShellProps {
   sites: SiteConfig[];
   activeSiteId?: string;
   siteSubNav?: SiteSubNavItem[];
+  quickActions?: SiteQuickAction[];
   title: string;
   subtitle?: string;
   actions?: React.ReactNode;
   children: React.ReactNode;
 }
 
+const GROUP_ORDER: { id: SiteNavGroup; en: string; zh: string }[] = [
+  { id: 'analytics', en: 'Analytics & Revenue', zh: '流量与营收归因' },
+  { id: 'geo', en: 'Search, AI & GEO', zh: '搜索词、AI 引用与 GEO' },
+  { id: 'ops', en: 'Defense & Ops', zh: '广告防护、性能与配置' },
+];
+
 export function AppShell({
   user,
   sites,
   activeSiteId,
   siteSubNav,
+  quickActions,
   title,
   subtitle,
   actions,
@@ -91,6 +110,19 @@ export function AppShell({
     { href: '/docs', label: tr('Docs & AI / MCP', '用户文档与 AI 集成'), icon: BookOpen, active: pathname === '/docs' },
   ];
 
+  const groupedSubNav = useMemo(() => {
+    if (!siteSubNav || siteSubNav.length === 0) return [];
+    const hasExplicitGroups = siteSubNav.some((i) => i.group);
+    if (!hasExplicitGroups) {
+      return [{ id: 'analytics' as SiteNavGroup, heading: tr('Site Navigation', '站点视图'), items: siteSubNav }];
+    }
+    return GROUP_ORDER.map((g) => ({
+      id: g.id,
+      heading: tr(g.en, g.zh),
+      items: siteSubNav.filter((item) => (item.group || 'analytics') === g.id),
+    })).filter((g) => g.items.length > 0);
+  }, [siteSubNav, tr]);
+
   const planKey = (user?.plan || 'free').toLowerCase();
   const isFree = planKey === 'free';
   const planBadgeCls =
@@ -100,32 +132,49 @@ export function AppShell({
       ? 'bg-[#10F5A0]/15 text-[#34D399] border-[#10F5A0]/30'
       : 'bg-white/10 text-[var(--rail-muted)] border-white/15';
 
-  const railContent = (
-    <div className="flex h-full flex-col justify-between bg-[#050914] text-[var(--rail-ink)]">
-      <div className="space-y-6 p-4">
-        <div className="flex items-center justify-between px-1.5 pt-1">
+  const renderRailContent = (isDrawer: boolean) => (
+    <div className="flex h-full min-h-0 flex-col bg-[var(--rail-bg)] text-[var(--rail-ink)]">
+      {/* Top Bar */}
+      <div className="shrink-0 space-y-3 border-b border-[var(--rail-border)] p-3.5">
+        <div className="flex items-center justify-between gap-2 px-1">
           <Link href="/" className="hover:opacity-90">
             <PrismMark size={24} variant="dark" />
           </Link>
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            title="Command Palette (⌘K)"
-            className="inline-flex items-center gap-1 rounded border border-[var(--rail-border)] bg-white/5 px-2 py-1 text-[11px] text-[var(--rail-muted)] hover:text-white"
-          >
-            <Search className="h-3 w-3" />
-            <span>⌘K</span>
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                setPaletteOpen(true);
+              }}
+              aria-label={tr('Open command palette', '打开快捷命令面板')}
+              title={tr('Command Palette (⌘K)', '快捷命令 (⌘K)')}
+              className="inline-flex min-h-[32px] items-center gap-1 rounded border border-[var(--rail-border)] bg-white/5 px-2 py-1 text-[11px] text-[var(--rail-muted)] hover:text-white"
+            >
+              <Search className="h-3 w-3" />
+              <span>⌘K</span>
+            </button>
+            {isDrawer && (
+              <button
+                type="button"
+                onClick={() => setMobileOpen(false)}
+                aria-label={tr('Close navigation menu', '关闭导航菜单')}
+                className="inline-flex h-8 w-8 items-center justify-center rounded border border-[var(--rail-border)] bg-white/5 text-white/80 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            )}
+          </div>
         </div>
 
-        <nav className="space-y-1">
+        <nav aria-label={tr('Workspace navigation', '工作区导航')} className="space-y-0.5">
           {navItems.map((item) => {
             const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
-                className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors ${
+                className={`flex items-center gap-2.5 rounded-lg px-3 py-1.5 text-[13px] font-medium transition-colors ${
                   item.active
                     ? 'bg-[var(--rail-active)] text-[#34D399]'
                     : 'text-[var(--rail-muted)] hover:bg-white/5 hover:text-white'
@@ -137,70 +186,111 @@ export function AppShell({
             );
           })}
         </nav>
+      </div>
 
-        <div>
-          <div className="mb-2 flex items-center justify-between px-3 text-[11px] font-semibold uppercase tracking-wider text-[var(--rail-muted)]">
-            <span>{tr('Observatories', '监控站点列表')}</span>
-            <span className="tabular font-mono">{sites.length}</span>
-          </div>
-          <div className="max-h-[22rem] space-y-1 overflow-y-auto pr-1">
-            {sites.map((s) => {
-              const isAct = activeSiteId === s.site_id || pathname === `/app/sites/${s.site_id}`;
-              return (
-                <div key={s.site_id}>
+      {/* Scrollable Middle Area: Scales from 1 to 200+ sites without nested scroll trapping */}
+      <div className="min-h-0 flex-1 space-y-3.5 overflow-y-auto p-3.5">
+        {activeSiteId && siteSubNav && siteSubNav.length > 0 ? (
+          <>
+            <div className="space-y-1.5">
+              <label
+                htmlFor={isDrawer ? 'rail-site-switch-mobile' : 'rail-site-switch-desktop'}
+                className="flex items-center justify-between px-1 text-[11px] font-semibold uppercase tracking-wider text-[var(--rail-muted)]"
+              >
+                <span>{tr('Active Observatory', '当前观测站点')}</span>
+                <span className="tabular font-mono">{sites.length}</span>
+              </label>
+              <select
+                id={isDrawer ? 'rail-site-switch-mobile' : 'rail-site-switch-desktop'}
+                value={activeSiteId}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  if (nextId && nextId !== activeSiteId) {
+                    setMobileOpen(false);
+                    router.push(`/app/sites/${encodeURIComponent(nextId)}`);
+                  }
+                }}
+                className="min-h-[38px] w-full rounded-lg border border-[var(--rail-border)] bg-black/25 px-2.5 py-1.5 text-[12.5px] font-semibold text-white outline-none focus:border-[#10F5A0]"
+              >
+                {sites.length === 0 ? (
+                  <option value={activeSiteId}>{activeSiteId}</option>
+                ) : (
+                  sites.map((s) => (
+                    <option key={s.site_id} value={s.site_id} className="bg-[#071A21] text-white">
+                      {s.name} ({s.domains[0] || s.site_id})
+                    </option>
+                  ))
+                )}
+              </select>
+            </div>
+
+            <div className="space-y-3">
+              {groupedSubNav.map((group) => (
+                <div key={group.id} className="space-y-0.5">
+                  <div className="px-2 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--rail-muted)]/85">
+                    {group.heading}
+                  </div>
+                  <div className="space-y-0.5">
+                    {group.items.map((item) => (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={() => {
+                          item.onClick();
+                          setMobileOpen(false);
+                        }}
+                        className={`flex min-h-[31px] w-full items-center justify-between rounded-md px-2.5 py-1 text-left text-[12.5px] transition-colors ${
+                          item.active
+                            ? 'bg-[var(--rail-active)] font-semibold text-[#34D399]'
+                            : 'text-[var(--rail-muted)] hover:bg-white/5 hover:text-white'
+                        }`}
+                      >
+                        <span className="truncate">{item.label}</span>
+                        {item.badge !== undefined && item.badge !== '' && Number(item.badge) !== 0 && (
+                          <span className="ml-1.5 shrink-0 rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FB7185]">
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </>
+        ) : (
+          <div>
+            <div className="mb-2 flex items-center justify-between px-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--rail-muted)]">
+              <span>{tr('Observatories', '监控站点列表')}</span>
+              <span className="tabular font-mono">{sites.length}</span>
+            </div>
+            {sites.length === 0 ? (
+              <div className="rounded-lg border border-dashed border-[var(--rail-border)] p-3 text-[12px] text-[var(--rail-muted)]">
+                {tr('No sites added yet.', '暂无接入站点。')}
+              </div>
+            ) : (
+              <div className="space-y-1">
+                {sites.map((s) => (
                   <Link
+                    key={s.site_id}
                     href={`/app/sites/${s.site_id}`}
-                    className={`flex items-center justify-between rounded-lg px-3 py-1.5 text-[12.5px] transition-colors ${
-                      isAct
-                        ? 'bg-[var(--rail-active)] font-semibold text-white'
-                        : 'text-[var(--rail-muted)] hover:bg-white/5 hover:text-white'
-                    }`}
+                    className="flex items-center justify-between rounded-lg px-2.5 py-1.5 text-[12.5px] text-[var(--rail-muted)] transition-colors hover:bg-white/5 hover:text-white"
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <span
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
-                          isAct ? 'bg-[#10B981]' : 'bg-[#4E6D76]'
-                        }`}
-                      />
+                      <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[#4E6D76]" />
                       <span className="truncate">{s.name}</span>
                     </span>
                     <Globe className="h-3 w-3 shrink-0 opacity-60" />
                   </Link>
-                  {isAct && siteSubNav && siteSubNav.length > 0 && (
-                    <div className="ml-3 mt-1 space-y-0.5 border-l border-[var(--rail-border)] pl-2.5">
-                      {siteSubNav.map((item) => (
-                        <button
-                          key={item.key}
-                          type="button"
-                          onClick={() => {
-                            item.onClick();
-                            setMobileOpen(false);
-                          }}
-                          className={`flex w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[12px] transition-colors ${
-                            item.active
-                              ? 'bg-white/10 font-semibold text-[#34D399]'
-                              : 'text-[var(--rail-muted)] hover:bg-white/5 hover:text-white'
-                          }`}
-                        >
-                          <span className="truncate">{item.label}</span>
-                          {item.badge !== undefined && item.badge !== '' && Number(item.badge) !== 0 && (
-                            <span className="ml-1.5 rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FB7185]">
-                              {item.badge}
-                            </span>
-                          )}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                ))}
+              </div>
+            )}
           </div>
-        </div>
+        )}
       </div>
 
       {/* Bottom Controls + Account */}
-      <div className="space-y-3 border-t border-[var(--rail-border)] p-4">
+      <div className="shrink-0 space-y-2.5 border-t border-[var(--rail-border)] p-3.5">
         {user && isFree && (
           <Link
             href="/app/settings#billing"
@@ -218,7 +308,7 @@ export function AppShell({
           <button
             type="button"
             onClick={toggleLang}
-            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[var(--rail-border)] bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[var(--rail-ink)] hover:bg-white/10"
+            className="inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-md border border-[var(--rail-border)] bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[var(--rail-ink)] hover:bg-white/10"
           >
             <Languages className="h-3.5 w-3.5 text-emerald-400" />
             <span>{lang === 'en' ? '中文' : 'EN'}</span>
@@ -226,7 +316,7 @@ export function AppShell({
           <button
             type="button"
             onClick={toggleTheme}
-            className="inline-flex items-center justify-center gap-1.5 rounded-md border border-[var(--rail-border)] bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[var(--rail-ink)] hover:bg-white/10"
+            className="inline-flex min-h-[34px] items-center justify-center gap-1.5 rounded-md border border-[var(--rail-border)] bg-white/5 px-2.5 py-1.5 text-[12px] font-medium text-[var(--rail-ink)] hover:bg-white/10"
           >
             {theme === 'daylight' ? (
               <Moon className="h-3.5 w-3.5 text-sky-400" />
@@ -256,6 +346,7 @@ export function AppShell({
           <button
             type="button"
             onClick={handleLogout}
+            aria-label={tr('Sign out', '退出登录')}
             title={tr('Sign out', '退出登录')}
             className="rounded p-1.5 text-[var(--rail-muted)] hover:bg-white/10 hover:text-white"
           >
@@ -276,25 +367,23 @@ export function AppShell({
       </a>
       {/* Desktop Left Marine Rail */}
       <aside className="hidden w-64 shrink-0 border-r border-[var(--rail-border)] lg:sticky lg:top-0 lg:block lg:h-screen">
-        {railContent}
+        {renderRailContent(false)}
       </aside>
 
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={tr('Navigation menu', '导航菜单')}
           className="fixed inset-0 z-50 flex bg-black/60 lg:hidden"
           onClick={() => setMobileOpen(false)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setMobileOpen(false);
+          }}
         >
           <div className="relative h-full w-72" onClick={(e) => e.stopPropagation()}>
-            <button
-              type="button"
-              onClick={() => setMobileOpen(false)}
-              aria-label="Close navigation"
-              className="absolute right-3 top-3 z-10 rounded p-1 text-white/75 hover:text-white"
-            >
-              <X className="h-5 w-5" />
-            </button>
-            {railContent}
+            {renderRailContent(true)}
           </div>
         </div>
       )}
@@ -307,8 +396,8 @@ export function AppShell({
               <button
                 type="button"
                 onClick={() => setMobileOpen(true)}
-                aria-label="Open menu"
-                className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] lg:hidden"
+                aria-label={tr('Open navigation menu', '打开导航菜单')}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-primary)] lg:hidden"
               >
                 <Menu className="h-4 w-4" />
               </button>
@@ -333,13 +422,18 @@ export function AppShell({
                   key={item.key}
                   type="button"
                   onClick={item.onClick}
-                  className={`shrink-0 rounded-md px-2.5 py-1 text-[12px] font-semibold transition-colors ${
+                  className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-md px-3 py-1 text-[12px] font-semibold transition-colors ${
                     item.active
                       ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
                       : 'border border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
                   }`}
                 >
-                  {item.label}
+                  <span>{item.label}</span>
+                  {item.badge !== undefined && item.badge !== '' && Number(item.badge) !== 0 && (
+                    <span className="rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FB7185]">
+                      {item.badge}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
@@ -350,7 +444,13 @@ export function AppShell({
         <main id="main-content" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">{children}</main>
       </div>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} sites={sites} />
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        sites={sites}
+        siteSubNav={siteSubNav}
+        quickActions={quickActions}
+      />
     </div>
   );
 }

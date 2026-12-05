@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Check, CheckCircle2, Copy, Eye, EyeOff, KeyRound, PlayCircle, Radar, Sparkles, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, ChevronDown, Copy, Eye, EyeOff, KeyRound, PlayCircle, Radar, Sparkles, XCircle } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { LiveHandshakeRadar } from '@/components/LiveHandshakeRadar';
 import { useI18n } from '@/components/I18nProvider';
@@ -26,6 +26,8 @@ export default function NewSiteWizardPage() {
   const [name, setName] = useState('');
   const [domainsRaw, setDomainsRaw] = useState('');
   const [customSiteId, setCustomSiteId] = useState('');
+  const [groupTag, setGroupTag] = useState('Default');
+  const [adclient, setAdclient] = useState('');
   const [adguardMode, setAdguardMode] = useState<AdGuardMode>('shadow');
   const [goalEvent, setGoalEvent] = useState('tool_run_success');
   const [publicShare, setPublicShare] = useState(true);
@@ -75,6 +77,8 @@ export default function NewSiteWizardPage() {
           site_id: customSiteId.trim() || undefined,
           name: name.trim(),
           domains,
+          group_tag: groupTag.trim() || 'Default',
+          adclient: adclient.trim(),
           adguard_mode: adguardMode,
           primary_goal_event: goalEvent.trim() || 'tool_run_success',
           public_share_enabled: publicShare,
@@ -99,25 +103,31 @@ export default function NewSiteWizardPage() {
   const runVerifyInstall = async () => {
     if (!createdSite) return;
     setVerifying(true);
+    setErr('');
     try {
       const res = await apiFetch<InstallVerifyResponse>(`/v1/sites/${createdSite.site_id}/verify-install`, {
         method: 'POST',
         body: JSON.stringify({}),
       });
       setVerifyRes(res);
-    } catch {}
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : tr('Verify install failed', '线上探针扫描失败'));
+    }
     setVerifying(false);
   };
 
   const runSelfTest = async () => {
     if (!createdSite) return;
     setTesting(true);
+    setErr('');
     try {
       const res = await apiFetch<SelfTestReport>(`/v1/sites/${createdSite.site_id}/self-test`, {
         method: 'POST',
       });
       setSelfTest(res);
-    } catch {}
+    } catch (e: unknown) {
+      setErr(e instanceof Error ? e.message : tr('Self-test failed', '基础设施体检失败'));
+    }
     setTesting(false);
   };
 
@@ -216,6 +226,39 @@ export default function NewSiteWizardPage() {
                 />
               </div>
             </div>
+
+            <details className="group rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)]/40">
+              <summary className="flex cursor-pointer list-none items-center justify-between px-3.5 py-2.5 text-[12.5px] font-semibold text-[var(--ink-secondary)] [&::-webkit-details-marker]:hidden">
+                <span>{tr('Advanced Options (Group Tag & AdSense ID)', '高级选项（站点分组标签与 Google AdSense ID）')}</span>
+                <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="grid gap-4 border-t border-[var(--border-hairline)] p-3.5 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="site-group-tag" className="mb-1 block text-[12px] font-medium text-[var(--ink-secondary)]">
+                    {tr('Portfolio Group Tag', '业务分组标签')}
+                  </label>
+                  <input
+                    id="site-group-tag"
+                    value={groupTag}
+                    onChange={(e) => setGroupTag(e.target.value)}
+                    placeholder="Default"
+                    className="min-h-[38px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[13px] outline-none"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="site-adclient" className="mb-1 block text-[12px] font-medium text-[var(--ink-secondary)]">
+                    {tr('Google AdSense Client ID (optional)', 'AdSense 发布商 ID（可选）')}
+                  </label>
+                  <input
+                    id="site-adclient"
+                    value={adclient}
+                    onChange={(e) => setAdclient(e.target.value)}
+                    placeholder="ca-pub-0000000000000000"
+                    className="min-h-[38px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[12.5px] outline-none"
+                  />
+                </div>
+              </div>
+            </details>
 
             <label className="flex items-center gap-2.5 text-[13.5px] text-[var(--ink-secondary)]">
               <input

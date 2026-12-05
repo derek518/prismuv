@@ -9,9 +9,9 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
-  Trash2,
   XCircle,
 } from 'lucide-react';
+import { ConfirmActionButton } from '@/components/ConfirmActionButton';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
 import { useI18n } from '@/components/I18nProvider';
 import type { AiVisibilitySummaryResponse, SiteConfig } from '@/lib/types';
@@ -221,7 +221,7 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
             {summary ? `${summary.mention_rate_pct}%` : '—'}
           </div>
           <div className="text-[11px] text-[var(--ink-muted)]">
-            {summary ? `${summary.mentioned_prompts}/${summary.checked_prompts} checked` : ''}
+            {summary ? `${summary.mentioned_prompts}/${summary.checked_prompts} ${tr('checked', '已测')}` : ''}
           </div>
         </div>
         <div className="p-3.5">
@@ -230,7 +230,9 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
             {summary ? `${summary.citation_rate_pct}%` : '—'}
           </div>
           <div className="text-[11px] text-[var(--ink-muted)]">
-            {summary ? `${summary.cited_prompts} cited · ${summary.ai_answer_prompts} w/ AI box` : ''}
+            {summary
+              ? `${summary.cited_prompts} ${tr('cited', '获直链')} · ${summary.ai_answer_prompts} ${tr('w/ AI box', '含AI摘要')}`
+              : ''}
           </div>
         </div>
         <div className="p-3.5">
@@ -451,15 +453,14 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
                           >
                             <RefreshCw className="h-3 w-3" />
                           </button>
-                          <button
-                            type="button"
+                          <ConfirmActionButton
+                            compact
                             disabled={!!busy}
-                            onClick={() => handleDelete(m.id)}
-                            title={tr('Delete prompt', '删除')}
-                            className="rounded border border-[var(--border-hairline)] px-2 py-1 text-[11px] text-[var(--ink-muted)] hover:text-[var(--spec-bot)]"
-                          >
-                            <Trash2 className="h-3 w-3" />
-                          </button>
+                            onConfirm={() => handleDelete(m.id)}
+                            ariaLabel={tr(`Delete prompt ${m.prompt}`, `删除提问 ${m.prompt}`)}
+                            title={tr('Delete prompt', '删除提问')}
+                            confirmLabel={tr('Confirm?', '确认?')}
+                          />
                         </div>
                       </td>
                     </tr>

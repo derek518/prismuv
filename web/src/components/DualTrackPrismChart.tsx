@@ -13,6 +13,11 @@ interface DualTrackPrismChartProps {
   forcePrismSplit?: boolean;
 }
 
+function safeNum(v: unknown): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
 function buildSmoothPath(pts: { x: number; y: number }[]): string {
   if (pts.length === 0) return '';
   if (pts.length === 1) return `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
@@ -67,7 +72,13 @@ export function DualTrackPrismChart({
   const maxVal = useMemo(() => {
     let m = 10;
     for (const b of safeBuckets) {
-      const cap = Math.max(b.total_pv, b.clean_pv, b.crawler_pv, b.suspect_pv, b.bot_pv);
+      const cap = Math.max(
+        safeNum(b.total_pv),
+        safeNum(b.clean_pv),
+        safeNum(b.crawler_pv),
+        safeNum(b.suspect_pv),
+        safeNum(b.bot_pv)
+      );
       if (cap > m) m = cap;
     }
     return Math.ceil(m * 1.15);
@@ -77,27 +88,30 @@ export function DualTrackPrismChart({
     if (safeBuckets.length <= 1) return padL + plotW / 2;
     return padL + (idx / (safeBuckets.length - 1)) * plotW;
   };
-  const yAt = (val: number) => padT + plotH - (Math.max(0, val) / maxVal) * plotH;
+  const yAt = (val: number) => padT + plotH - (Math.max(0, safeNum(val)) / maxVal) * plotH;
 
-  const { rawPts, humanPts, crawlerPts, botPts, rawPath, humanPath, crawlerPath, botPath } =
+  const { rawPts, humanPts, crawlerPts, suspectPts, botPts, rawPath, humanPath, crawlerPath, suspectPath, botPath } =
     useMemo(() => {
       const localX = (idx: number) =>
         safeBuckets.length <= 1 ? padL + plotW / 2 : padL + (idx / (safeBuckets.length - 1)) * plotW;
-      const localY = (val: number) => padT + plotH - (Math.max(0, val) / maxVal) * plotH;
+      const localY = (val: number) => padT + plotH - (Math.max(0, safeNum(val)) / maxVal) * plotH;
       const mapPts = (getter: (b: TimeseriesBucket) => number) =>
         safeBuckets.map((b, i) => ({ x: localX(i), y: localY(getter(b)) }));
-      const rPts = mapPts((b) => b.total_pv);
-      const hPts = mapPts((b) => b.clean_pv);
-      const cPts = mapPts((b) => b.crawler_pv);
-      const bPts = mapPts((b) => b.bot_pv);
+      const rPts = mapPts((b) => safeNum(b.total_pv));
+      const hPts = mapPts((b) => safeNum(b.clean_pv));
+      const cPts = mapPts((b) => safeNum(b.crawler_pv));
+      const sPts = mapPts((b) => safeNum(b.suspect_pv));
+      const bPts = mapPts((b) => safeNum(b.bot_pv));
       return {
         rawPts: rPts,
         humanPts: hPts,
         crawlerPts: cPts,
+        suspectPts: sPts,
         botPts: bPts,
         rawPath: buildSmoothPath(rPts),
         humanPath: buildSmoothPath(hPts),
         crawlerPath: buildSmoothPath(cPts),
+        suspectPath: buildSmoothPath(sPts),
         botPath: buildSmoothPath(bPts),
       };
     }, [safeBuckets, maxVal, plotW, plotH]);
@@ -120,7 +134,7 @@ export function DualTrackPrismChart({
       })
       .join(' ');
     return `${top} ${bot} Z`;
-  }, [safeBuckets]);
+  }, [safeBuckets, maxVal, plotW, plotH]);
 
   const releasePins = useMemo(() => {
     if (!releases.length || !safeBuckets.length) return [];
@@ -179,6 +193,7 @@ export function DualTrackPrismChart({
                 <button
                   key={item.key}
                   type="button"
+                  aria-pressed={on}
                   onClick={() => setLayers((prev) => ({ ...prev, [item.key]: !prev[item.key] }))}
                   className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium transition-all ${
                     on
@@ -269,6 +284,7 @@ export function DualTrackPrismChart({
           {forcePrismSplit ? (
             <>
               <path
+                data-series="raw"
                 d={rawPath}
                 fill="none"
                 stroke="var(--ink-muted)"
@@ -277,13 +293,25 @@ export function DualTrackPrismChart({
                 opacity="0.7"
               />
               {layers.crawler && (
-                <path d={crawlerPath} fill="none" stroke="var(--spec-crawler)" strokeWidth="2" strokeLinecap="round" />
+                <path data-series="crawler" d={crawlerPath} fill="none" stroke="var(--spec-crawler)" strokeWidth="2" strokeLinecap="round" />
+              )}
+              {layers.suspect && (
+                <path
+                  data-series="suspect"
+                  d={suspectPath}
+                  fill="none"
+                  stroke="var(--spec-suspect)"
+                  strokeWidth="2"
+                  strokeDasharray="6 3"
+                  strokeLinecap="round"
+                  opacity="0.92"
+                />
               )}
               {layers.bot && (
-                <path d={botPath} fill="none" stroke="var(--spec-bot)" strokeWidth="2" strokeLinecap="round" opacity="0.88" />
+                <path data-series="bot" d={botPath} fill="none" stroke="var(--spec-bot)" strokeWidth="2" strokeLinecap="round" opacity="0.88" />
               )}
               {layers.human && (
-                <path d={humanPath} fill="none" stroke="var(--spec-human)" strokeWidth="2.8" strokeLinecap="round" />
+                <path data-series="human" d={humanPath} fill="none" stroke="var(--spec-human)" strokeWidth="2.8" strokeLinecap="round" />
               )}
             </>
           ) : (
@@ -336,6 +364,16 @@ export function DualTrackPrismChart({
                   fill="var(--spec-human)"
                   stroke="var(--bg-surface)"
                   strokeWidth="2"
+                />
+              )}
+              {layers.suspect && forcePrismSplit && active.suspect_pv > 0 && (
+                <circle
+                  cx={xAt(hoverIdx)}
+                  cy={yAt(active.suspect_pv)}
+                  r="4"
+                  fill="var(--spec-suspect)"
+                  stroke="var(--bg-surface)"
+                  strokeWidth="1.5"
                 />
               )}
               <circle

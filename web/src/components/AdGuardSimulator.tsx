@@ -158,13 +158,13 @@ export function AdGuardSimulator({
         </div>
       </div>
 
-      {simulation.top_blocked_asns.length > 0 && (
+      {(simulation.top_blocked_asns || []).length > 0 && (
         <div className="mt-5 border-t border-[var(--border-hairline)] pt-4">
           <div className="mb-2.5 text-[12.5px] font-semibold text-[var(--ink-secondary)]">
             {tr('Top Datacenter / High-Risk ASNs Filtered', '拦截最多的机房 / 高危 ASN 网络')}
           </div>
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-            {simulation.top_blocked_asns.map((asn) => (
+            {(simulation.top_blocked_asns || []).map((asn) => (
               <div
                 key={asn.asn_org}
                 className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] px-3 py-2 text-[12.5px]"

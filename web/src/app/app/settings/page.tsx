@@ -2,7 +2,8 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BellRing, Check, Copy, CreditCard, KeyRound, Plus, Send, ShieldCheck, Trash2 } from 'lucide-react';
+import { BellRing, Check, Copy, CreditCard, KeyRound, Plus, Send, ShieldCheck } from 'lucide-react';
+import { ConfirmActionButton } from '@/components/ConfirmActionButton';
 import { AppShell } from '@/components/AppShell';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
@@ -30,6 +31,9 @@ export default function WorkspaceSettingsPage() {
   const [whUrl, setWhUrl] = useState('');
   const [whChannel, setWhChannel] = useState<'generic' | 'slack' | 'discord' | 'feishu'>('discord');
   const [whSite, setWhSite] = useState('');
+  const [whEvents, setWhEvents] = useState<string[]>(['ivt_spike', 'js_error_new', 'sdk_fail_open', 'daily_digest']);
+  const [whSecret, setWhSecret] = useState('');
+  const [tokNotice, setTokNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [whNotice, setWhNotice] = useState('');
   const [copied, setCopied] = useState('');
 
@@ -92,22 +96,38 @@ export default function WorkspaceSettingsPage() {
   const createToken = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!tokName.trim()) return;
-    const res = await apiFetch<{ token: ApiTokenRow; plaintext: string }>('/v1/tokens', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: tokName.trim(),
-        scope: tokScope,
-        site_id: tokSite || null,
-      }),
-    });
-    setTokens((prev) => [res.token, ...prev]);
-    setNewPlaintext(res.plaintext);
-    setTokName('');
+    setTokNotice(null);
+    try {
+      const res = await apiFetch<{ token: ApiTokenRow; plaintext: string }>('/v1/tokens', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: tokName.trim(),
+          scope: tokScope,
+          site_id: tokSite || null,
+        }),
+      });
+      setTokens((prev) => [res.token, ...prev]);
+      setNewPlaintext(res.plaintext);
+      setTokName('');
+      setTokNotice({ kind: 'ok', text: tr('API token issued.', '新 API 密钥已签发。') });
+    } catch (err: unknown) {
+      setTokNotice({ kind: 'err', text: err instanceof Error ? err.message : tr('Token creation failed', '密钥签发失败') });
+    }
   };
 
   const revokeToken = async (id: string) => {
-    await apiFetch(`/v1/tokens/${id}`, { method: 'DELETE' });
-    setTokens((prev) => prev.filter((t) => t.id !== id));
+    setTokNotice(null);
+    try {
+      await apiFetch(`/v1/tokens/${id}`, { method: 'DELETE' });
+      setTokens((prev) => prev.filter((t) => t.id !== id));
+      setTokNotice({ kind: 'ok', text: tr('Token revoked.', '密钥已吊销失效。') });
+    } catch (err: unknown) {
+      setTokNotice({ kind: 'err', text: err instanceof Error ? err.message : tr('Revoke failed', '吊销失败') });
+    }
+  };
+
+  const toggleWebhookEvent = (evKey: string) => {
+    setWhEvents((prev) => (prev.includes(evKey) ? prev.filter((k) => k !== evKey) : [...prev, evKey]));
   };
 
   const createWebhook = async (e: React.FormEvent) => {
@@ -121,12 +141,14 @@ export default function WorkspaceSettingsPage() {
           url: whUrl.trim(),
           channel_type: whChannel,
           site_id: whSite || null,
-          events: ['ivt_spike', 'js_error_new', 'sdk_fail_open', 'daily_digest'],
+          events: whEvents.length > 0 ? whEvents : ['ivt_spike', 'js_error_new', 'sdk_fail_open', 'daily_digest'],
+          secret: whSecret.trim(),
         }),
       });
       setWebhooks((prev) => [res.webhook, ...prev]);
       setWhName('');
       setWhUrl('');
+      setWhSecret('');
       setWhNotice(tr('Webhook channel created.', 'Webhook 告警通道已添加。'));
     } catch (err: unknown) {
       setWhNotice(err instanceof Error ? err.message : tr('Create failed', '添加失败'));
@@ -134,11 +156,15 @@ export default function WorkspaceSettingsPage() {
   };
 
   const toggleWebhook = async (w: WebhookConfig) => {
-    const res = await apiFetch<{ webhook: WebhookConfig }>(`/v1/webhooks/${w.id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ enabled: !w.enabled }),
-    });
-    setWebhooks((prev) => prev.map((x) => (x.id === w.id ? { ...x, enabled: res.webhook.enabled } : x)));
+    try {
+      const res = await apiFetch<{ webhook: WebhookConfig }>(`/v1/webhooks/${w.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled: !w.enabled }),
+      });
+      setWebhooks((prev) => prev.map((x) => (x.id === w.id ? { ...x, enabled: res.webhook.enabled } : x)));
+    } catch (err: unknown) {
+      setWhNotice(err instanceof Error ? err.message : tr('Update failed', '状态切换失败'));
+    }
   };
 
   const testWebhook = async (id: string) => {
@@ -160,8 +186,12 @@ export default function WorkspaceSettingsPage() {
   };
 
   const deleteWebhook = async (id: string) => {
-    await apiFetch(`/v1/webhooks/${id}`, { method: 'DELETE' });
-    setWebhooks((prev) => prev.filter((w) => w.id !== id));
+    try {
+      await apiFetch(`/v1/webhooks/${id}`, { method: 'DELETE' });
+      setWebhooks((prev) => prev.filter((w) => w.id !== id));
+    } catch (err: unknown) {
+      setWhNotice(err instanceof Error ? err.message : tr('Delete failed', '删除失败'));
+    }
   };
 
   const copy = (id: string, val: string) => {
@@ -422,11 +452,18 @@ export default function WorkspaceSettingsPage() {
 
         {/* 1. Scoped API Tokens */}
         <section className="panel space-y-4 p-5 sm:p-6">
-          <div className="flex items-center gap-2 border-b border-[var(--border-hairline)] pb-3">
-            <KeyRound className="h-5 w-5 text-[var(--spec-human)]" />
-            <h2 className="text-[16px] font-semibold">
-              {tr('Scoped API Tokens (REST & MCP)', 'API 密钥管理 (REST 与 MCP)')}
-            </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
+            <div className="flex items-center gap-2">
+              <KeyRound className="h-5 w-5 text-[var(--spec-human)]" />
+              <h2 className="text-[16px] font-semibold">
+                {tr('Scoped API Tokens (REST & MCP)', 'API 密钥管理 (REST 与 MCP)')}
+              </h2>
+            </div>
+            {tokNotice && (
+              <span className={`text-[12.5px] font-medium ${tokNotice.kind === 'err' ? 'text-[var(--spec-bot)]' : 'text-[var(--spec-human)]'}`}>
+                {tokNotice.text}
+              </span>
+            )}
           </div>
 
           <form onSubmit={createToken} className="grid gap-3 sm:grid-cols-12">
@@ -505,14 +542,13 @@ export default function WorkspaceSettingsPage() {
                       {tr('Last used:', '最近使用:')} {formatRelativeTime(t.last_used_at, lang)}
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => revokeToken(t.id)}
-                    className="inline-flex items-center gap-1 rounded border border-rose-500/30 px-2.5 py-1 text-[12px] text-[var(--spec-bot)] hover:bg-[var(--spec-bot-soft)]"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {tr('Revoke', '吊销')}
-                  </button>
+                  <ConfirmActionButton
+                    compact
+                    label={tr('Revoke', '吊销')}
+                    confirmLabel={tr('Confirm Revoke?', '确认吊销?')}
+                    ariaLabel={tr(`Revoke token ${t.name}`, `吊销密钥 ${t.name}`)}
+                    onConfirm={() => revokeToken(t.id)}
+                  />
                 </div>
               ))
             )}
@@ -572,6 +608,37 @@ export default function WorkspaceSettingsPage() {
                 </option>
               ))}
             </select>
+            <div className="flex flex-wrap items-center gap-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2.5 text-[12px] sm:col-span-8">
+              <span className="font-semibold text-[var(--ink-secondary)]">
+                {tr('Alert Events:', '订阅事件:')}
+              </span>
+              {(
+                [
+                  ['ivt_spike', tr('IVT Bot Spike', '机房刷量突增')],
+                  ['js_error_new', tr('New JS Crash', '新前端报错')],
+                  ['sdk_fail_open', tr('SDK Fail-Open', '探针降级告警')],
+                  ['daily_digest', tr('Daily Digest', '每日简报')],
+                ] as const
+              ).map(([evKey, lbl]) => (
+                <label key={evKey} className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--ink-primary)]">
+                  <input
+                    type="checkbox"
+                    checked={whEvents.includes(evKey)}
+                    onChange={() => toggleWebhookEvent(evKey)}
+                    className="h-3.5 w-3.5 accent-[var(--spec-human)]"
+                  />
+                  <span>{lbl}</span>
+                </label>
+              ))}
+            </div>
+            <input
+              type="password"
+              aria-label={tr('Optional Webhook HMAC secret', '可选 Webhook HMAC 签名密钥')}
+              value={whSecret}
+              onChange={(e) => setWhSecret(e.target.value)}
+              placeholder={tr('HMAC Secret (optional)', 'HMAC 签名密钥（可选）')}
+              className="min-h-[42px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12px] outline-none sm:col-span-4"
+            />
             <button type="submit" className="btn-primary sm:col-span-12 sm:w-fit">
               <Plus className="h-3.5 w-3.5" />
               {tr('Add Webhook Channel', '添加告警通道')}
@@ -615,13 +682,13 @@ export default function WorkspaceSettingsPage() {
                     <button type="button" onClick={() => toggleWebhook(w)} className="btn-secondary text-[12px]">
                       {w.enabled ? tr('Pause', '暂停') : tr('Enable', '启用')}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => deleteWebhook(w.id)}
-                      className="rounded border border-rose-500/30 px-2.5 py-1.5 text-[12px] text-[var(--spec-bot)] hover:bg-[var(--spec-bot-soft)]"
-                    >
-                      {tr('Delete', '删除')}
-                    </button>
+                    <ConfirmActionButton
+                      compact
+                      label={tr('Delete', '删除')}
+                      confirmLabel={tr('Confirm?', '确认?')}
+                      ariaLabel={tr(`Delete webhook ${w.name}`, `删除告警 ${w.name}`)}
+                      onConfirm={() => deleteWebhook(w.id)}
+                    />
                   </div>
                 </div>
               ))

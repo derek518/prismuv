@@ -1,17 +1,23 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowUpRight, Plus } from 'lucide-react';
+import { AlertCircle, ArrowUpDown, ArrowUpRight, Plus, Radar, RefreshCw, Search } from 'lucide-react';
 import { AppShell } from '@/components/AppShell';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
-import { LiveWorldPulseMap } from '@/components/LiveWorldPulseMap';
 import { OpticalPurityBar } from '@/components/OpticalPurityBar';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
+
+const LiveWorldPulseMap = dynamic(
+  () => import('@/components/LiveWorldPulseMap').then((m) => m.LiveWorldPulseMap),
+  { ssr: false, loading: () => <div className="panel h-64 animate-pulse bg-[var(--bg-surface)]" /> }
+);
 import type {
   FleetOverviewResponse,
+  FleetSiteRow,
   GeoCountryRow,
   PeriodKey,
   SiteConfig,
@@ -38,6 +44,7 @@ function MiniSparkline({ points }: { points: number[] }) {
 }
 
 const PERIODS: PeriodKey[] = ['24h', 'today', '7d', '30d', '90d'];
+type SortKey = 'clean_uv' | 'purity_pct' | 'edge_ai_crawls' | 'open_js_errors' | 'conversion_rate';
 
 export default function FleetOverviewPage() {
   const router = useRouter();
@@ -48,45 +55,104 @@ export default function FleetOverviewPage() {
   const [fleet, setFleet] = useState<FleetOverviewResponse | null>(null);
   const [geo, setGeo] = useState<GeoCountryRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadErr, setLoadErr] = useState('');
+
+  const [siteQuery, setSiteQuery] = useState('');
+  const [groupFilter, setGroupFilter] = useState<string>('all');
+  const [sortBy, setSortBy] = useState<SortKey>('clean_uv');
+  const [sortDir, setSortDir] = useState<'desc' | 'asc'>('desc');
+
+  const fetchAll = useCallback(
+    async (activeFlag: () => boolean) => {
+      setLoading(true);
+      setLoadErr('');
+      const results = await Promise.allSettled([
+        apiFetch<{ user: UserProfile }>('/auth/me'),
+        apiFetch<{ sites: SiteConfig[] }>('/v1/sites'),
+        apiFetch<FleetOverviewResponse>(`/v1/fleet/overview?period=${period}`),
+        apiFetch<{ countries: GeoCountryRow[] }>(`/v1/fleet/geo?period=${period}`),
+      ]);
+      if (!activeFlag()) return;
+
+      for (const r of results) {
+        if (r.status === 'rejected' && r.reason instanceof Error && r.reason.message === 'UNAUTHORIZED') {
+          router.replace('/login');
+          return;
+        }
+      }
+
+      const [meRes, sitesRes, fleetRes, geoRes] = results;
+      if (meRes.status === 'fulfilled') setUser(meRes.value.user);
+      if (sitesRes.status === 'fulfilled') setSites(sitesRes.value.sites);
+      if (fleetRes.status === 'fulfilled') {
+        setFleet(fleetRes.value);
+      } else {
+        setLoadErr(
+          fleetRes.reason instanceof Error
+            ? fleetRes.reason.message
+            : tr('Failed to load fleet metrics.', '拉取站点矩阵指标失败。')
+        );
+      }
+      if (geoRes.status === 'fulfilled') setGeo(geoRes.value.countries || []);
+      setLoading(false);
+    },
+    [period, router, tr]
+  );
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    Promise.all([
-      apiFetch<{ user: UserProfile }>('/auth/me'),
-      apiFetch<{ sites: SiteConfig[] }>('/v1/sites'),
-      apiFetch<FleetOverviewResponse>(`/v1/fleet/overview?period=${period}`),
-      apiFetch<{ countries: GeoCountryRow[] }>(`/v1/fleet/geo?period=${period}`),
-    ])
-      .then(([meRes, sitesRes, fleetRes, geoRes]) => {
-        if (!active) return;
-        setUser(meRes.user);
-        setSites(sitesRes.sites);
-        setFleet(fleetRes);
-        setGeo(geoRes.countries || []);
-      })
-      .catch((e: Error) => {
-        if (e.message === 'UNAUTHORIZED') {
-          router.replace('/login');
-        }
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+    fetchAll(() => active);
     return () => {
       active = false;
     };
-  }, [period, router]);
+  }, [fetchAll]);
+
+  const groupTags = useMemo(() => {
+    const tags = new Set<string>();
+    for (const s of fleet?.sites || sites) {
+      if (s.group_tag) tags.add(s.group_tag);
+    }
+    return Array.from(tags);
+  }, [fleet, sites]);
+
+  const visibleSites = useMemo(() => {
+    const list: FleetSiteRow[] = [...(fleet?.sites || [])];
+    const q = siteQuery.trim().toLowerCase();
+    const filtered = list.filter((s) => {
+      if (groupFilter !== 'all' && s.group_tag !== groupFilter) return false;
+      if (!q) return true;
+      return (
+        s.name.toLowerCase().includes(q) ||
+        s.site_id.toLowerCase().includes(q) ||
+        s.domains.some((d) => d.toLowerCase().includes(q))
+      );
+    });
+    filtered.sort((a, b) => {
+      const va = Number(a[sortBy] ?? 0);
+      const vb = Number(b[sortBy] ?? 0);
+      return sortDir === 'desc' ? vb - va : va - vb;
+    });
+    return filtered;
+  }, [fleet, siteQuery, groupFilter, sortBy, sortDir]);
+
+  const toggleSort = (key: SortKey) => {
+    if (sortBy === key) {
+      setSortDir((prev) => (prev === 'desc' ? 'asc' : 'desc'));
+    } else {
+      setSortBy(key);
+      setSortDir('desc');
+    }
+  };
 
   const actions = (
-    <>
-      <div className="inline-flex rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
+    <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
+      <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
         {PERIODS.map((p) => (
           <button
             key={p}
             type="button"
             onClick={() => setPeriod(p)}
-            className={`rounded-md px-2.5 py-1 font-medium transition-colors ${
+            className={`min-h-[34px] rounded-md px-2.5 py-1 font-medium transition-colors ${
               period === p
                 ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
                 : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
@@ -96,11 +162,11 @@ export default function FleetOverviewPage() {
           </button>
         ))}
       </div>
-      <Link href="/app/sites/new" className="btn-primary text-[12.5px]">
+      <Link href="/app/sites/new" className="btn-primary shrink-0 whitespace-nowrap text-[12.5px]">
         <Plus className="h-3.5 w-3.5" />
         {tr('Add Site', '新增站点')}
       </Link>
-    </>
+    </div>
   );
 
   return (
@@ -115,140 +181,296 @@ export default function FleetOverviewPage() {
       actions={actions}
     >
       <div className="space-y-6">
-        {/* Hairline 5-KPI Fleet Strip */}
-        <div className="panel grid grid-cols-2 divide-y divide-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
-          <div className="p-4 sm:p-5">
-            <div className="text-[12px] font-medium text-[var(--ink-muted)]">
-              {tr('Tracked Sites', '在监站点数')}
-            </div>
-            <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--ink-primary)]">
-              <AnimatedNumber value={fleet?.totals.sites_count ?? sites.length} format="raw" />
-            </div>
-          </div>
-          <div className="p-4 sm:p-5">
-            <div className="text-[12px] font-medium text-[var(--ink-muted)]">
-              {tr('Verified Human UV', '真实人类 UV')}
-            </div>
-            <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--spec-human)]">
-              <AnimatedNumber value={fleet?.totals.clean_uv ?? 0} />
-            </div>
-          </div>
-          <div className="p-4 sm:p-5">
-            <div className="text-[12px] font-medium text-[var(--ink-muted)]">
-              {tr('Optical Purity', '光学纯度比')}
-            </div>
-            <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--ink-primary)]">
-              <AnimatedNumber value={fleet?.totals.purity_pct ?? 100} format="percent" />
-            </div>
-          </div>
-          <div className="p-4 sm:p-5">
-            <div className="text-[12px] font-medium text-[var(--ink-muted)]">
-              {tr('AI & Search Crawls', 'AI 边缘抓取')}
-            </div>
-            <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--spec-crawler)]">
-              <AnimatedNumber value={fleet?.totals.edge_ai_crawls ?? 0} />
-            </div>
-          </div>
-          <div className="p-4 sm:p-5">
-            <div className="text-[12px] font-medium text-[var(--ink-muted)]">
-              {tr('Open JS Errors', '未解决 JS 崩溃')}
-            </div>
-            <div
-              className="font-display mt-1 text-[1.8rem] font-bold"
-              style={{
-                color: (fleet?.totals.open_js_errors ?? 0) > 0 ? 'var(--spec-bot)' : 'var(--ink-primary)',
-              }}
-            >
-              <AnimatedNumber value={fleet?.totals.open_js_errors ?? 0} format="raw" />
-            </div>
-          </div>
-        </div>
-
-        {/* Fleet World Pulse Radar */}
-        <LiveWorldPulseMap
-          countries={geo}
-          title={tr('Portfolio Global Pulse Map', '全矩阵全球光学流向图')}
-          compact
-        />
-
-        {/* Sites Matrix Table */}
-        <div className="panel overflow-hidden">
-          <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
-            <h2 className="text-[15.5px] font-semibold text-[var(--ink-primary)]">
-              {tr('Active Observatories', '站点实时性能表')}
-            </h2>
-            <span className="text-[12px] text-[var(--ink-muted)]">
-              {loading ? tr('Refreshing...', '加载中...') : `${fleet?.sites.length ?? 0} ${tr('sites', '个站点')}`}
+        {loadErr && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-rose-500/40 bg-[var(--spec-bot-soft)] px-4 py-3 text-[13px] text-[var(--spec-bot)]">
+            <span className="flex items-center gap-2 font-medium">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {loadErr}
             </span>
+            <button
+              type="button"
+              onClick={() => fetchAll(() => true)}
+              className="btn-secondary shrink-0 text-[12px]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              {tr('Retry', '重试加载')}
+            </button>
           </div>
+        )}
 
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-[13px]">
-              <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-                <tr>
-                  <th className="px-4 py-2.5">{tr('Site & Domain', '站点与域名')}</th>
-                  <th className="px-4 py-2.5">{tr('Trend', '走势')}</th>
-                  <th className="px-4 py-2.5 text-right">{tr('Human UV', '人类 UV')}</th>
-                  <th className="px-4 py-2.5 text-right">{tr('Raw PV', '原始 PV')}</th>
-                  <th className="px-4 py-2.5">{tr('Purity Split', '光谱纯度')}</th>
-                  <th className="px-4 py-2.5 text-right">{tr('Conv', '转化')}</th>
-                  <th className="px-4 py-2.5 text-right">{tr('AI Crawls', 'AI 抓取')}</th>
-                  <th className="px-4 py-2.5">{tr('AdGuard', '广告盾')}</th>
-                  <th className="px-4 py-2.5 text-right">{tr('Heartbeat', '最近心跳')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {(fleet?.sites || []).map((site) => {
-                  const noise = Math.max(0, site.raw_pv - site.clean_pv);
-                  return (
-                    <tr
-                      key={site.site_id}
-                      onClick={() => router.push(`/app/sites/${site.site_id}`)}
-                      className="cursor-pointer transition-colors hover:bg-[var(--bg-inset)]"
-                    >
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
-                          <span>{site.name}</span>
-                          <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
-                        </div>
-                        <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">
-                          {site.domains[0] || site.site_id}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        <MiniSparkline points={site.sparkline || []} />
-                      </td>
-                      <td className="tabular px-4 py-3 text-right font-semibold text-[var(--spec-human)]">
-                        {formatCompact(site.clean_uv)}
-                      </td>
-                      <td className="tabular px-4 py-3 text-right text-[var(--ink-secondary)]">
-                        {formatCompact(site.raw_pv)}
-                      </td>
-                      <td className="min-w-[130px] px-4 py-3">
-                        <div className="mb-1 flex justify-between text-[11px]">
-                          <span className="tabular font-semibold text-[var(--ink-primary)]">{site.purity_pct}%</span>
-                        </div>
-                        <OpticalPurityBar clean={site.clean_pv} crawler={0} suspect={0} bot={noise} />
-                      </td>
-                      <td className="tabular px-4 py-3 text-right font-medium">{site.conversion_rate}%</td>
-                      <td className="tabular px-4 py-3 text-right font-medium text-[var(--spec-crawler)]">
-                        {formatCompact(site.edge_ai_crawls)}
-                      </td>
-                      <td className="px-4 py-3">
-                        <span className="inline-flex rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[11px] capitalize">
-                          {site.adguard_mode}
-                        </span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right text-[12px] text-[var(--ink-muted)]">
-                        {formatRelativeTime(site.last_event_at, lang)}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+        {/* Skeleton on initial cold load so 0s never flash */}
+        {loading && !fleet ? (
+          <div className="animate-pulse space-y-6" aria-busy="true" aria-label={tr('Loading fleet dashboard', '正在加载矩阵总览')}>
+            <div className="panel grid grid-cols-2 divide-y divide-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <div key={i} className="space-y-2 p-4 sm:p-5">
+                  <div className="h-3 w-20 rounded bg-[var(--bg-inset)]" />
+                  <div className="h-7 w-24 rounded bg-[var(--bg-inset)]" />
+                </div>
+              ))}
+            </div>
+            <div className="panel h-64 bg-[var(--bg-surface)]" />
           </div>
-        </div>
+        ) : !loading && sites.length === 0 && (fleet?.sites.length ?? 0) === 0 ? (
+          /* Onboarding Empty State */
+          <div className="panel space-y-4 p-8 text-center">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--spec-human-soft)] text-[var(--spec-human)]">
+              <Radar className="h-6 w-6" />
+            </div>
+            <h2 className="font-display text-[1.4rem] font-bold text-[var(--ink-primary)]">
+              {tr('Connect Your First Property', '接入你的第一个独立站 / 工具站')}
+            </h2>
+            <p className="mx-auto max-w-lg text-[14px] leading-relaxed text-[var(--ink-secondary)]">
+              {tr(
+                'Add one 3.9 KB cookieless script to start separating Clean Human UV from datacenter bots, auditing ChatGPT Search & Google AIO readiness, and shielding Google AdSense.',
+                '只需加入一行 3.9 KB 免 Cookie 脚本，即可实时区分真实人类与机房刷量、监控 OAI-SearchBot 抓取并护航 AdSense。'
+              )}
+            </p>
+            <div className="pt-2">
+              <Link href="/app/sites/new" className="btn-primary">
+                <Plus className="h-4 w-4" />
+                {tr('Add & Instrument First Site', '立即创建并接码')}
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <>
+            {/* Hairline 5-KPI Fleet Strip */}
+            <div className="panel grid grid-cols-2 divide-y divide-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
+              <div className="p-4 sm:p-5">
+                <div className="text-[12px] font-medium text-[var(--ink-muted)]">
+                  {tr('Tracked Sites', '在监站点数')}
+                </div>
+                <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--ink-primary)]">
+                  <AnimatedNumber value={fleet?.totals.sites_count ?? sites.length} format="raw" />
+                </div>
+              </div>
+              <div className="p-4 sm:p-5">
+                <div className="text-[12px] font-medium text-[var(--ink-muted)]">
+                  {tr('Verified Human UV', '真实人类 UV')}
+                </div>
+                <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--spec-human)]">
+                  <AnimatedNumber value={fleet?.totals.clean_uv ?? 0} />
+                </div>
+              </div>
+              <div className="p-4 sm:p-5">
+                <div className="text-[12px] font-medium text-[var(--ink-muted)]">
+                  {tr('Optical Purity', '光学纯度比')}
+                </div>
+                <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--ink-primary)]">
+                  <AnimatedNumber value={fleet?.totals.purity_pct ?? 100} format="percent" />
+                </div>
+              </div>
+              <div className="p-4 sm:p-5">
+                <div className="text-[12px] font-medium text-[var(--ink-muted)]">
+                  {tr('AI & Search Crawls', 'AI 边缘抓取')}
+                </div>
+                <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--spec-crawler)]">
+                  <AnimatedNumber value={fleet?.totals.edge_ai_crawls ?? 0} />
+                </div>
+              </div>
+              <div className="p-4 sm:p-5">
+                <div className="text-[12px] font-medium text-[var(--ink-muted)]">
+                  {tr('Open JS Errors', '未解决 JS 崩溃')}
+                </div>
+                <div
+                  className="font-display mt-1 text-[1.8rem] font-bold"
+                  style={{
+                    color: (fleet?.totals.open_js_errors ?? 0) > 0 ? 'var(--spec-bot)' : 'var(--ink-primary)',
+                  }}
+                >
+                  <AnimatedNumber value={fleet?.totals.open_js_errors ?? 0} format="raw" />
+                </div>
+              </div>
+            </div>
+
+            {/* Fleet World Pulse Radar */}
+            <LiveWorldPulseMap
+              countries={geo}
+              title={tr('Portfolio Global Pulse Map', '全矩阵全球光学流向图')}
+              compact
+            />
+
+            {/* Sites Matrix Table with Search, Group Filter & Sort */}
+            <div className="panel overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
+                <div>
+                  <h2 className="text-[15.5px] font-semibold text-[var(--ink-primary)]">
+                    {tr('Active Observatories', '站点实时性能表')}
+                  </h2>
+                  <span className="text-[12px] text-[var(--ink-muted)]">
+                    {loading
+                      ? tr('Refreshing...', '加载中...')
+                      : `${visibleSites.length}/${fleet?.sites.length ?? 0} ${tr('sites', '个站点')}`}
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {groupTags.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[11.5px]">
+                      <button
+                        type="button"
+                        onClick={() => setGroupFilter('all')}
+                        className={`rounded px-2 py-1 font-medium ${
+                          groupFilter === 'all' ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+                        }`}
+                      >
+                        {tr('All', '全部分组')}
+                      </button>
+                      {groupTags.map((tag) => (
+                        <button
+                          key={tag}
+                          type="button"
+                          onClick={() => setGroupFilter(tag)}
+                          className={`rounded px-2 py-1 font-medium ${
+                            groupFilter === tag ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+                          }`}
+                        >
+                          {tag}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[12px]">
+                    <Search className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+                    <input
+                      aria-label={tr('Filter sites by name or domain', '按站点名或域名筛选')}
+                      value={siteQuery}
+                      onChange={(e) => setSiteQuery(e.target.value)}
+                      placeholder={tr('Filter site or domain...', '搜索站点或域名...')}
+                      className="w-36 bg-transparent outline-none sm:w-44"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-[13px]">
+                  <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                    <tr>
+                      <th className="px-4 py-2.5">{tr('Site & Domain', '站点与域名')}</th>
+                      <th className="px-4 py-2.5">{tr('Trend', '走势')}</th>
+                      <th className="px-4 py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('clean_uv')}
+                          className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)]"
+                        >
+                          <span>{tr('Human UV', '人类 UV')}</span>
+                          <ArrowUpDown className="h-3 w-3" />
+                        </button>
+                      </th>
+                      <th className="px-4 py-2.5 text-right">{tr('Raw PV', '原始 PV')}</th>
+                      <th className="px-4 py-2.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('purity_pct')}
+                          className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)]"
+                        >
+                          <span>{tr('Purity Split', '光谱纯度')}</span>
+                          <ArrowUpDown className="h-3 w-3" />
+                        </button>
+                      </th>
+                      <th className="px-4 py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('conversion_rate')}
+                          className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)]"
+                        >
+                          <span>{tr('Conv', '转化')}</span>
+                          <ArrowUpDown className="h-3 w-3" />
+                        </button>
+                      </th>
+                      <th className="px-4 py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('edge_ai_crawls')}
+                          className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)]"
+                        >
+                          <span>{tr('AI Crawls', 'AI 抓取')}</span>
+                          <ArrowUpDown className="h-3 w-3" />
+                        </button>
+                      </th>
+                      <th className="px-4 py-2.5">{tr('AdGuard', '广告盾')}</th>
+                      <th className="px-4 py-2.5 text-right">{tr('Heartbeat', '最近心跳')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-hairline)]">
+                    {visibleSites.length === 0 ? (
+                      <tr>
+                        <td colSpan={9} className="px-4 py-8 text-center text-[var(--ink-muted)]">
+                          {tr('No sites match the current search or group filter.', '没有符合当前搜索或分组条件的站点。')}
+                        </td>
+                      </tr>
+                    ) : (
+                      visibleSites.map((site) => {
+                        const crawlerPv = site.crawler_pv ?? 0;
+                        const suspectPv = site.suspect_pv ?? 0;
+                        const fallbackBot = Math.max(0, site.raw_pv - site.clean_pv - crawlerPv - suspectPv);
+                        const botPv = site.bot_pv ?? fallbackBot;
+                        return (
+                          <tr
+                            key={site.site_id}
+                            className="transition-colors hover:bg-[var(--bg-inset)]/60"
+                          >
+                            <td className="px-4 py-3">
+                              <Link
+                                href={`/app/sites/${site.site_id}`}
+                                className="group inline-flex flex-col hover:underline"
+                              >
+                                <span className="flex items-center gap-1.5 font-semibold text-[var(--ink-primary)] group-hover:text-[var(--spec-human)]">
+                                  <span>{site.name}</span>
+                                  <ArrowUpRight className="h-3.5 w-3.5 text-[var(--ink-muted)] group-hover:text-[var(--spec-human)]" />
+                                </span>
+                                <span className="font-mono text-[11.5px] text-[var(--ink-muted)]">
+                                  {site.domains[0] || site.site_id}
+                                  {site.group_tag && site.group_tag !== 'Default' ? ` · ${site.group_tag}` : ''}
+                                </span>
+                              </Link>
+                            </td>
+                            <td className="px-4 py-3">
+                              <MiniSparkline points={site.sparkline || []} />
+                            </td>
+                            <td className="tabular px-4 py-3 text-right font-semibold text-[var(--spec-human)]">
+                              {formatCompact(site.clean_uv)}
+                            </td>
+                            <td className="tabular px-4 py-3 text-right text-[var(--ink-secondary)]">
+                              {formatCompact(site.raw_pv)}
+                            </td>
+                            <td className="min-w-[140px] px-4 py-3">
+                              <div className="mb-1 flex justify-between text-[11px]">
+                                <span className="tabular font-semibold text-[var(--ink-primary)]">{site.purity_pct}%</span>
+                                {(site.open_js_errors ?? 0) > 0 && (
+                                  <span className="font-mono text-[10.5px] text-[var(--spec-bot)]">
+                                    {site.open_js_errors} err
+                                  </span>
+                                )}
+                              </div>
+                              <OpticalPurityBar clean={site.clean_pv} crawler={crawlerPv} suspect={suspectPv} bot={botPv} />
+                            </td>
+                            <td className="tabular px-4 py-3 text-right font-medium">{site.conversion_rate}%</td>
+                            <td className="tabular px-4 py-3 text-right font-medium text-[var(--spec-crawler)]">
+                              {formatCompact(site.edge_ai_crawls)}
+                            </td>
+                            <td className="px-4 py-3">
+                              <span className="inline-flex rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[11px] capitalize">
+                                {site.adguard_mode}
+                              </span>
+                            </td>
+                            <td className="whitespace-nowrap px-4 py-3 text-right text-[12px] text-[var(--ink-muted)]">
+                              {formatRelativeTime(site.last_event_at, lang)}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </AppShell>
   );

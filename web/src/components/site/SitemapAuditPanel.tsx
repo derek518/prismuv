@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Globe2, Layers, RefreshCw } from 'lucide-react';
+import { Globe2, Layers, RefreshCw, Send } from 'lucide-react';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
 import { useI18n } from '@/components/I18nProvider';
 import type { SiteConfig, SitemapGeoRunRecord } from '@/lib/types';
@@ -27,7 +27,42 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
   const [selectedRunId, setSelectedRunId] = useState('');
   const [filter, setFilter] = useState<PageFilter>('all');
   const [scanning, setScanning] = useState(false);
+  const [pushingIndexNow, setPushingIndexNow] = useState(false);
+  const [indexNowNotice, setIndexNowNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
+
+  const handleIndexNowPush = async () => {
+    setPushingIndexNow(true);
+    setIndexNowNotice('');
+    setErrorMsg('');
+    try {
+      const targetUrls = (activeRun?.pages || [])
+        .map((p) => p.url)
+        .filter(Boolean)
+        .slice(0, 100);
+      const res = await apiFetch<{
+        status_code?: number;
+        submitted_count?: number;
+        submitted?: number;
+        accepted?: boolean;
+        host?: string;
+      }>(`/v1/sites/${site.site_id}/indexnow/submit`, {
+        method: 'POST',
+        body: JSON.stringify({ urls: targetUrls }),
+      });
+      const count = res.submitted_count ?? res.submitted ?? targetUrls.length;
+      setIndexNowNotice(
+        tr(
+          `IndexNow pushed ${count} URL(s) · HTTP ${res.status_code ?? 200} (${res.accepted === false ? 'pending' : 'accepted'}).`,
+          `已推送 ${count} 个 URL 至 IndexNow（HTTP ${res.status_code ?? 200} · 已受理）。`
+        )
+      );
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : tr('IndexNow submission failed', 'IndexNow 推送失败'));
+    } finally {
+      setPushingIndexNow(false);
+    }
+  };
 
   useEffect(() => {
     setSitemapUrl(defaultDomain ? `https://${defaultDomain}/sitemap.xml` : '');
@@ -122,6 +157,16 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
           <Globe2 className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`} />
           {scanning ? tr('Crawling Sitemap...', '批量巡检中...') : tr('Scan Entire Sitemap', '扫描全站 Sitemap')}
         </button>
+        <button
+          type="button"
+          disabled={pushingIndexNow}
+          onClick={handleIndexNowPush}
+          className="btn-secondary min-h-[40px] text-[12.5px]"
+          title={tr('Push discovered sitemap URLs to Bing/Yandex IndexNow', '将站点地图 URL 推送至 Bing/Yandex IndexNow')}
+        >
+          <Send className={`h-3.5 w-3.5 ${pushingIndexNow ? 'animate-pulse' : ''}`} />
+          {pushingIndexNow ? tr('Pushing...', '推送中...') : tr('Push to IndexNow', '推送 IndexNow')}
+        </button>
         {runs.length > 1 && (
           <select
             aria-label={tr('Select historical sitemap run', '历史扫描记录')}
@@ -137,6 +182,12 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
           </select>
         )}
       </form>
+
+      {indexNowNotice && (
+        <div className="rounded-md border border-emerald-500/30 bg-[var(--spec-human-soft)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--spec-human)]">
+          {indexNowNotice}
+        </div>
+      )}
 
       {errorMsg && (
         <div className="rounded-md border border-rose-500/30 bg-[var(--spec-bot-soft)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--spec-bot)]">

@@ -37,14 +37,22 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
   const [selfTest, setSelfTest] = useState<SelfTestReport | null>(null);
   const [runningTest, setRunningTest] = useState(false);
 
-  const [verifyUrl, setVerifyUrl] = useState(`https://${site.domains[0] || 'lokadrop.com'}/`);
+  const [verifyUrl, setVerifyUrl] = useState(`https://${site.domains[0] || 'example.com'}/`);
   const [verifying, setVerifying] = useState(false);
   const [verifyRes, setVerifyRes] = useState<InstallVerifyResponse | null>(null);
+  const [diagErr, setDiagErr] = useState('');
 
+  const [siteName, setSiteName] = useState(site.name);
+  const [domainsInput, setDomainsInput] = useState((site.domains || []).join(', '));
+  const [groupTagInput, setGroupTagInput] = useState(site.group_tag || 'Default');
+  const [timezoneInput, setTimezoneInput] = useState(site.timezone || 'UTC');
+  const [adclientInput, setAdclientInput] = useState(site.adclient || '');
+  const [shareSlugInput, setShareSlugInput] = useState(site.public_share_slug || site.site_id);
   const [goalInput, setGoalInput] = useState(site.primary_goal_event);
   const [publicEnabled, setPublicEnabled] = useState(site.public_share_enabled);
   const [autositeEnabled, setAutositeEnabled] = useState(site.autosite_sync_enabled);
-  const [syncNotice, setSyncNotice] = useState('');
+  const [syncNotice, setSyncNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [savingConfig, setSavingConfig] = useState(false);
   const [csvPeriod, setCsvPeriod] = useState<PeriodKey>('7d');
   const [confirmDeleteId, setConfirmDeleteId] = useState('');
   const [deleting, setDeleting] = useState(false);
@@ -52,6 +60,19 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
   const [showEdgeSecret, setShowEdgeSecret] = useState(false);
   const [rotatingSecret, setRotatingSecret] = useState(false);
   const [secretNotice, setSecretNotice] = useState('');
+
+  useEffect(() => {
+    setSiteName(site.name);
+    setDomainsInput((site.domains || []).join(', '));
+    setGroupTagInput(site.group_tag || 'Default');
+    setTimezoneInput(site.timezone || 'UTC');
+    setAdclientInput(site.adclient || '');
+    setShareSlugInput(site.public_share_slug || site.site_id);
+    setGoalInput(site.primary_goal_event);
+    setPublicEnabled(site.public_share_enabled);
+    setAutositeEnabled(site.autosite_sync_enabled);
+    setVerifyUrl(`https://${site.domains[0] || 'example.com'}/`);
+  }, [site]);
 
   useEffect(() => {
     try {
@@ -67,51 +88,91 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
 
   const runSelfTest = async () => {
     setRunningTest(true);
+    setDiagErr('');
     try {
       const res = await apiFetch<SelfTestReport>(`/v1/sites/${site.site_id}/self-test`, {
         method: 'POST',
       });
       setSelfTest(res);
-    } catch {}
-    setRunningTest(false);
+    } catch (e: unknown) {
+      setDiagErr(e instanceof Error ? e.message : tr('Self-test failed', '基础设施体检请求失败'));
+    } finally {
+      setRunningTest(false);
+    }
   };
 
   const runVerifyInstall = async (e: React.FormEvent) => {
     e.preventDefault();
     setVerifying(true);
+    setDiagErr('');
     try {
       const res = await apiFetch<InstallVerifyResponse>(`/v1/sites/${site.site_id}/verify-install`, {
         method: 'POST',
         body: JSON.stringify({ url: verifyUrl.trim() }),
       });
       setVerifyRes(res);
-    } catch {}
-    setVerifying(false);
+    } catch (e: unknown) {
+      setDiagErr(e instanceof Error ? e.message : tr('Install verification failed', '线上探针扫描失败'));
+    } finally {
+      setVerifying(false);
+    }
   };
 
   const saveConfig = async (e: React.FormEvent) => {
     e.preventDefault();
-    const res = await apiFetch<{ site: SiteConfig }>(`/v1/sites/${site.site_id}`, {
-      method: 'PATCH',
-      body: JSON.stringify({
-        primary_goal_event: goalInput.trim() || 'tool_run_success',
-        public_share_enabled: publicEnabled,
-        autosite_sync_enabled: autositeEnabled,
-      }),
-    });
-    onSiteUpdated(res.site);
-    setSyncNotice(tr('Site settings saved.', '站点配置已更新。'));
+    setSavingConfig(true);
+    setSyncNotice(null);
+    const parsedDomains = domainsInput
+      .split(',')
+      .map((d) => d.trim())
+      .filter(Boolean);
+    if (!siteName.trim() || parsedDomains.length === 0) {
+      setSavingConfig(false);
+      setSyncNotice({
+        kind: 'err',
+        text: tr('Site name and at least one domain are required.', '站点名称与绑定域名不能为空。'),
+      });
+      return;
+    }
+    try {
+      const res = await apiFetch<{ site: SiteConfig }>(`/v1/sites/${site.site_id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          name: siteName.trim(),
+          domains: parsedDomains,
+          group_tag: groupTagInput.trim() || 'Default',
+          timezone: timezoneInput.trim() || 'UTC',
+          adclient: adclientInput.trim(),
+          public_share_slug: shareSlugInput.trim() || site.site_id,
+          primary_goal_event: goalInput.trim() || 'tool_run_success',
+          public_share_enabled: publicEnabled,
+          autosite_sync_enabled: autositeEnabled,
+        }),
+      });
+      onSiteUpdated(res.site);
+      setSyncNotice({ kind: 'ok', text: tr('Site profile & settings saved.', '站点基本信息与监测配置已更新保存。') });
+    } catch (err: unknown) {
+      setSyncNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : tr('Failed to update site settings', '保存站点配置失败'),
+      });
+    } finally {
+      setSavingConfig(false);
+    }
   };
 
   const triggerSync = async () => {
-    setSyncNotice(tr('Syncing daily aggregates to AutoSite Cloud Hub...', '正在推送汇总数据至 AutoSite 决策中枢...'));
+    setSyncNotice({
+      kind: 'ok',
+      text: tr('Syncing daily aggregates to AutoSite Cloud Hub...', '正在推送汇总数据至 AutoSite 决策中枢...'),
+    });
     try {
       const res = await apiFetch<{ synced_rows: number }>(`/v1/sites/${site.site_id}/sync-autosite`, {
         method: 'POST',
       });
-      setSyncNotice(tr(`Synced ${res.synced_rows} telemetry rows.`, `已同步 ${res.synced_rows} 条站点指标记录。`));
+      setSyncNotice({ kind: 'ok', text: tr(`Synced ${res.synced_rows} telemetry rows.`, `已同步 ${res.synced_rows} 条站点指标记录。`) });
     } catch (e: unknown) {
-      setSyncNotice(e instanceof Error ? e.message : 'Sync failed');
+      setSyncNotice({ kind: 'err', text: e instanceof Error ? e.message : tr('Sync failed', '同步失败') });
     }
   };
 
@@ -259,6 +320,12 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
             </button>
           </div>
 
+          {diagErr && (
+            <div className="rounded-md border border-rose-500/40 bg-[var(--spec-bot-soft)] px-3 py-2 text-[12px] text-[var(--spec-bot)]">
+              {diagErr}
+            </div>
+          )}
+
           {!selfTest ? (
             <div className="py-4 text-[13px] text-[var(--ink-muted)]">
               {tr('Click Run Self-Test to inspect pipeline health live.', '点击上方按钮实时执行全链路健康诊断。')}
@@ -370,15 +437,96 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
           </pre>
 
           <form onSubmit={saveConfig} className="space-y-3 border-t border-[var(--border-hairline)] pt-4 text-[13px]">
+            <h4 className="font-semibold text-[var(--ink-primary)]">
+              {tr('Site Profile & Telemetry Settings', '站点基本信息与监测设置')}
+            </h4>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="edit-site-name" className="mb-1 block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                  {tr('Display Name', '站点显示名称')}
+                </label>
+                <input
+                  id="edit-site-name"
+                  required
+                  value={siteName}
+                  onChange={(e) => setSiteName(e.target.value)}
+                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 text-[12.5px]"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-site-group" className="mb-1 block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                  {tr('Group Tag', '业务分组标签')}
+                </label>
+                <input
+                  id="edit-site-group"
+                  value={groupTagInput}
+                  onChange={(e) => setGroupTagInput(e.target.value)}
+                  placeholder="Default"
+                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 text-[12.5px]"
+                />
+              </div>
+            </div>
             <div>
-              <label className="mb-1 block text-[12px] font-semibold text-[var(--ink-secondary)]">
-                {tr('Primary Conversion Event', '默认核心转化事件名')}
+              <label htmlFor="edit-site-domains" className="mb-1 block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                {tr('Allowed Hostnames (comma-separated)', '绑定白名单域名（英文逗号分隔）')}
               </label>
               <input
-                value={goalInput}
-                onChange={(e) => setGoalInput(e.target.value)}
+                id="edit-site-domains"
+                required
+                value={domainsInput}
+                onChange={(e) => setDomainsInput(e.target.value)}
                 className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-[12.5px]"
               />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="edit-site-adclient" className="mb-1 block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                  {tr('Google AdSense Publisher ID', 'AdSense 发布商 ID（可选）')}
+                </label>
+                <input
+                  id="edit-site-adclient"
+                  value={adclientInput}
+                  onChange={(e) => setAdclientInput(e.target.value)}
+                  placeholder="ca-pub-0000000000000000"
+                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-[12px]"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-site-slug" className="mb-1 block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                  {tr('Public Board Slug (/live/<slug>)', '公开看板路径 (/live/<slug>)')}
+                </label>
+                <input
+                  id="edit-site-slug"
+                  value={shareSlugInput}
+                  onChange={(e) => setShareSlugInput(e.target.value)}
+                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-[12px]"
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="edit-site-goal" className="mb-1 block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                  {tr('Primary Conversion Event', '默认核心转化事件名')}
+                </label>
+                <input
+                  id="edit-site-goal"
+                  value={goalInput}
+                  onChange={(e) => setGoalInput(e.target.value)}
+                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-[12.5px]"
+                />
+              </div>
+              <div>
+                <label htmlFor="edit-site-tz" className="mb-1 block text-[12px] font-semibold text-[var(--ink-secondary)]">
+                  {tr('Timezone', '统计时区')}
+                </label>
+                <input
+                  id="edit-site-tz"
+                  value={timezoneInput}
+                  onChange={(e) => setTimezoneInput(e.target.value)}
+                  placeholder="UTC"
+                  className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-[12px]"
+                />
+              </div>
             </div>
             <label className="flex items-center gap-2">
               <input
@@ -399,15 +547,23 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
               <span>{tr('AutoSite Cloud Hub Daily Bridge', '自动回传指标至 AutoSite 决策中枢')}</span>
             </label>
             <div className="flex flex-wrap gap-2 pt-1">
-              <button type="submit" className="btn-primary text-[12px]">
-                {tr('Save Settings', '保存设置')}
+              <button type="submit" disabled={savingConfig} className="btn-primary text-[12px]">
+                {savingConfig ? tr('Saving...', '保存中...') : tr('Save Settings', '保存设置')}
               </button>
               <button type="button" onClick={triggerSync} className="btn-secondary text-[12px]">
                 <RefreshCw className="h-3.5 w-3.5" />
                 {tr('Sync AutoSite Now', '立即同步数据')}
               </button>
             </div>
-            {syncNotice && <div className="text-[12px] font-medium text-[var(--spec-human)]">{syncNotice}</div>}
+            {syncNotice && (
+              <div
+                className={`text-[12px] font-medium ${
+                  syncNotice.kind === 'err' ? 'text-[var(--spec-bot)]' : 'text-[var(--spec-human)]'
+                }`}
+              >
+                {syncNotice.text}
+              </div>
+            )}
           </form>
         </div>
       </div>

@@ -1,21 +1,14 @@
 'use client';
 
-import React, { use, useEffect, useMemo, useState } from 'react';
+import React, { use, useCallback, useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, Download, ExternalLink, Search, Share2 } from 'lucide-react';
-import { AppShell, type SiteSubNavItem } from '@/components/AppShell';
+import { AlertCircle, ArrowRight, Download, ExternalLink, GitCommitHorizontal, RefreshCw, Search, Share2 } from 'lucide-react';
+import { AppShell, type SiteQuickAction, type SiteSubNavItem } from '@/components/AppShell';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { DualTrackPrismChart } from '@/components/DualTrackPrismChart';
-import { LiveTrafficMonitor } from '@/components/LiveTrafficMonitor';
-import { LiveWorldPulseMap } from '@/components/LiveWorldPulseMap';
-import { AdGuardSimulator } from '@/components/AdGuardSimulator';
 import { SessionTimelineDrawer } from '@/components/SessionTimelineDrawer';
-import { SocialProofCardModal } from '@/components/SocialProofCardModal';
-import { SiteCopilotTab } from '@/components/site/SiteCopilotTab';
-import { SiteFunnelsTab } from '@/components/site/SiteFunnelsTab';
-import { SiteGeoTab } from '@/components/site/SiteGeoTab';
-import { SiteIntegrateTab } from '@/components/site/SiteIntegrateTab';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, csvExportUrl, formatCompact, formatDuration } from '@/lib/api';
 import type {
@@ -26,6 +19,7 @@ import type {
   GeoCountryRow,
   PeriodKey,
   QualityResponse,
+  ReleasePin,
   SiteConfig,
   SiteOverviewResponse,
   SitePageRow,
@@ -33,7 +27,94 @@ import type {
   UserProfile,
 } from '@/lib/types';
 
-type TabKey = 'overview' | 'geo' | 'copilot' | 'ivt' | 'funnels' | 'health' | 'live' | 'integrate';
+function TabLoadingSkeleton() {
+  return (
+    <div className="panel animate-pulse space-y-4 p-6" aria-busy="true">
+      <div className="h-5 w-56 rounded bg-[var(--bg-inset)]" />
+      <div className="grid gap-4 sm:grid-cols-4">
+        {Array.from({ length: 4 }).map((_, i) => (
+          <div key={i} className="h-20 rounded bg-[var(--bg-inset)]" />
+        ))}
+      </div>
+      <div className="h-52 rounded bg-[var(--bg-inset)]" />
+    </div>
+  );
+}
+
+const LiveWorldPulseMap = dynamic(
+  () => import('@/components/LiveWorldPulseMap').then((m) => m.LiveWorldPulseMap),
+  { ssr: false, loading: () => <div className="panel h-64 animate-pulse bg-[var(--bg-surface)]" /> }
+);
+const ReleasePinModal = dynamic(
+  () => import('@/components/site/ReleasePinModal').then((m) => m.ReleasePinModal),
+  { ssr: false, loading: () => null }
+);
+const SocialProofCardModal = dynamic(
+  () => import('@/components/SocialProofCardModal').then((m) => m.SocialProofCardModal),
+  { ssr: false, loading: () => null }
+);
+
+const SiteAiVisibilityTab = dynamic(
+  () => import('@/components/site/SiteAiVisibilityTab').then((m) => m.SiteAiVisibilityTab),
+  { loading: () => <TabLoadingSkeleton /> }
+);
+const SiteKeywordsTab = dynamic(
+  () => import('@/components/site/SiteKeywordsTab').then((m) => m.SiteKeywordsTab),
+  { loading: () => <TabLoadingSkeleton /> }
+);
+const SiteGeoAuditTab = dynamic(
+  () => import('@/components/site/SiteGeoAuditTab').then((m) => m.SiteGeoAuditTab),
+  { loading: () => <TabLoadingSkeleton /> }
+);
+const SiteCopilotTab = dynamic(
+  () => import('@/components/site/SiteCopilotTab').then((m) => m.SiteCopilotTab),
+  { loading: () => <TabLoadingSkeleton /> }
+);
+const SiteIvtTab = dynamic(
+  () => import('@/components/site/SiteIvtTab').then((m) => m.SiteIvtTab),
+  { loading: () => <TabLoadingSkeleton /> }
+);
+const SiteFunnelsTab = dynamic(
+  () => import('@/components/site/SiteFunnelsTab').then((m) => m.SiteFunnelsTab),
+  { loading: () => <TabLoadingSkeleton /> }
+);
+const SiteErrorsTab = dynamic(
+  () => import('@/components/site/SiteErrorsTab').then((m) => m.SiteErrorsTab),
+  { loading: () => <TabLoadingSkeleton /> }
+);
+const LiveTrafficMonitor = dynamic(
+  () => import('@/components/LiveTrafficMonitor').then((m) => m.LiveTrafficMonitor),
+  { loading: () => <TabLoadingSkeleton /> }
+);
+const SiteIntegrateTab = dynamic(
+  () => import('@/components/site/SiteIntegrateTab').then((m) => m.SiteIntegrateTab),
+  { loading: () => <TabLoadingSkeleton /> }
+);
+
+type TabKey =
+  | 'overview'
+  | 'live'
+  | 'funnels'
+  | 'ai_visibility'
+  | 'keywords'
+  | 'geo_audit'
+  | 'copilot'
+  | 'ivt'
+  | 'health'
+  | 'integrate';
+
+const ALL_TABS: TabKey[] = [
+  'overview',
+  'live',
+  'funnels',
+  'ai_visibility',
+  'keywords',
+  'geo_audit',
+  'copilot',
+  'ivt',
+  'health',
+  'integrate',
+];
 
 const PERIODS: PeriodKey[] = ['24h', 'today', '7d', '30d', '90d'];
 
@@ -62,8 +143,10 @@ const MORE_DIMS: { key: string; en: string; zh: string }[] = [
 ];
 
 function DeltaBadge({ value, unit = '%' }: { value?: number | null; unit?: string }) {
+  const { tr } = useI18n();
+  const vsPrev = tr('vs prev', '较上周期');
   if (value == null || Math.abs(value) < 0.05) {
-    return <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">— vs prev</span>;
+    return <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">— {vsPrev}</span>;
   }
   const positive = value > 0;
   return (
@@ -73,7 +156,7 @@ function DeltaBadge({ value, unit = '%' }: { value?: number | null; unit?: strin
       }`}
     >
       {positive ? `+${value.toFixed(1)}` : value.toFixed(1)}
-      {unit} vs prev
+      {unit} {vsPrev}
     </span>
   );
 }
@@ -98,7 +181,7 @@ export default function SiteObservatoryPage({
   const [site, setSite] = useState<SiteConfig | null>(null);
   const [overview, setOverview] = useState<SiteOverviewResponse | null>(null);
   const [timeseries, setTimeseries] = useState<TimeseriesBucket[]>([]);
-  const [releases, setReleases] = useState<{ release_tag: string; deployed_at: string }[]>([]);
+  const [releases, setReleases] = useState<ReleasePin[]>([]);
   const [geo, setGeo] = useState<GeoCountryRow[]>([]);
   const [pages, setPages] = useState<SitePageRow[]>([]);
   const [breakdown, setBreakdown] = useState<BreakdownRow[]>([]);
@@ -109,7 +192,10 @@ export default function SiteObservatoryPage({
   const [errors, setErrors] = useState<ErrorsResponse | null>(null);
   const [copilotOpenCount, setCopilotOpenCount] = useState<number>(0);
 
+  const [loadWarning, setLoadWarning] = useState('');
+  const [refreshTick, setRefreshTick] = useState(0);
   const [proofOpen, setProofOpen] = useState(false);
+  const [pinModalOpen, setPinModalOpen] = useState(false);
   const [drawerSession, setDrawerSession] = useState<string | null>(null);
 
   useEffect(() => {
@@ -117,90 +203,184 @@ export default function SiteObservatoryPage({
       const qTab = new URLSearchParams(window.location.search).get('tab');
       if (qTab === 'dimensions') {
         setTab('overview');
-      } else if (qTab && ['overview', 'geo', 'copilot', 'ivt', 'funnels', 'health', 'live', 'integrate'].includes(qTab)) {
+      } else if (qTab === 'geo') {
+        setTab('geo_audit');
+      } else if (qTab && ALL_TABS.includes(qTab as TabKey)) {
         setTab(qTab as TabKey);
       }
     } catch {}
   }, []);
 
-  const selectTab = (next: TabKey) => {
+  const selectTab = useCallback((next: TabKey) => {
     setTab(next);
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('tab', next);
       window.history.replaceState(null, '', url.toString());
     } catch {}
-  };
+  }, []);
 
+  // Effect A: Site identity & user metadata — NEVER re-runs on period or tab switches
   useEffect(() => {
     let active = true;
-    Promise.all([
+    Promise.allSettled([
       apiFetch<{ user: UserProfile }>('/auth/me'),
       apiFetch<{ sites: SiteConfig[] }>('/v1/sites'),
       apiFetch<{ site: SiteConfig }>(`/v1/sites/${siteId}`),
-      apiFetch<SiteOverviewResponse>(`/v1/sites/${siteId}/overview?period=${period}`),
-      apiFetch<{ buckets: TimeseriesBucket[]; releases: { release_tag: string; deployed_at: string }[] }>(
-        `/v1/sites/${siteId}/timeseries?period=${period}`
-      ),
-      apiFetch<{ countries: GeoCountryRow[] }>(`/v1/sites/${siteId}/geo?period=${period}`),
-      apiFetch<{ pages: SitePageRow[] }>(`/v1/sites/${siteId}/pages?period=${period}&limit=40`),
-      apiFetch<QualityResponse>(`/v1/sites/${siteId}/quality?period=${period}`),
-      apiFetch<AdGuardSimulation>(`/v1/sites/${siteId}/adguard/simulate?period=${period}`),
-      apiFetch<CrawlersResponse>(`/v1/sites/${siteId}/crawlers?period=${period}`),
-      apiFetch<ErrorsResponse>(`/v1/sites/${siteId}/errors?period=${period}`),
-      apiFetch<{ summary?: { open?: number } }>(`/v1/sites/${siteId}/copilot/tasks?status=open`).catch(() => ({ summary: { open: 0 } })),
-    ])
-      .then(
-        ([
-          meRes,
-          sitesRes,
-          siteRes,
-          ovRes,
-          tsRes,
-          geoRes,
-          pgRes,
-          qRes,
-          simRes,
-          crRes,
-          errRes,
-          copRes,
-        ]) => {
-          if (!active) return;
-          setUser(meRes.user);
-          setSites(sitesRes.sites);
-          setSite(siteRes.site);
-          setOverview(ovRes);
-          setTimeseries(tsRes.buckets || []);
-          setReleases(tsRes.releases || []);
-          setGeo(geoRes.countries || []);
-          setPages(pgRes.pages || []);
-          setQuality(qRes);
-          setSim(simRes);
-          setCrawlers(crRes);
-          setErrors(errRes);
-          setCopilotOpenCount(Number(copRes?.summary?.open || 0));
+      apiFetch<{ summary?: { open?: number } }>(`/v1/sites/${siteId}/copilot/tasks?status=open`),
+    ]).then(([meRes, sitesRes, siteRes, copRes]) => {
+      if (!active) return;
+      for (const r of [meRes, sitesRes, siteRes]) {
+        if (r.status === 'rejected' && r.reason instanceof Error && r.reason.message === 'UNAUTHORIZED') {
+          router.replace('/login');
+          return;
         }
-      )
-      .catch((e: Error) => {
-        if (e.message === 'UNAUTHORIZED') router.replace('/login');
+      }
+      if (meRes.status === 'fulfilled') setUser(meRes.value.user);
+      if (sitesRes.status === 'fulfilled') setSites(sitesRes.value.sites);
+      if (siteRes.status === 'fulfilled') {
+        setSite(siteRes.value.site);
+      } else {
+        setLoadWarning(
+          siteRes.reason instanceof Error
+            ? siteRes.reason.message
+            : tr('Failed to load site metadata.', '无法加载站点配置。')
+        );
+      }
+      if (copRes.status === 'fulfilled') {
+        setCopilotOpenCount(Number(copRes.value?.summary?.open || 0));
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [siteId, router, tr]);
+
+  // Effect B: Overview KPIs always refresh on [siteId, period, refreshTick];
+  // tab-specific heavy telemetry ONLY fetches for the currently active tab!
+  useEffect(() => {
+    let active = true;
+    setLoadWarning('');
+
+    type SettledTask = { label: string; p: Promise<void> };
+    const tasks: SettledTask[] = [
+      {
+        label: 'overview',
+        p: apiFetch<SiteOverviewResponse>(`/v1/sites/${siteId}/overview?period=${period}`).then((ovRes) => {
+          if (active) setOverview(ovRes);
+        }),
+      },
+    ];
+
+    if (tab === 'overview') {
+      tasks.push(
+        {
+          label: 'timeseries',
+          p: apiFetch<{ buckets: TimeseriesBucket[]; releases: ReleasePin[] }>(
+            `/v1/sites/${siteId}/timeseries?period=${period}`
+          ).then((tsRes) => {
+            if (!active) return;
+            setTimeseries(tsRes.buckets || []);
+            setReleases(tsRes.releases || []);
+          }),
+        },
+        {
+          label: 'geo',
+          p: apiFetch<{ countries: GeoCountryRow[] }>(`/v1/sites/${siteId}/geo?period=${period}`).then((geoRes) => {
+            if (active) setGeo(geoRes.countries || []);
+          }),
+        },
+        {
+          label: 'pages',
+          p: apiFetch<{ pages: SitePageRow[] }>(`/v1/sites/${siteId}/pages?period=${period}&limit=40`).then((pgRes) => {
+            if (active) setPages(pgRes.pages || []);
+          }),
+        }
+      );
+    } else if (tab === 'ivt') {
+      tasks.push(
+        {
+          label: 'quality',
+          p: apiFetch<QualityResponse>(`/v1/sites/${siteId}/quality?period=${period}`).then((qRes) => {
+            if (active) setQuality(qRes);
+          }),
+        },
+        {
+          label: 'adguard_sim',
+          p: apiFetch<AdGuardSimulation>(`/v1/sites/${siteId}/adguard/simulate?period=${period}`).then((simRes) => {
+            if (active) setSim(simRes);
+          }),
+        }
+      );
+    } else if (tab === 'ai_visibility') {
+      tasks.push({
+        label: 'crawlers',
+        p: apiFetch<CrawlersResponse>(`/v1/sites/${siteId}/crawlers?period=${period}`).then((crRes) => {
+          if (active) setCrawlers(crRes);
+        }),
       });
+    } else if (tab === 'health') {
+      tasks.push({
+        label: 'errors',
+        p: apiFetch<ErrorsResponse>(`/v1/sites/${siteId}/errors?period=${period}`).then((errRes) => {
+          if (active) setErrors(errRes);
+        }),
+      });
+    }
+
+    Promise.allSettled(tasks.map((t) => t.p)).then((results) => {
+      if (!active) return;
+      const failedLabels: string[] = [];
+      for (let i = 0; i < results.length; i++) {
+        const res = results[i];
+        if (res.status === 'rejected') {
+          if (res.reason instanceof Error && res.reason.message === 'UNAUTHORIZED') {
+            router.replace('/login');
+            return;
+          }
+          failedLabels.push(tasks[i].label);
+        }
+      }
+      if (failedLabels.length > 0) {
+        setLoadWarning(
+          tr(
+            `Partial telemetry request error (${failedLabels.join(', ')}).`,
+            `部分模块数据加载异常（${failedLabels.join(', ')}），其余面板仍正常显示。`
+          )
+        );
+      }
+    });
 
     return () => {
       active = false;
     };
-  }, [siteId, period, router]);
+  }, [siteId, period, tab, refreshTick, router, tr]);
 
   useEffect(() => {
+    if (tab !== 'overview') return;
+    let active = true;
     apiFetch<{ items: BreakdownRow[] }>(`/v1/sites/${siteId}/breakdown?period=${period}&dim=${dim}&limit=15`)
-      .then((res) => setBreakdown(res.items || []))
+      .then((res) => {
+        if (active) setBreakdown(res.items || []);
+      })
       .catch(() => {});
-  }, [siteId, period, dim]);
+    return () => {
+      active = false;
+    };
+  }, [siteId, period, dim, tab]);
 
   useEffect(() => {
+    if (tab !== 'overview') return;
+    let active = true;
     apiFetch<{ items: BreakdownRow[] }>(`/v1/sites/${siteId}/breakdown?period=${period}&dim=${techDim}&limit=8`)
-      .then((res) => setTechRows(res.items || []))
+      .then((res) => {
+        if (active) setTechRows(res.items || []);
+      })
       .catch(() => {});
-  }, [siteId, period, techDim]);
+    return () => {
+      active = false;
+    };
+  }, [siteId, period, techDim, tab]);
 
   const filteredPages = useMemo(() => {
     const q = pageFilter.trim().toLowerCase();
@@ -221,33 +401,74 @@ export default function SiteObservatoryPage({
           }
         : prev
     );
+    setOverview((prev) => {
+      if (!prev || !errors) return prev;
+      const target = errors.errors.find((e) => e.id === errorId);
+      if (!target) return prev;
+      let delta = 0;
+      if (target.status === 'open' && status !== 'open') delta = -1;
+      if (target.status !== 'open' && status === 'open') delta = 1;
+      return delta !== 0 ? { ...prev, open_js_errors: Math.max(0, prev.open_js_errors + delta) } : prev;
+    });
   };
 
-  const siteSubNav: SiteSubNavItem[] = [
-    { key: 'overview', label: tr('Overview', '核心总览'), active: tab === 'overview', onClick: () => selectTab('overview') },
-    { key: 'geo', label: tr('Search & GEO', '搜索词与 GEO'), active: tab === 'geo', onClick: () => selectTab('geo') },
-    {
-      key: 'copilot',
-      label: tr('Growth Copilot', '增长副驾'),
-      active: tab === 'copilot',
-      onClick: () => selectTab('copilot'),
-      badge: copilotOpenCount > 0 ? copilotOpenCount : undefined,
-    },
-    { key: 'ivt', label: tr('AdGuard & IVT', '广告防作弊'), active: tab === 'ivt', onClick: () => selectTab('ivt') },
-    { key: 'funnels', label: tr('Funnels & Goals', '转化漏斗与目标'), active: tab === 'funnels', onClick: () => selectTab('funnels') },
-    {
-      key: 'health',
-      label: tr('Errors & Vitals', '报错与性能'),
-      active: tab === 'health',
-      onClick: () => selectTab('health'),
-      badge: overview?.open_js_errors ? overview.open_js_errors : undefined,
-    },
-    { key: 'live', label: tr('Live Stream', '30m 实时流'), active: tab === 'live', onClick: () => selectTab('live') },
-    { key: 'integrate', label: tr('Install & Export', '接码与导出'), active: tab === 'integrate', onClick: () => selectTab('integrate') },
-  ];
+  const handleReleaseCreated = (rel: ReleasePin) => {
+    setReleases((prev) => [rel, ...prev]);
+    setErrors((prev) => (prev ? { ...prev, releases: [rel, ...(prev.releases || [])] } : prev));
+  };
+
+  const siteSubNav: SiteSubNavItem[] = useMemo(
+    () => [
+      { key: 'overview', group: 'analytics', groupLabel: 'Analytics', label: tr('Overview', '核心总览'), active: tab === 'overview', onClick: () => selectTab('overview') },
+      { key: 'live', group: 'analytics', groupLabel: 'Analytics', label: tr('Live Stream', '30m 实时流'), active: tab === 'live', onClick: () => selectTab('live') },
+      { key: 'funnels', group: 'analytics', groupLabel: 'Analytics', label: tr('Funnels & Revenue', '漏斗与营收归因'), active: tab === 'funnels', onClick: () => selectTab('funnels') },
+      { key: 'ai_visibility', group: 'geo', groupLabel: 'Search & GEO', label: tr('AI Visibility & Crawlers', 'AI 引用与爬虫'), active: tab === 'ai_visibility', onClick: () => selectTab('ai_visibility') },
+      { key: 'keywords', group: 'geo', groupLabel: 'Search & GEO', label: tr('Keywords & GSC', '关键词与 GSC'), active: tab === 'keywords', onClick: () => selectTab('keywords') },
+      { key: 'geo_audit', group: 'geo', groupLabel: 'Search & GEO', label: tr('GEO & Sitemap Audit', 'GEO 与全站体检'), active: tab === 'geo_audit', onClick: () => selectTab('geo_audit') },
+      {
+        key: 'copilot',
+        group: 'geo',
+        groupLabel: 'Search & GEO',
+        label: tr('Growth Copilot', '增长副驾'),
+        active: tab === 'copilot',
+        onClick: () => selectTab('copilot'),
+        badge: copilotOpenCount > 0 ? copilotOpenCount : undefined,
+      },
+      { key: 'ivt', group: 'ops', groupLabel: 'Defense & Ops', label: tr('AdGuard & IVT', '广告防作弊'), active: tab === 'ivt', onClick: () => selectTab('ivt') },
+      {
+        key: 'health',
+        group: 'ops',
+        groupLabel: 'Defense & Ops',
+        label: tr('Errors & Vitals', '报错与性能'),
+        active: tab === 'health',
+        onClick: () => selectTab('health'),
+        badge: overview?.open_js_errors ? overview.open_js_errors : undefined,
+      },
+      { key: 'integrate', group: 'ops', groupLabel: 'Defense & Ops', label: tr('Site Settings & Install', '站点配置与接码'), active: tab === 'integrate', onClick: () => selectTab('integrate') },
+    ],
+    [tab, copilotOpenCount, overview?.open_js_errors, selectTab, tr]
+  );
+
+  const quickActions: SiteQuickAction[] = useMemo(
+    () => [
+      {
+        id: 'pin-release',
+        label: tr('Pin Production Release Tag', '标注新发版版本 (Pin Release)'),
+        hint: 'Action',
+        run: () => setPinModalOpen(true),
+      },
+      {
+        id: 'proof-card',
+        label: tr('Open Optical Proof Card', '打开公开数据证明卡'),
+        hint: 'Action',
+        run: () => setProofOpen(true),
+      },
+    ],
+    [tr]
+  );
 
   const actions = (
-    <div className="flex min-w-0 max-w-full flex-nowrap items-center gap-2 overflow-x-auto pb-0.5">
+    <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 lg:flex-nowrap">
       <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
         {PERIODS.map((p) => (
           <button
@@ -262,9 +483,21 @@ export default function SiteObservatoryPage({
           </button>
         ))}
       </div>
-      <button type="button" onClick={() => setProofOpen(true)} className="btn-secondary shrink-0 whitespace-nowrap text-[12px]">
+      <button
+        type="button"
+        onClick={() => setPinModalOpen(true)}
+        className="btn-secondary shrink-0 whitespace-nowrap text-[12px]"
+      >
+        <GitCommitHorizontal className="h-3.5 w-3.5 text-[var(--spec-crawler)]" />
+        {tr('Pin Release', '标注发版')}
+      </button>
+      <button
+        type="button"
+        onClick={() => setProofOpen(true)}
+        className="btn-secondary shrink-0 whitespace-nowrap text-[12px]"
+      >
         <Share2 className="h-3.5 w-3.5" />
-        {tr('Proof Card', '分享证书卡')}
+        {tr('Proof Card', '证书卡')}
       </button>
       {site?.public_share_enabled && site.public_share_slug && (
         <Link href={`/live/${site.public_share_slug}`} className="btn-secondary shrink-0 whitespace-nowrap text-[12px]">
@@ -285,15 +518,37 @@ export default function SiteObservatoryPage({
       sites={sites}
       activeSiteId={siteId}
       siteSubNav={siteSubNav}
+      quickActions={quickActions}
       title={site?.name || siteId}
-      subtitle={site ? `ID: ${site.site_id} · ${site.domains.join(' · ')} · AdGuard: ${site.adguard_mode}` : tr('Loading telemetry...', '加载监控中...')}
+      subtitle={
+        site
+          ? `ID: ${site.site_id} · ${site.domains.join(' · ')} · AdGuard: ${site.adguard_mode}`
+          : tr('Loading telemetry...', '加载监控中...')
+      }
       actions={actions}
     >
       <div className="space-y-6">
-        {/* VIEW 1: OVERVIEW (Default Plausible-Style Dashboard) */}
+        {loadWarning && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-[var(--spec-suspect-soft)] px-4 py-2.5 text-[12.5px] text-[var(--spec-suspect)]">
+            <span className="flex items-center gap-2 font-medium">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              {loadWarning}
+            </span>
+            <button
+              type="button"
+              onClick={() => setRefreshTick((n) => n + 1)}
+              className="btn-secondary shrink-0 text-[12px]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              {tr('Retry', '重试')}
+            </button>
+          </div>
+        )}
+
+        {/* VIEW 1: OVERVIEW */}
         {tab === 'overview' && (
           <div className="space-y-6">
-            {/* Compact 6-KPI Hairline Strip */}
+            {/* Compact 6-KPI Hairline Strip — Semantically separated (Revenue/RPV & JS Errors split) */}
             <div className="panel grid grid-cols-2 divide-y divide-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
               <div className="p-3.5">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Verified Human UV', '真实人类 UV')}</div>
@@ -318,23 +573,29 @@ export default function SiteObservatoryPage({
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold">
                   <AnimatedNumber value={overview?.conversion_rate ?? 0} format="percent" />
                 </div>
-                <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
-                  {(overview?.revenue_usd ?? 0) > 0 ? (
-                    <span className="font-mono text-[10.5px] font-semibold text-[var(--spec-human)]">
-                      ${(overview?.revenue_usd ?? 0).toFixed(0)} · ${(overview?.rpv_usd ?? 0).toFixed(2)}/v
-                    </span>
-                  ) : (
-                    <DeltaBadge value={overview?.delta_conversion_pts} unit="pt" />
-                  )}
+                <div className="mt-0.5">
+                  <DeltaBadge value={overview?.delta_conversion_pts} unit="pt" />
                 </div>
               </div>
               <div className="p-3.5">
-                <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Avg Dwell', '平均停留')}</div>
-                <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold">
-                  {formatDuration(overview?.avg_duration_ms ?? 0)}
+                <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Net Revenue & RPV', '净营收与 RPV')}</div>
+                <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
+                  ${(overview?.verified_revenue_usd ?? overview?.revenue_usd ?? 0).toFixed(0)}
                 </div>
-                <div className="mt-0.5">
-                  <DeltaBadge value={overview?.delta_avg_duration_pct} />
+                <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
+                  {(overview?.payments_count ?? 0) > 0 ? (
+                    <span className="text-[var(--spec-crawler)]">
+                      ${(overview?.rpv_usd ?? 0).toFixed(2)}/v · {overview?.payments_count} tx
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => selectTab('funnels')}
+                      className="font-semibold text-[var(--spec-crawler)] hover:underline"
+                    >
+                      {tr('Connect Creem/Stripe ->', '接入 Creem/Stripe ->')}
+                    </button>
+                  )}
                 </div>
               </div>
               <div className="p-3.5">
@@ -355,21 +616,30 @@ export default function SiteObservatoryPage({
                   <AnimatedNumber value={overview?.open_js_errors ?? 0} format="raw" />
                 </div>
                 <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
-                  {(overview?.payments_count ?? 0) > 0
-                    ? `${overview?.payments_count} verified tx`
-                    : tr('release sentry', '绑定发版监测')}
+                  {(overview?.open_js_errors ?? 0) > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => selectTab('health')}
+                      className="font-semibold text-[var(--spec-bot)] hover:underline"
+                    >
+                      {tr('Inspect stacktraces ->', '查看报错堆栈 ->')}
+                    </button>
+                  ) : (
+                    <span>
+                      {tr('Avg dwell', '停留')} {formatDuration(overview?.avg_duration_ms ?? 0)}
+                    </span>
+                  )}
                 </div>
               </div>
             </div>
 
-            {/* Spectrum Timeseries Chart */}
+            {/* Spectrum Timeseries Chart (with live Suspect curve!) */}
             <div className="panel p-4 sm:p-5">
               <DualTrackPrismChart buckets={timeseries} releases={releases} height={215} />
             </div>
 
             {/* Plausible-Style 2x2 Analytics Grid */}
             <div className="grid gap-6 lg:grid-cols-2">
-              {/* Top Left: Top Pages */}
               <div className="panel flex flex-col overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-3.5">
                   <h2 className="text-[15px] font-semibold">{tr('Top Verified Pages', '热门页面与转化率')}</h2>
@@ -424,7 +694,6 @@ export default function SiteObservatoryPage({
                 </div>
               </div>
 
-              {/* Top Right: Acquisition & Dimensions (4 quick pills + dropdown selector) */}
               <div className="panel flex flex-col overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-4 py-3">
                   <div className="flex flex-wrap items-center gap-1">
@@ -505,10 +774,8 @@ export default function SiteObservatoryPage({
                 </div>
               </div>
 
-              {/* Bottom Left: Global Pulse Map */}
               <LiveWorldPulseMap countries={geo} compact />
 
-              {/* Bottom Right: Devices / Browser / OS & Quick Navigation */}
               <div className="panel flex flex-col justify-between overflow-hidden">
                 <div>
                   <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
@@ -563,10 +830,10 @@ export default function SiteObservatoryPage({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-inset)] px-5 py-3 text-[12.5px]">
                   <button
                     type="button"
-                    onClick={() => selectTab('geo')}
+                    onClick={() => selectTab('ai_visibility')}
                     className="inline-flex items-center gap-1.5 font-semibold text-[var(--spec-human)] hover:underline"
                   >
-                    {tr('Open Search Keywords, GSC & GEO Audit', '查看 Google 搜索词、CPC 与 GEO 体检')}
+                    {tr('Open AI Visibility & Crawler Radar', '查看 AI 回答引用与边缘爬虫')}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                   <button
@@ -582,215 +849,39 @@ export default function SiteObservatoryPage({
           </div>
         )}
 
-        {/* VIEW 2: SEARCH & GEO (Directly Above the Fold!) */}
-        {tab === 'geo' && site && (
-          <SiteGeoTab site={site} period={period} crawlers={crawlers} />
-        )}
-
-        {/* VIEW 3: GROWTH COPILOT */}
-        {tab === 'copilot' && site && (
-          <SiteCopilotTab site={site} onTasksChanged={setCopilotOpenCount} />
-        )}
-
-        {/* VIEW 3: ADGUARD & IVT SHIELD (Directly Above the Fold) */}
-        {tab === 'ivt' && (
-          <div className="space-y-6">
-            <div className="panel grid grid-cols-2 divide-y divide-[var(--border-hairline)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
-              <div className="p-4">
-                <div className="text-[12px] text-[var(--ink-muted)]">{tr('Optical Purity', '流量纯净度')}</div>
-                <div className="font-display tabular mt-0.5 text-[1.5rem] font-bold text-[var(--spec-human)]">
-                  {overview?.purity_pct ?? 100}%
-                </div>
-              </div>
-              <div className="p-4">
-                <div className="text-[12px] text-[var(--ink-muted)]">{tr('Clean Human Hits', '干净人类 PV')}</div>
-                <div className="font-display tabular mt-0.5 text-[1.5rem] font-bold">
-                  {formatCompact(quality?.verdicts.clean ?? overview?.clean_pv ?? 0)}
-                </div>
-              </div>
-              <div className="p-4">
-                <div className="text-[12px] text-[var(--ink-muted)]">{tr('Suspect Proxies', '灰产可疑代理')}</div>
-                <div className="font-display tabular mt-0.5 text-[1.5rem] font-bold text-[var(--spec-suspect)]">
-                  {formatCompact(quality?.verdicts.suspect ?? overview?.suspect_pv ?? 0)}
-                </div>
-              </div>
-              <div className="p-4">
-                <div className="text-[12px] text-[var(--ink-muted)]">{tr('Confirmed Bots', '确认拦截机器')}</div>
-                <div className="font-display tabular mt-0.5 text-[1.5rem] font-bold text-[var(--spec-bot)]">
-                  {formatCompact(quality?.verdicts.bot ?? overview?.bot_pv ?? 0)}
-                </div>
-              </div>
-            </div>
-
-            {site && sim && (
-              <AdGuardSimulator
-                siteId={site.site_id}
-                currentMode={site.adguard_mode}
-                simulation={sim}
-                onModeSaved={(mode) => setSite((prev) => (prev ? { ...prev, adguard_mode: mode } : prev))}
-              />
-            )}
-
-            <div className="grid gap-6 lg:grid-cols-2">
-              <div className="panel space-y-3 p-5">
-                <h2 className="text-[15.5px] font-semibold">{tr('Bot Score Distribution', '风险评分分布直方图')}</h2>
-                {(quality?.histogram || []).map((h) => {
-                  const maxH = Math.max(1, ...(quality?.histogram || []).map((x) => x.count));
-                  return (
-                    <div key={h.band} className="space-y-1 text-[12.5px]">
-                      <div className="flex justify-between">
-                        <span className="font-mono font-medium">{h.band} pts</span>
-                        <span className="tabular font-semibold">{h.count}</span>
-                      </div>
-                      <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-inset)]">
-                        <div
-                          className="h-full rounded-full bg-[var(--spec-bot)]"
-                          style={{ width: `${Math.round((h.count / maxH) * 100)}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="panel space-y-3 p-5">
-                <h2 className="text-[15.5px] font-semibold">{tr('Triggered IVT Signals', '命中的机器识别特征')}</h2>
-                {(quality?.signals || []).length === 0 ? (
-                  <div className="py-6 text-[13px] text-[var(--ink-muted)]">{tr('No risk signals triggered.', '暂无高风险信号触发。')}</div>
-                ) : (
-                  <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
-                    {(quality?.signals || []).map((s) => (
-                      <div key={s.bit} className="flex items-center justify-between py-2">
-                        <span>{s.label}</span>
-                        <span className="tabular font-mono font-semibold text-[var(--spec-suspect)]">{s.count}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="panel overflow-hidden">
-              <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
-                <h2 className="text-[15.5px] font-semibold">
-                  {tr('Suspicious & Blocked Sessions (Click row to audit)', '高风险可疑会话列表（点击回溯详情）')}
-                </h2>
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-[13px]">
-                  <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-                    <tr>
-                      <th className="px-4 py-2.5">Session</th>
-                      <th className="px-4 py-2.5">{tr('Entry Path', '入口页面')}</th>
-                      <th className="px-4 py-2.5">{tr('Signals', '风险特征')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Score', '评分')}</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--border-hairline)]">
-                    {(quality?.suspicious_sessions || []).map((s) => (
-                      <tr
-                        key={s.session_id}
-                        onClick={() => setDrawerSession(s.session_id)}
-                        className="cursor-pointer transition-colors hover:bg-[var(--bg-inset)]"
-                      >
-                        <td className="px-4 py-2.5 font-mono text-[12px] text-[var(--spec-crawler)]">{s.session_id}</td>
-                        <td className="px-4 py-2.5 font-mono text-[12px]">{s.entry_page} · {s.country}</td>
-                        <td className="px-4 py-2.5 text-[12px] text-[var(--ink-secondary)]">{s.flags.join(', ')}</td>
-                        <td className="tabular px-4 py-2.5 text-right font-mono font-bold text-[var(--spec-bot)]">{s.bot_score}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* VIEW 4: FUNNELS & GOALS */}
+        {tab === 'live' && <LiveTrafficMonitor siteId={siteId} onSelectSession={setDrawerSession} />}
         {tab === 'funnels' && <SiteFunnelsTab siteId={siteId} period={period} />}
-
-        {/* VIEW 5: ERRORS & WEB VITALS */}
+        {tab === 'ai_visibility' && site && <SiteAiVisibilityTab site={site} period={period} crawlers={crawlers} />}
+        {tab === 'keywords' && site && <SiteKeywordsTab site={site} period={period} />}
+        {tab === 'geo_audit' && site && <SiteGeoAuditTab site={site} />}
+        {tab === 'copilot' && site && <SiteCopilotTab site={site} onTasksChanged={setCopilotOpenCount} />}
+        {tab === 'ivt' && site && (
+          <SiteIvtTab
+            site={site}
+            overview={overview}
+            quality={quality}
+            sim={sim}
+            onModeSaved={(mode) => setSite((prev) => (prev ? { ...prev, adguard_mode: mode } : prev))}
+            onSelectSession={setDrawerSession}
+          />
+        )}
         {tab === 'health' && (
-          <div className="space-y-6">
-            <div className="panel grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
-              <div className="p-4 sm:p-5">
-                <div className="text-[12px] text-[var(--ink-muted)]">LCP P75</div>
-                <div className="font-display tabular mt-1 text-[1.6rem] font-bold text-[var(--spec-human)]">
-                  {errors?.vitals.lcp_p75 != null ? `${errors.vitals.lcp_p75} ms` : '—'}
-                </div>
-              </div>
-              <div className="p-4 sm:p-5">
-                <div className="text-[12px] text-[var(--ink-muted)]">INP P75</div>
-                <div className="font-display tabular mt-1 text-[1.6rem] font-bold text-[var(--spec-crawler)]">
-                  {errors?.vitals.inp_p75 != null ? `${errors.vitals.inp_p75} ms` : '—'}
-                </div>
-              </div>
-              <div className="p-4 sm:p-5">
-                <div className="text-[12px] text-[var(--ink-muted)]">CLS P75</div>
-                <div className="font-display tabular mt-1 text-[1.6rem] font-bold">
-                  {errors?.vitals.cls_p75 != null ? errors.vitals.cls_p75 : '—'}
-                </div>
-              </div>
-            </div>
-
-            <div className="panel overflow-hidden">
-              <div className="flex items-center justify-between border-b border-[var(--border-hairline)] px-5 py-3.5">
-                <h2 className="text-[15.5px] font-semibold">{tr('Release-Grouped JS Exception Sentry', '按发版聚类的前端 JS 异常捕获')}</h2>
-                <a href={csvExportUrl(siteId, 'errors', period)} className="btn-secondary text-[12px]">
-                  <Download className="h-3.5 w-3.5" />
-                  CSV
-                </a>
-              </div>
-              <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
-                {(errors?.errors || []).length === 0 ? (
-                  <div className="p-6 text-center text-[var(--ink-muted)]">{tr('Zero runtime JS errors captured.', '零前端运行报错，代码健壮度极佳。')}</div>
-                ) : (
-                  (errors?.errors || []).map((errItem) => (
-                    <div key={errItem.id} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="rounded bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[11px]">{errItem.release_tag}</span>
-                          <span className="font-mono text-[12px] text-[var(--ink-muted)]">{errItem.path}</span>
-                          <span
-                            className={`rounded px-2 py-0.5 text-[11px] font-semibold uppercase ${
-                              errItem.status === 'open'
-                                ? 'bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]'
-                                : 'bg-[var(--spec-human-soft)] text-[var(--spec-human)]'
-                            }`}
-                          >
-                            {errItem.status}
-                          </span>
-                        </div>
-                        <div className="mt-1 truncate font-mono text-[12.5px] font-medium">{errItem.message}</div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <span className="tabular font-mono text-[12px] font-semibold">{errItem.occurrences}x</span>
-                        {errItem.status !== 'resolved' ? (
-                          <button type="button" onClick={() => patchErrorStatus(errItem.id, 'resolved')} className="btn-secondary text-[12px]">
-                            {tr('Resolve', '标记修复')}
-                          </button>
-                        ) : (
-                          <button type="button" onClick={() => patchErrorStatus(errItem.id, 'open')} className="btn-secondary text-[12px]">
-                            {tr('Reopen', '重新打开')}
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-          </div>
+          <SiteErrorsTab
+            siteId={siteId}
+            period={period}
+            errors={errors}
+            onPatchErrorStatus={patchErrorStatus}
+            onOpenPinRelease={() => setPinModalOpen(true)}
+          />
         )}
-
-        {/* VIEW 6: LIVE 30M STREAM */}
-        {tab === 'live' && (
-          <LiveTrafficMonitor siteId={siteId} onSelectSession={setDrawerSession} />
-        )}
-
-        {/* VIEW 7: INSTALL & EXPORT */}
         {tab === 'integrate' && site && (
-          <SiteIntegrateTab site={site} onSiteUpdated={(s) => setSite(s)} />
+          <SiteIntegrateTab
+            site={site}
+            onSiteUpdated={(updated) => {
+              setSite(updated);
+              setSites((prev) => prev.map((s) => (s.site_id === updated.site_id ? updated : s)));
+            }}
+          />
         )}
       </div>
 
@@ -798,6 +889,13 @@ export default function SiteObservatoryPage({
         siteId={siteId}
         sessionId={drawerSession}
         onClose={() => setDrawerSession(null)}
+      />
+
+      <ReleasePinModal
+        open={pinModalOpen}
+        siteId={siteId}
+        onClose={() => setPinModalOpen(false)}
+        onCreated={handleReleaseCreated}
       />
 
       {site && overview && (

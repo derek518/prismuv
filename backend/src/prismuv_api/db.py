@@ -777,6 +777,9 @@ class PrismRepository:
                 SELECT site_id,
                        COUNT(*) FILTER (WHERE event = 'pageview')::int AS raw_pv,
                        COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_pv,
+                       COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'crawler')::int AS crawler_pv,
+                       COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'suspect')::int AS suspect_pv,
+                       COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'bot')::int AS bot_pv,
                        COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv,
                        MAX(ts) AS last_event_at,
                        COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'clean' AND ref_domain IS NOT NULL AND ref_domain = ANY(%s))::int AS internal_ref_pv
@@ -856,6 +859,9 @@ class PrismRepository:
             ev = ev_map.get(sid) or {}
             raw_pv = int(ev.get("raw_pv") or 0)
             clean_pv = int(ev.get("clean_pv") or 0)
+            crawler_pv = int(ev.get("crawler_pv") or 0)
+            suspect_pv = int(ev.get("suspect_pv") or 0)
+            bot_pv = int(ev.get("bot_pv") or 0)
             clean_uv = int(ev.get("clean_uv") or 0)
             purity = round((clean_pv / raw_pv) * 100.0, 1) if raw_pv > 0 else 100.0
             convs = goal_map.get(sid, 0)
@@ -885,6 +891,9 @@ class PrismRepository:
                     "clean_uv": clean_uv,
                     "raw_pv": raw_pv,
                     "clean_pv": clean_pv,
+                    "crawler_pv": crawler_pv,
+                    "suspect_pv": suspect_pv,
+                    "bot_pv": bot_pv,
                     "purity_pct": purity,
                     "conversion_rate": conv_rate,
                     "conversions": convs,

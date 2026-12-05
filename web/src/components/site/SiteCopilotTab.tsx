@@ -13,6 +13,7 @@ import {
   Sparkles,
   XCircle,
 } from 'lucide-react';
+import { ConfirmActionButton } from '@/components/ConfirmActionButton';
 import { apiFetch, formatRelativeTime } from '@/lib/api';
 import { useI18n } from '@/components/I18nProvider';
 import type {
@@ -69,6 +70,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
   const [assetTab, setAssetTab] = useState<AssetTab>('llms_txt');
   const [expandedSnippets, setExpandedSnippets] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState('');
+  const [releaseTagInput, setReleaseTagInput] = useState('');
 
   const syncSummary = useCallback(
     (nextSummary: CopilotTasksResponse['summary']) => {
@@ -154,7 +156,10 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
         `/v1/sites/${site.site_id}/copilot/tasks/${task.id}`,
         {
           method: 'PATCH',
-          body: JSON.stringify({ status: nextStatus }),
+          body: JSON.stringify({
+            status: nextStatus,
+            applied_release_tag: nextStatus === 'applied' ? releaseTagInput.trim() || null : null,
+          }),
         }
       );
       const nextTasks = tasks.map((t) => (t.id === task.id ? res.task : t));
@@ -169,6 +174,24 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
       });
     } catch (e: unknown) {
       setErrorMsg(e instanceof Error ? e.message : tr('Failed to update task', '状态更新失败'));
+    }
+  };
+
+  const handleDeleteTask = async (taskId: string) => {
+    setErrorMsg('');
+    try {
+      await apiFetch(`/v1/sites/${site.site_id}/copilot/tasks/${taskId}`, { method: 'DELETE' });
+      const nextTasks = tasks.filter((t) => t.id !== taskId);
+      setTasks(nextTasks);
+      syncSummary({
+        total: nextTasks.length,
+        open: nextTasks.filter((t) => t.status === 'open').length,
+        p0_open: nextTasks.filter((t) => t.status === 'open' && t.priority === 'P0').length,
+        applied: nextTasks.filter((t) => t.status === 'applied').length,
+        dismissed: nextTasks.filter((t) => t.status === 'dismissed').length,
+      });
+    } catch (e: unknown) {
+      setErrorMsg(e instanceof Error ? e.message : tr('Failed to delete task', '删除工单失败'));
     }
   };
 
@@ -332,6 +355,18 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
             </button>
           ))}
         </div>
+        <div className="flex items-center gap-2 text-[12px]">
+          <label htmlFor="copilot-release-tag" className="text-[var(--ink-muted)]">
+            {tr('Applied release tag:', '应用版本号(可选):')}
+          </label>
+          <input
+            id="copilot-release-tag"
+            value={releaseTagInput}
+            onChange={(e) => setReleaseTagInput(e.target.value)}
+            placeholder="v2026.12.05"
+            className="min-h-[34px] w-36 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 font-mono text-[12px] outline-none"
+          />
+        </div>
       </div>
 
       {/* Recommendations Queue */}
@@ -444,6 +479,13 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                         {tr('Reopen', '恢复待办')}
                       </button>
                     )}
+
+                    <ConfirmActionButton
+                      compact
+                      ariaLabel={tr(`Delete task ${task.title}`, `删除工单 ${task.title}`)}
+                      confirmLabel={tr('Confirm?', '确认?')}
+                      onConfirm={() => handleDeleteTask(task.id)}
+                    />
                   </div>
                 </div>
 
