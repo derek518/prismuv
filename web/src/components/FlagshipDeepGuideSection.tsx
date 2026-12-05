@@ -10,7 +10,7 @@ export function FlagshipDeepGuideSection({ slug }: { slug: FlagshipGuideSlug }) 
     : undefined;
 
   return (
-    <div className="space-y-8">
+    <div className="min-w-0 space-y-8">
       {shot && (
         <figure className="panel overflow-hidden">
           <a href={shot.src} target="_blank" rel="noopener noreferrer" className="block">
@@ -31,7 +31,7 @@ export function FlagshipDeepGuideSection({ slug }: { slug: FlagshipGuideSlug }) 
         </figure>
       )}
 
-      <article className="panel space-y-8 p-6 sm:p-8">
+      <article className="panel min-w-0 space-y-8 p-6 sm:p-8 [overflow-wrap:anywhere]">
         {guide.sections.map((sec) => (
           <section key={sec.id} className="space-y-3">
             <h2 className="font-display text-[1.4rem] font-bold text-white">{sec.heading}</h2>

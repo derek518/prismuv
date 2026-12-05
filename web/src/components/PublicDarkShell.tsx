@@ -158,7 +158,7 @@ export function PublicFaqSection({
               <span className="text-[14.5px]">{lang === 'zh' ? item.qZh : item.qEn}</span>
               <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
             </summary>
-            <div className="max-w-[74ch] px-5 pb-4 text-[14px] leading-relaxed text-[#B4CAD1]">
+            <div className="max-w-[74ch] px-5 pb-4 text-[14px] leading-relaxed text-[#B4CAD1] [overflow-wrap:anywhere]">
               <p className="m-0">{lang === 'zh' ? item.aZh : item.aEn}</p>
             </div>
           </details>

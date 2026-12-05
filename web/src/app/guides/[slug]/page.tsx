@@ -137,7 +137,7 @@ export default async function GuideArticlePage({
         </section>
 
         {/* Full SSR Sections */}
-        <article className="panel space-y-8 p-6 sm:p-8">
+        <article className="panel min-w-0 space-y-8 p-6 sm:p-8 [overflow-wrap:anywhere]">
           {guide.sections.map((sec) => (
             <section key={sec.id} id={sec.id} className="space-y-3 scroll-mt-16">
               <h2 className="font-display text-[1.4rem] font-bold text-white">{sec.heading}</h2>
