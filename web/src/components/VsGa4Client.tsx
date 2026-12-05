@@ -6,7 +6,13 @@ import { ArrowRight, Check, Copy, ShieldCheck } from 'lucide-react';
 import { useI18n } from '@/components/I18nProvider';
 import { PublicDarkShell, PublicFaqSection, trackPublicEvent, type PublicFaqItem } from '@/components/PublicDarkShell';
 
-export function VsGa4Client({ faqs }: { faqs: PublicFaqItem[] }) {
+export function VsGa4Client({
+  faqs,
+  deepGuideSlot,
+}: {
+  faqs: PublicFaqItem[];
+  deepGuideSlot?: React.ReactNode;
+}) {
   const { tr } = useI18n();
   const [copied, setCopied] = useState(false);
 
@@ -235,6 +241,8 @@ export function VsGa4Client({ faqs }: { faqs: PublicFaqItem[] }) {
           </button>
         </div>
       </section>
+
+      {deepGuideSlot}
 
       <PublicFaqSection
         heading={tr('Google Analytics 4 Alternative FAQ', '替换 Google Analytics 4 常见问题')}

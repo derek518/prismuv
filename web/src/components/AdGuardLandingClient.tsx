@@ -39,7 +39,13 @@ const MODE_CONFIG: Record<GuardMode, { label: string; descEn: string; descZh: st
   },
 };
 
-export function AdGuardLandingClient({ faqs }: { faqs: PublicFaqItem[] }) {
+export function AdGuardLandingClient({
+  faqs,
+  deepGuideSlot,
+}: {
+  faqs: PublicFaqItem[];
+  deepGuideSlot?: React.ReactNode;
+}) {
   const { tr } = useI18n();
   const [monthlyPv, setMonthlyPv] = useState(150000);
   const [rpmUsd, setRpmUsd] = useState(8.5);
@@ -340,6 +346,8 @@ export function AdGuardLandingClient({ faqs }: { faqs: PublicFaqItem[] }) {
           </pre>
         </div>
       </section>
+
+      {deepGuideSlot}
 
       <PublicFaqSection heading={tr('AdSense IVT & Website Bot Detection FAQ', 'AdSense 防护与机器人识别常见问题')} faqs={faqs} />
     </PublicDarkShell>

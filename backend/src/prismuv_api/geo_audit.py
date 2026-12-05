@@ -174,9 +174,12 @@ def parse_html_for_geo(html: str) -> dict[str, Any]:
 
     schema_types: list[str] = []
     invalid_jsonld = 0
+    jsonld_array_blocks = 0
     for block in parser.json_ld_blocks:
         try:
             parsed = json.loads(block)
+            if isinstance(parsed, list):
+                jsonld_array_blocks += 1
             _collect_schema_types(parsed, schema_types)
         except Exception:
             invalid_jsonld += 1
@@ -196,8 +199,12 @@ def parse_html_for_geo(html: str) -> dict[str, Any]:
         "body_text": body_text,
         "word_count": len(words),
         "schema_types": schema_types,
+        "json_ld_blocks": list(parser.json_ld_blocks),
         "json_ld_raw": " ".join(parser.json_ld_blocks),
         "invalid_jsonld": invalid_jsonld,
+        "jsonld_array_blocks": jsonld_array_blocks,
+        "has_image_object": "ImageObject" in schema_types,
+        "has_faq_schema": "FAQPage" in schema_types,
     }
 
 
@@ -294,9 +301,25 @@ def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> 
     x_robots = resp.headers.get("x-robots-tag", "").lower()
 
     parsed = parse_html_for_geo(resp.text)
-    robots_status, robots_body, _ = _safe_probe(f"{origin}/robots.txt")
-    llms_status, llms_body, _ = _safe_probe(f"{origin}/llms.txt")
-    sitemap_status, sitemap_body, _ = _safe_probe(f"{origin}/sitemap.xml")
+    probe_urls = [
+        f"{origin}/robots.txt",
+        f"{origin}/llms.txt",
+        f"{origin}/llms-full.txt",
+        f"{origin}/sitemap.xml",
+        f"{origin}/press",
+    ]
+    with ThreadPoolExecutor(max_workers=5) as probe_pool:
+        probe_res = list(probe_pool.map(_safe_probe, probe_urls))
+    (
+        (robots_status, robots_body, _),
+        (llms_status, llms_body, llms_headers),
+        (llms_full_status, llms_full_body, _),
+        (sitemap_status, sitemap_body, _),
+        (press_status, _, _),
+    ) = probe_res
+    cache_control_hdr = str(resp.headers.get("cache-control") or "").strip()
+    llms_bytes = len(llms_body.encode("utf-8")) if llms_status == 200 else 0
+    llms_ct = (llms_headers.get("content-type") or "").lower()
 
     bot_access = parse_robots_txt(robots_body if robots_status == 200 else None)
     checks: list[dict[str, str]] = []
@@ -440,6 +463,71 @@ def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> 
             rec_action="Serve an up-to-date /sitemap.xml covering all public landing and tool pages.",
         )
 
+    if llms_status == 200:
+        if 80 <= llms_bytes <= 8192 and ("markdown" in llms_ct or "text/plain" in llms_ct):
+            add_check(
+                "llms_budget",
+                "access",
+                "pass",
+                "/llms.txt Budget & Markdown MIME",
+                f"/llms.txt is {llms_bytes} bytes (<= 8 KB limit) with Content-Type: {llms_ct or 'text/plain'}.",
+            )
+        else:
+            add_check(
+                "llms_budget",
+                "access",
+                "warn",
+                "/llms.txt Size or MIME Suboptimal",
+                f"/llms.txt is {llms_bytes} bytes with Content-Type: {llms_ct or 'missing'} (target <= 8,192 B text/markdown).",
+                rec_priority="medium",
+                rec_title="Keep /llms.txt under 8 KB as text/markdown",
+                rec_impact="Prevents AI retriever truncation on OAI-SearchBot & ClaudeBot",
+                rec_action="Trim /llms.txt to key entity facts and flagship URLs (<= 8,192 bytes) and offload exhaustive tables to /llms-full.txt.",
+            )
+
+    if llms_full_status == 200 and len(llms_full_body.strip()) >= 200:
+        add_check(
+            "llms_full_txt",
+            "access",
+            "pass",
+            "/llms-full.txt Complete Spec Available",
+            f"/llms-full.txt returned HTTP 200 ({len(llms_full_body.encode('utf-8'))} bytes).",
+        )
+    else:
+        add_check(
+            "llms_full_txt",
+            "access",
+            "warn",
+            "/llms-full.txt Missing",
+            f"GET /llms-full.txt returned HTTP {llms_full_status or 'unreachable'}.",
+            rec_priority="low",
+            rec_title="Publish /llms-full.txt for deep retrieval crawlers",
+            rec_impact="Supplies exhaustive tool specs and comparisons without bloating /llms.txt",
+            rec_action="Host full specifications, FAQs, and UI screenshot URLs at /llms-full.txt.",
+        )
+
+    cc_lower = cache_control_hdr.lower()
+    if "s-maxage" in cc_lower or "public" in cc_lower:
+        add_check(
+            "edge_cache_headers",
+            "access",
+            "pass",
+            "Public Edge Cache Headers Present",
+            f"Cache-Control: {cache_control_hdr[:100]}",
+        )
+    else:
+        add_check(
+            "edge_cache_headers",
+            "access",
+            "warn",
+            "No Public Edge Cache Header Detected",
+            f"Cache-Control: {cache_control_hdr or 'unset'} (OAI-SearchBot benefits from public s-maxage=86400 caching).",
+            rec_priority="low",
+            rec_title="Enable public CDN caching (s-maxage=86400) for static HTML",
+            rec_impact="Eliminates cold-origin crawl timeouts on search bots",
+            rec_action="Serve Cache-Control: public, max-age=3600, s-maxage=86400 on public HTML & /llms*.txt.",
+        )
+
     # 2. Schema & Metadata Score (0-25)
     schema_score = 0
     t_len = len(parsed["title"])
@@ -552,6 +640,27 @@ def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> 
                 rec_title="Add FAQPage or SoftwareApplication JSON-LD",
                 rec_impact="+4 Schema pts · Strongly boosts AI citation extraction",
                 rec_action="Embed FAQPage Q&A pairs and SoftwareApplication schema in SSR JSON-LD.",
+            )
+
+        if parsed["jsonld_array_blocks"] > 0:
+            add_check(
+                "json_ld_standalone",
+                "schema",
+                "warn",
+                "Array-Wrapped JSON-LD Detected",
+                f"Found {parsed['jsonld_array_blocks']} JSON-LD <script> block(s) wrapped as top-level arrays.",
+                rec_priority="medium",
+                rec_title="Split JSON-LD arrays into standalone <script> tags",
+                rec_impact="Improves strict parser reliability across AI & search extractors",
+                rec_action="Render each schema entity in its own <script type=\"application/ld+json\"> element with top-level @context.",
+            )
+        else:
+            add_check(
+                "json_ld_standalone",
+                "schema",
+                "pass",
+                "Standalone JSON-LD Objects",
+                "Each JSON-LD <script> block uses a clean top-level entity object.",
             )
     else:
         add_check(
@@ -685,6 +794,48 @@ def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> 
     if len(parsed["body_text"]) >= 240 and h1_count >= 1:
         citability_score += 3
 
+    if wc >= 1200:
+        add_check(
+            "ssr_authority_depth",
+            "citability",
+            "pass",
+            "Flagship SSR Depth (>= 1,200 tokens)",
+            f"{wc} visible SSR words provide deep domain evidence for answer synthesis.",
+        )
+    elif wc >= 150:
+        add_check(
+            "ssr_authority_depth",
+            "citability",
+            "warn",
+            "Standard SSR Depth (< 1,200 tokens)",
+            f"{wc} SSR words detected; flagship citation pages perform best at 1,500-2,200 SSR words with domain tables.",
+            rec_priority="low",
+            rec_title="Deepen flagship copy to 1,500+ SSR words with worked examples",
+            rec_impact="Strengthens ChatGPT Search & Perplexity citation frequency",
+            rec_action="Add quantitative benchmark tables, worked numeric walkthroughs, honest boundaries, and 6-8 Q&As.",
+        )
+
+    if press_status == 200:
+        add_check(
+            "press_entity_page",
+            "citability",
+            "pass",
+            "Official /press Fact Sheet Available",
+            f"/press returned HTTP 200 (ImageObject schema present={parsed['has_image_object']}).",
+        )
+    else:
+        add_check(
+            "press_entity_page",
+            "citability",
+            "warn",
+            "Official /press Fact Sheet Missing",
+            f"GET /press returned HTTP {press_status or 'unreachable'}.",
+            rec_priority="low",
+            rec_title="Publish an official /press entity fact sheet with screenshots",
+            rec_impact="Helps AI models verify brand spelling, pricing & product screenshots",
+            rec_action="Expose /press with a Quick Facts table, third-person bio, and ImageObject UI screenshots.",
+        )
+
     # 4. Observed Signal Score (0-25) from live PrismUV DB
     tel = telemetry or {}
     edge_ai = int(tel.get("edge_ai_crawls_30d") or 0)
@@ -760,11 +911,18 @@ def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> 
             "robots_status": robots_status,
             "llms_status": llms_status,
             "llms_chars": len(llms_body.strip()),
+            "llms_bytes": llms_bytes,
+            "llms_full_status": llms_full_status,
+            "press_status": press_status,
             "sitemap_status": sitemap_status,
             "h1_count": h1_count,
             "h2_count": h2_count,
             "tables": parsed["tables"],
             "lists": parsed["lists"],
+            "jsonld_array_blocks": parsed["jsonld_array_blocks"],
+            "has_image_object": parsed["has_image_object"],
+            "has_faq_schema": parsed["has_faq_schema"],
+            "cache_control": cache_control_hdr,
             "edge_ai_crawls_30d": edge_ai,
             "ai_ref_uv_30d": ai_ref_uv,
             "clean_uv_30d": clean_uv_30d,
@@ -772,6 +930,147 @@ def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> 
         },
         "parsed_html": parsed,
     }
+
+
+def _iter_entity_dicts(node: Any) -> list[dict[str, Any]]:
+    entities: list[dict[str, Any]] = []
+    if isinstance(node, list):
+        for item in node:
+            entities.extend(_iter_entity_dicts(item))
+    elif isinstance(node, dict):
+        entities.append(node)
+        if "@graph" in node:
+            entities.extend(_iter_entity_dicts(node["@graph"]))
+    return entities
+
+
+def analyze_html_schemas(html: str, *, url: str = "", http_status: int = 200) -> dict[str, Any]:
+    """Inspect all JSON-LD <script> blocks in raw HTML for GEO/AI-search readiness."""
+    parsed = parse_html_for_geo(html)
+    blocks_out: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    faq_questions = 0
+    image_objects = 0
+    has_rich_entity = False
+    has_org_or_site = False
+    valid_blocks = 0
+    has_context_all = True
+
+    for idx, raw_block in enumerate(parsed.get("json_ld_blocks") or [], start=1):
+        block_types: list[str] = []
+        block_issues: list[str] = []
+        is_array_wrapped = False
+        has_context = False
+        valid_json = False
+
+        try:
+            obj = json.loads(raw_block)
+            valid_json = True
+            valid_blocks += 1
+            if isinstance(obj, list):
+                is_array_wrapped = True
+                block_issues.append("Top-level JSON array wrapping; split into one <script type=\"application/ld+json\"> per entity.")
+            _collect_schema_types(obj, block_types)
+            entities = _iter_entity_dicts(obj)
+            has_context = any(isinstance(e.get("@context"), str) and "schema.org" in str(e.get("@context")).lower() for e in entities)
+            if not has_context:
+                has_context_all = False
+                block_issues.append("Missing @context: \"https://schema.org\".")
+            for ent in entities:
+                raw_t = ent.get("@type")
+                t_list = [raw_t] if isinstance(raw_t, str) else (list(raw_t) if isinstance(raw_t, list) else [])
+                for tname in t_list:
+                    if tname in _RICH_SCHEMA_TYPES:
+                        has_rich_entity = True
+                    if tname in {"Organization", "WebSite"}:
+                        has_org_or_site = True
+                    if tname == "FAQPage":
+                        me = ent.get("mainEntity")
+                        if isinstance(me, list) and len(me) > 0:
+                            faq_questions += len(me)
+                        else:
+                            block_issues.append("FAQPage block is missing mainEntity Q&A entries.")
+                    elif tname in {"SoftwareApplication", "WebApplication"} and "offers" not in ent:
+                        block_issues.append(f"{tname} is missing offers.price / priceCurrency.")
+                    elif tname == "ImageObject":
+                        image_objects += 1
+                        if not ent.get("caption"):
+                            block_issues.append("ImageObject is missing caption.")
+                        if not ent.get("acquireLicensePage"):
+                            block_issues.append("ImageObject is missing acquireLicensePage linking to /press.")
+                    elif tname == "Organization" and (not ent.get("name") or not ent.get("url")):
+                        block_issues.append("Organization is missing name or url.")
+        except Exception as exc:
+            block_issues.append(f"Invalid JSON syntax: {exc}")
+            has_context_all = False
+
+        warnings.extend(block_issues)
+        blocks_out.append({
+            "index": idx,
+            "valid_json": valid_json,
+            "is_array_wrapped": is_array_wrapped,
+            "has_context": has_context,
+            "types": block_types,
+            "issues": block_issues,
+            "preview": raw_block.strip()[:280],
+        })
+
+    if not blocks_out:
+        warnings.append("Zero <script type=\"application/ld+json\"> blocks found in SSR HTML.")
+
+    score = 0
+    if valid_blocks > 0:
+        score += 30
+    if valid_blocks > 0 and parsed["jsonld_array_blocks"] == 0:
+        score += 20
+    if valid_blocks > 0 and has_context_all:
+        score += 15
+    if has_rich_entity:
+        score += 15
+    if faq_questions >= 3:
+        score += 10
+    elif faq_questions >= 1:
+        score += 5
+    if has_org_or_site or image_objects >= 1:
+        score += 10
+
+    dedup_warnings: list[str] = []
+    for w in warnings:
+        if w not in dedup_warnings:
+            dedup_warnings.append(w)
+
+    return {
+        "url": url,
+        "http_status": http_status,
+        "title": parsed["title"],
+        "canonical": parsed["canonical"],
+        "schema_health_score": min(100, score),
+        "block_count": len(blocks_out),
+        "valid_block_count": valid_blocks,
+        "array_wrapped_count": parsed["jsonld_array_blocks"],
+        "invalid_count": parsed["invalid_jsonld"],
+        "schema_types": parsed["schema_types"],
+        "faq_question_count": faq_questions,
+        "image_object_count": image_objects,
+        "blocks": blocks_out,
+        "warnings": dedup_warnings,
+    }
+
+
+def inspect_page_schemas(url: str) -> dict[str, Any]:
+    target_url = validate_public_http_url(url)
+    resp = safe_http_request(
+        "GET",
+        target_url,
+        headers={
+            "User-Agent": _AUDIT_UA,
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        },
+        timeout=8.0,
+        max_redirects=3,
+    )
+    final_url = str(resp.url) if resp.url else target_url
+    return analyze_html_schemas(resp.text, url=final_url, http_status=int(resp.status_code))
 
 
 def _zone_match(keyword_lower: str, tokens: list[str], text: str) -> bool:

@@ -14,6 +14,7 @@ from pydantic import BaseModel, Field
 from prismuv_api.db import PrismRepository
 from prismuv_api.demo_data import build_public_demo_payload
 from prismuv_api.geo_audit import (
+    inspect_page_schemas,
     parse_html_for_geo,
     parse_robots_txt,
     parse_sitemap_xml,
@@ -69,6 +70,10 @@ class PublicLlmsGenerateRequest(BaseModel):
 
 
 class PublicRobotsCheckRequest(BaseModel):
+    url: str = Field(min_length=3, max_length=300)
+
+
+class PublicSchemaCheckRequest(BaseModel):
     url: str = Field(min_length=3, max_length=300)
 
 
@@ -210,11 +215,18 @@ def _format_public_audit_payload(audit: dict[str, Any], *, cached: bool) -> dict
             "robots_status": metrics.get("robots_status"),
             "llms_status": metrics.get("llms_status"),
             "llms_chars": metrics.get("llms_chars"),
+            "llms_bytes": metrics.get("llms_bytes"),
+            "llms_full_status": metrics.get("llms_full_status"),
+            "press_status": metrics.get("press_status"),
             "sitemap_status": metrics.get("sitemap_status"),
             "h1_count": metrics.get("h1_count"),
             "h2_count": metrics.get("h2_count"),
             "tables": metrics.get("tables"),
             "lists": metrics.get("lists"),
+            "jsonld_array_blocks": metrics.get("jsonld_array_blocks", 0),
+            "has_image_object": metrics.get("has_image_object", False),
+            "has_faq_schema": metrics.get("has_faq_schema", False),
+            "cache_control": metrics.get("cache_control", ""),
         },
         "llms_txt_draft": _build_llms_txt_draft(audit),
     }
@@ -486,6 +498,22 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
                 "training_blocked": sum(1 for b in train_bots if b["status"] == "blocked"),
             },
         }
+
+    @router.post("/schema-check")
+    def public_schema_check(body: PublicSchemaCheckRequest, request: Request) -> dict[str, Any]:
+        now = time.monotonic()
+        client_ip = _client_ip_from_request(request)
+        _enforce_public_tools_rate_limit(client_ip, now)
+
+        normalized_url = _normalize_public_url(body.url)
+        try:
+            return inspect_page_schemas(normalized_url)
+        except HTTPException:
+            raise
+        except (httpx.HTTPError, OSError) as exc:
+            raise HTTPException(status_code=502, detail=f"Could not inspect URL schemas: {exc}") from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Schema inspection failed: {exc}") from exc
 
     @router.get("/live/{share_slug}")
     def public_live_board(share_slug: str, period: str = Query(default="7d")) -> dict[str, Any]:

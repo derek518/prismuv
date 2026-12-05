@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AeoGuideClient } from '@/components/AeoGuideClient';
+import { FlagshipDeepGuideSection } from '@/components/FlagshipDeepGuideSection';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
@@ -50,8 +51,26 @@ const AEO_FAQS: PublicFaqItem[] = [
   {
     qEn: 'Where do I start testing my URL right now without creating an account?',
     qZh: '不登录注册可以先免费体验哪一步？',
-    aEn: 'Run a live single-page check at /geo-audit, generate /llms.txt across your sitemap at /llms-txt-generator, or inspect 12 AI crawler rules at /robots-txt-ai-checker with zero signup required.',
-    aZh: '免登录即可先到 `/geo-audit` 测单页 GEO 得分、到 `/llms-txt-generator` 一键生成全站 `llms.txt`，或到 `/robots-txt-ai-checker` 核查 12 类 AI 爬虫放行情况。',
+    aEn: 'Run a live single-page check at /geo-audit, validate JSON-LD array wrapping at /schema-checker, generate /llms.txt at /llms-txt-generator, or inspect 12 AI crawler rules at /robots-txt-ai-checker with zero signup required.',
+    aZh: '免登录即可先到 `/geo-audit` 测单页 GEO 得分、到 `/schema-checker` 排查 JSON-LD 标签，或到 `/llms-txt-generator` 与 `/robots-txt-ai-checker` 核查索引。',
+  },
+  {
+    qEn: 'Should parameter preset URLs be included inside sitemap.xml for AEO?',
+    qZh: '做 AEO 时可以把大量参数预设页一起写进 sitemap.xml 吗？',
+    aEn: 'Keep thin convenience presets at HTTP 200 with noindex, follow pointing canonical back to the flagship parent page unless each variant hosts unique domain standards and 1,200+ unique SSR words.',
+    aZh: '除非每个预设页都具备独立标准表和 1,200+ 原创正文，否则应设为 noindex 并将 canonical 指向核心母页，只让高质量主工具页保留在 sitemap.xml。',
+  },
+  {
+    qEn: 'Why should /llms.txt stay under 8,192 UTF-8 bytes?',
+    qZh: '为什么 /llms.txt 要严格保持在 8 KB（8,192 字节）以内？',
+    aEn: 'Compact /llms.txt manifests guarantee retrieval pipelines ingest your Key facts and top flagship URLs on the very first HTTP chunk while delegating full parameter catalogs to /llms-full.txt.',
+    aZh: '控制在 8 KB 以内能防止 AI 检索器半途截断清单；全量细节统一交给 /llms-full.txt 承接。',
+  },
+  {
+    qEn: 'How do Edge caching headers impact OAI-SearchBot crawl frequency?',
+    qZh: 'CDN 边缘缓存（s-maxage=86400）对 OAI-SearchBot 收录有多大影响？',
+    aEn: 'Serving CF-Cache-Status: HIT public HTML eliminates origin SSR cold-start latency during live ChatGPT Web retrieval while ctx.waitUntil preserves non-blocking /t/edge crawler logs.',
+    aZh: '开启公开边缘缓存让爬虫毫秒级拿回完整 HTML，同时利用 Worker 异步 waitUntil 不阻塞地向 PrismUV 记录来访日志。',
   },
 ];
 
@@ -106,7 +125,10 @@ export default function AnswerEngineOptimizationPage() {
         idPrefix="aeo"
         schemas={[webPageSchema, softwareSchema, breadcrumbSchema, faqSchema]}
       />
-      <AeoGuideClient faqs={AEO_FAQS} />
+      <AeoGuideClient
+        faqs={AEO_FAQS}
+        deepGuideSlot={<FlagshipDeepGuideSection slug="answer-engine-optimization" />}
+      />
     </>
   );
 }

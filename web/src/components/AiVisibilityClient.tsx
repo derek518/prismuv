@@ -6,7 +6,13 @@ import { ArrowRight, Radar } from 'lucide-react';
 import { useI18n } from '@/components/I18nProvider';
 import { PublicDarkShell, PublicFaqSection, trackPublicEvent, type PublicFaqItem } from '@/components/PublicDarkShell';
 
-export function AiVisibilityClient({ faqs }: { faqs: PublicFaqItem[] }) {
+export function AiVisibilityClient({
+  faqs,
+  deepGuideSlot,
+}: {
+  faqs: PublicFaqItem[];
+  deepGuideSlot?: React.ReactNode;
+}) {
   const { tr } = useI18n();
   const [engineTab, setEngineTab] = useState<'google_ai_overview' | 'chatgpt_web_search'>('google_ai_overview');
 
@@ -394,6 +400,8 @@ export function AiVisibilityClient({ faqs }: { faqs: PublicFaqItem[] }) {
           </div>
         </div>
       </section>
+
+      {deepGuideSlot}
 
       <PublicFaqSection
         heading={tr('AI Visibility, LLM SEO & Citation Tracking FAQ', 'AI 搜索可见性与引用监测常见问题')}

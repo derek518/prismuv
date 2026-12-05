@@ -58,11 +58,18 @@ interface PublicGeoAuditResult {
     robots_status: number;
     llms_status: number;
     llms_chars: number;
+    llms_bytes?: number;
+    llms_full_status?: number;
+    press_status?: number;
     sitemap_status: number;
     h1_count: number;
     h2_count: number;
     tables: number;
     lists: number;
+    jsonld_array_blocks?: number;
+    has_image_object?: boolean;
+    has_faq_schema?: boolean;
+    cache_control?: string;
   };
   llms_txt_draft: string;
 }
@@ -399,6 +406,40 @@ export function GeoAuditToolClient({
                 </div>
               </div>
 
+              {/* GEO Authority Signals Strip */}
+              <div className="rounded-lg border border-[#172A42] bg-[#06101E] p-4">
+                <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[12.5px] font-semibold text-white">
+                    {tr('GEO Authority Signals (llms.txt Budget · /press · Standalone JSON-LD · Edge Cache)', 'GEO 权威信号核验（llms.txt 体积 · /press · 独立 Schema · 边缘缓存）')}
+                  </span>
+                  <div className="flex flex-wrap gap-3 text-[12px]">
+                    <Link href="/schema-checker" className="font-semibold text-[#10F5A0] hover:underline">
+                      {tr('Inspect JSON-LD blocks ->', '深入检测 Schema ->')}
+                    </Link>
+                    <Link href="/guides/chatgpt-search-geo-playbook" className="font-semibold text-[#22D3EE] hover:underline">
+                      {tr('Read GEO Playbook ->', '阅读 GEO 实战手册 ->')}
+                    </Link>
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2 font-mono text-[11.5px]">
+                  <span className={`rounded border px-2.5 py-1 ${(result.metrics.llms_bytes || result.metrics.llms_chars || 0) <= 8192 && result.metrics.llms_status === 200 ? 'border-emerald-400/30 bg-emerald-500/10 text-[#10F5A0]' : 'border-amber-400/30 bg-amber-500/10 text-[#FBBF24]'}`}>
+                    llms.txt: {result.metrics.llms_bytes ?? result.metrics.llms_chars ?? 0} B / 8192 B
+                  </span>
+                  <span className={`rounded border px-2.5 py-1 ${result.metrics.llms_full_status === 200 ? 'border-emerald-400/30 bg-emerald-500/10 text-[#10F5A0]' : 'border-white/15 bg-white/5 text-[#9CB7C0]'}`}>
+                    /llms-full.txt: HTTP {result.metrics.llms_full_status ?? '—'}
+                  </span>
+                  <span className={`rounded border px-2.5 py-1 ${result.metrics.press_status === 200 ? 'border-emerald-400/30 bg-emerald-500/10 text-[#10F5A0]' : 'border-white/15 bg-white/5 text-[#9CB7C0]'}`}>
+                    /press: HTTP {result.metrics.press_status ?? '—'}
+                  </span>
+                  <span className={`rounded border px-2.5 py-1 ${(result.metrics.jsonld_array_blocks ?? 0) === 0 ? 'border-emerald-400/30 bg-emerald-500/10 text-[#10F5A0]' : 'border-rose-500/40 bg-rose-500/10 text-rose-300'}`}>
+                    JSON-LD Array Wrap: {result.metrics.jsonld_array_blocks ?? 0}
+                  </span>
+                  <span className={`rounded border px-2.5 py-1 ${(result.metrics.cache_control || '').toLowerCase().includes('s-maxage') ? 'border-emerald-400/30 bg-emerald-500/10 text-[#10F5A0]' : 'border-white/15 bg-white/5 text-[#9CB7C0]'}`}>
+                    Cache: {result.metrics.cache_control ? result.metrics.cache_control.slice(0, 34) : 'unset'}
+                  </span>
+                </div>
+              </div>
+
               {/* Sub-tabs: Audit Checks vs llms.txt Generator */}
               <div>
                 <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#182C45] pb-3">
@@ -440,6 +481,9 @@ export function GeoAuditToolClient({
                     </button>
                   </div>
                   <div className="flex flex-wrap gap-3 text-[12.5px]">
+                    <Link href="/schema-checker" className="font-semibold text-[#FBBF24] hover:underline">
+                      {tr('Schema checker ->', 'Schema 检测器 ->')}
+                    </Link>
                     <Link href="/llms-txt-generator" className="font-semibold text-[#10F5A0] hover:underline">
                       {tr('Full-site llms.txt generator ->', '生成整站版 llms.txt ->')}
                     </Link>

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AdGuardLandingClient } from '@/components/AdGuardLandingClient';
+import { FlagshipDeepGuideSection } from '@/components/FlagshipDeepGuideSection';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
@@ -53,6 +54,24 @@ const ADGUARD_FAQS: PublicFaqItem[] = [
     aEn: 'Yes. Cloud Free ($0) includes 3 sites, 100,000 events/month, Shadow counterfactual simulations, and Loose/Balanced/Strict AdGuard modes. Self-hosted Docker + PostgreSQL 17 deployments support unlimited sites and events with zero per-hit charges.',
     aZh: '可以。云端免费版（$0）即支持 3 个站点与每月 10 万次事件的全套 AdGuard 模拟和防护功能；Docker 私有化自部署完全不限站点与事件数。',
   },
+  {
+    qEn: 'Does AdGuard interfere with Google Ads conversion tags or affiliate cookies?',
+    qZh: '打开 AdGuard 会影响网站本身的 Google Ads 转化或联盟链接吗？',
+    aEn: 'No. AdGuard only populates window.__prismVerdict and optionally gates ad unit initialization when allow_ads is false. Affiliate links and legitimate human human sessions behave normally.',
+    aZh: '不会。AdGuard 仅计算风险裁决字段 `window.__prismVerdict` 并在明确为恶意自动化时建议暂缓渲染广告位，完全不干扰正常链接与转化统计。',
+  },
+  {
+    qEn: 'Can I audit AdGuard counterfactual false positives using MCP?',
+    qZh: '能在 Cursor 或 Claude Code 里直接用 MCP 模拟 AdGuard 档位误杀率吗？',
+    aEn: 'Yes. Call get_adguard_simulation via prismuv-mcp@2.1.2 to compare blocked IVT % vs estimated human false positives across Loose, Balanced, and Strict thresholds over trailing 7d or 30d windows.',
+    aZh: '可以。接入 `prismuv-mcp@2.1.2` 后直接调用 `get_adguard_simulation`，就能实时测算 Loose、Balanced、Strict 三档下的预估拦截率与真人误杀率。',
+  },
+  {
+    qEn: 'How can I verify that AdGuard latency actually stays below 300ms?',
+    qZh: '上线后如何亲眼验证 /t/v 接口与 Fail-Open 确实在 300ms 内完成？',
+    aEn: 'Open DevTools Network filtered to Fetch/XHR or print window.__prismVerdict in console immediately after DOMContentLoaded to check live response timing and resolved verdict flags.',
+    aZh: '在 Chrome DevTools Network 过滤 Fetch 查看 `/t/v` 耗时，或直接打印 `window.__prismVerdict` 即可确认返回状态与延迟。',
+  },
 ];
 
 export default function AdGuardPage() {
@@ -103,7 +122,10 @@ export default function AdGuardPage() {
         idPrefix="adguard"
         schemas={[webPageSchema, softwareSchema, breadcrumbSchema, faqSchema]}
       />
-      <AdGuardLandingClient faqs={ADGUARD_FAQS} />
+      <AdGuardLandingClient
+        faqs={ADGUARD_FAQS}
+        deepGuideSlot={<FlagshipDeepGuideSection slug="adguard" />}
+      />
     </>
   );
 }

@@ -3,13 +3,21 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = getSiteBaseUrl();
-  const now = new Date('2026-12-04T00:00:00Z');
+  const now = new Date('2026-12-05T00:00:00Z');
 
   return [
     { url: `${base}/`, lastModified: now, changeFrequency: 'weekly', priority: 1.0 },
     { url: `${base}/geo-audit`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },
     { url: `${base}/llms-txt-generator`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },
     { url: `${base}/robots-txt-ai-checker`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${base}/schema-checker`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },
+    { url: `${base}/mcp`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },
+    { url: `${base}/revenue-attribution`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },
+    { url: `${base}/guides`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${base}/guides/chatgpt-search-geo-playbook`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${base}/guides/llms-txt-specification-guide`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
+    { url: `${base}/guides/ai-crawler-robots-txt-cloudflare-guide`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
+    { url: `${base}/guides/adsense-ivt-bot-protection-guide`, lastModified: now, changeFrequency: 'weekly', priority: 0.85 },
     { url: `${base}/ai-visibility`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/answer-engine-optimization`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/adguard`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },

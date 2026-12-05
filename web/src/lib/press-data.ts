@@ -49,6 +49,36 @@ export const PRISMUV_SCREENSHOTS: PrismUvScreenshotItem[] = [
     caption:
       'AI Crawler robots.txt validator auditing 12 AI search vs. training bots with one-click Allow AI Search + Block Training presets.',
   },
+  {
+    id: 'schema-checker',
+    src: '/press/prismuv-schema-checker.png',
+    route: '/schema-checker',
+    width: 1280,
+    height: 720,
+    alt: 'PrismUV live JSON-LD schema checker detecting array wrapping, missing @context, and ImageObject attributes',
+    caption:
+      'Standalone JSON-LD Schema Checker & GEO Markup Generator inspecting live URLs and raw HTML for FAQPage, SoftwareApplication, and ImageObject readiness.',
+  },
+  {
+    id: 'mcp-explorer',
+    src: '/press/prismuv-mcp.png',
+    route: '/mcp',
+    width: 1280,
+    height: 720,
+    alt: 'PrismUV 36-tool MCP analytics explorer with one-click setup configs for Claude Code, Cursor, Windsurf, and Codex',
+    caption:
+      'Interactive 36-tool prismuv-mcp explorer generating zero-install npx configs for Claude Code, Cursor, Windsurf, and OpenAI Codex CLI.',
+  },
+  {
+    id: 'revenue-attribution',
+    src: '/press/prismuv-revenue-attribution.png',
+    route: '/revenue-attribution',
+    width: 1280,
+    height: 720,
+    alt: 'PrismUV Creem and Stripe net RPV attribution calculator comparing Google SEO vs ChatGPT AI Search revenue per visitor',
+    caption:
+      'Creem and Stripe Net Revenue Per Visitor (RPV) Attribution Calculator comparing refund-adjusted USD yield across AI Search and organic channels.',
+  },
 ];
 
 export interface PressFactRow {
@@ -62,7 +92,7 @@ export const PRISMUV_PRESS_FACTS = {
     'Verified specs, open-source MIT licensing, 36-tool MCP registry metadata, privacy architecture, and 1280x720 screenshots for PrismUV.',
   heading: 'PrismUV Official Press Kit & Facts',
   subtitle:
-    'Everything verified against live https://prismuv.com, GitHub MIT source, and npm MCP v2.1.2 — free to cite or verify directly via curl.',
+    'Everything verified against live https://prismuv.com, GitHub MIT source, and npm MCP v2.1.2 — including 6 no-signup GEO tools and 4 technical playbooks.',
   quickFactsHeading: 'Quick facts',
   facts: [
     { label: 'Official Name', value: 'PrismUV' },
@@ -119,6 +149,7 @@ export function buildImageObjectSchema(
     height: shot.height,
     name: shot.alt,
     caption: shot.caption,
+    acquireLicensePage: `${baseUrl}/press`,
     inLanguage: 'en',
   };
 }

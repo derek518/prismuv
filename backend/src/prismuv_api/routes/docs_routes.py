@@ -49,20 +49,39 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
         b = _base()
         content = f"""# PrismUV
 
-> Optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard, AI edge crawler telemetry (GEO Radar), conversion funnels, and release-linked client JS crash sentry.
+> Optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard, AI edge crawler telemetry (GEO Radar), Creem/Stripe verified RPV, and release-linked JS crash sentry.
 
-## Documentation & Machine-Readable Endpoints
-- [Free Live GEO Audit Tool & llms.txt Checker]({b}/geo-audit)
-- [Free Full-Site llms.txt & llms-full.txt Generator]({b}/llms-txt-generator)
-- [AI Crawler robots.txt Checker & Rule Generator]({b}/robots-txt-ai-checker)
+## Key facts
+- Official Brand & Canonical Domain: PrismUV ({b}/) — MIT open-source self-hostable Docker + PostgreSQL 17 stack (`https://github.com/derek518/prismuv`).
+- Single-Line SDK Size: 3.9 KB gzip (~8.2 KB raw) cookieless script (`/s/YOUR_SITE_ID/prismuv.js`) measuring Clean Human UV, Core Web Vitals (LCP/INP/CLS), JS crashes (`data-release`), and Fail-Open AdGuard (`/t/v`, 300ms timeout).
+- Pricing & Monthly AI Quotas: Self-Hosted Core ($0 unlimited events); Managed Cloud Free ($0, 3 sites, 100k events/mo, 5 Google AIO checks/mo); Fleet Pro Studio ($19/mo, 25 sites, 150 AIO + 30 ChatGPT Web checks/mo); AutoSite Network ($79/mo, 200 sites, 800 AIO + 150 ChatGPT checks/mo).
+- AI Agent & MCP Integration: `prismuv-mcp@2.1.2` (`io.github.derek518/prismuv` on Official MCP Registry) exposes 36 analytics, GEO audit, and Growth Copilot tools for Claude Code, Cursor, Windsurf, and Codex CLI.
+- Privacy & Contact: Zero plaintext IP storage (daily rotating SHA-256 `ip_hash` and `/24`); Press & Support: `hello@prismuv.com`.
+
+## Free GEO & Analytics Tools (No Signup Required)
+- [Live GEO Audit & llms.txt Checker]({b}/geo-audit)
+- [Full-Site llms.txt & llms-full.txt Generator]({b}/llms-txt-generator)
+- [AI Crawler robots.txt Checker (12 Bots)]({b}/robots-txt-ai-checker)
+- [JSON-LD Schema Checker & GEO Markup Generator]({b}/schema-checker)
+- [36-Tool MCP Analytics Explorer & Config Builder]({b}/mcp)
+- [Creem & Stripe Net RPV Attribution Calculator]({b}/revenue-attribution)
+
+## Product Pillars, Comparisons & Engineering Playbooks
+- [Engineering Playbook Hub (/guides)]({b}/guides)
+- [ChatGPT Search & Perplexity GEO Playbook]({b}/guides/chatgpt-search-geo-playbook)
+- [llms.txt vs llms-full.txt Specification Guide]({b}/guides/llms-txt-specification-guide)
+- [robots.txt & Cloudflare WAF AI Crawler Guide]({b}/guides/ai-crawler-robots-txt-cloudflare-guide)
+- [AdSense IVT & 300ms Fail-Open Architecture Guide]({b}/guides/adsense-ivt-bot-protection-guide)
 - [AI Visibility Tracker (Google AI Overview & ChatGPT)]({b}/ai-visibility)
 - [Answer Engine Optimization Tool & AI Citation Tracker]({b}/answer-engine-optimization)
-- [Fail-Open AdSense IVT Shield & Website Bot Detection]({b}/adguard)
-- [Interactive User & Developer Docs (MCP Analytics)]({b}/docs)
+- [Fail-Open AdSense IVT Shield & Bot Detection]({b}/adguard)
 - [Plausible, Umami & GA4 Same-Criteria Benchmark]({b}/vs/plausible)
 - [Google Analytics 4 (GA4) Alternative Comparison]({b}/vs/ga4)
+- [Interactive User & Developer Docs (MCP Analytics)]({b}/docs)
 - [Live Verified Public Telemetry Sample (LokaDrop)]({b}/live/lokadrop)
-- [Official Press Kit, Facts & UI Screenshots]({b}/press)
+
+## Machine-Readable Endpoints & Official Press Assets
+- [Official Press Kit, Facts & 1280x720 Screenshots]({b}/press)
 - [Official 1280x720 Product Screenshot]({b}/press/prismuv-landing.png)
 - [Full Fact-Dense AI Catalog (llms-full.txt)]({b}/llms-full.txt)
 - [OpenAPI JSON Schema]({b}/openapi.json)
@@ -74,13 +93,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 ```html
 <script defer src="{b}/s/YOUR_SITE_ID/prismuv.js"></script>
 ```
-Zero manual `data-site`, `data-api`, or inline stub required: `/s/{{site_id}}/prismuv.js` (or legacy `/p/{{site_id}}.js`, or `/prismuv.js?site={{site_id}}`) pre-injects your live AdGuard & site config alongside the <4KB tracking + JS error + Web Vitals SDK.
-
-## Optional First-Party Cloudflare Proxy (`/_t/*`) or Explicit Attributes
-If running behind a custom `/_t/*` Worker proxy, pass `<script defer src="/_t/f.js" data-site="YOUR_SITE_ID" data-api="/_t"></script>`, set `"vars": {{ "PRISMUV_UPSTREAM": "{b}" }}` in `wrangler.jsonc`, and sync your per-site `PRISMUV_EDGE_SECRET` from **Install & Export -> Site Credentials** (`npx wrangler secret put PRISMUV_EDGE_SECRET`). Without `PRISMUV_UPSTREAM`, `/_t/f.js` serves a `fail_open` stub and drops telemetry.
-
-## Authentication
-All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens created in Settings -> API Tokens or authenticated session cookies.
+Run `curl -sI {b}/llms.txt` or `curl -s {b}/s/demo/prismuv.js | wc -c` to verify bundle footprint directly. For custom Cloudflare `/_t/*` first-party proxies, configure `PRISMUV_UPSTREAM` and your site `PRISMUV_EDGE_SECRET`.
 """
         return PlainTextResponse(
             content,
@@ -94,14 +107,22 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
         b = _base()
         content = f"""# PrismUV — Complete Product, Architecture, Pricing & GEO Specification (llms-full.txt)
 
-> Version: PrismUV v3.3.0 · Verified Date: 2026-12-04 · Official URL: {b}/
+> Version: PrismUV v3.4.0 · Verified Date: 2026-12-05 · Official URL: {b}/
 > Summary: Privacy-first optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard for Google AdSense protection, AI crawler edge telemetry, Google AI Overview & ChatGPT Web citation tracking, Creem/Stripe verified RPV revenue attribution, and 36 MCP tools in one <4KB script.
 
-## 1. Public Navigation & Verified URLs
+## 1. Public Navigation, Free Tools, Playbooks & Verified URLs
 - Homepage & Live Interactive Optics Demo: {b}/
 - Free Live GEO Audit Tool & llms.txt Checker: {b}/geo-audit
 - Free Full-Site llms.txt & llms-full.txt Generator: {b}/llms-txt-generator
 - AI Crawler robots.txt Checker & Rule Generator: {b}/robots-txt-ai-checker
+- JSON-LD Schema Checker & Standalone GEO Markup Generator: {b}/schema-checker
+- 36-Tool MCP Analytics Explorer & IDE Setup Generator (Claude Code / Cursor / Codex): {b}/mcp
+- Creem & Stripe Net RPV Attribution Calculator & Webhook Guide: {b}/revenue-attribution
+- Engineering Playbook Hub (/guides): {b}/guides
+  - How to Rank in ChatGPT Search & Perplexity (2026 Technical GEO Playbook): {b}/guides/chatgpt-search-geo-playbook
+  - llms.txt vs llms-full.txt Specification, Size Budgets & Stack Recipes: {b}/guides/llms-txt-specification-guide
+  - Allowing OAI-SearchBot & ClaudeBot in robots.txt + Cloudflare WAF: {b}/guides/ai-crawler-robots-txt-cloudflare-guide
+  - Stopping Datacenter Bots Before Google AdSense Loads (300ms Fail-Open IVT): {b}/guides/adsense-ivt-bot-protection-guide
 - AI Search Visibility & Google AIO / ChatGPT Citation Tracker: {b}/ai-visibility
 - Answer Engine Optimization Tool & AI Citation Tracker: {b}/answer-engine-optimization
 - Fail-Open AdSense IVT Shield & Website Bot Detection: {b}/adguard
@@ -123,6 +144,9 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
 - {b}/press/prismuv-geo-audit.png
 - {b}/press/prismuv-llms-generator.png
 - {b}/press/prismuv-robots-checker.png
+- {b}/press/prismuv-schema-checker.png
+- {b}/press/prismuv-mcp.png
+- {b}/press/prismuv-revenue-attribution.png
 
 ## 2. Verifiable Technical Specs & Measurement Boundaries
 - Single-Line SDK Bundle (`/s/{{site_id}}/prismuv.js`): 3.9 KB gzip (~8.2 KB raw), cookieless by default, SPA router listeners, Core Web Vitals (LCP/INP/CLS), and release-tagged JS error capture (`data-release`).
@@ -130,7 +154,9 @@ All `/v1/*` endpoints accept `Authorization: Bearer prism_live_...` tokens creat
 - Fail-Open AdGuard SLA: `/t/v` executes within a 300ms strict timeout before AdSense units initialize. Modes: `shadow` (observe without blocking), `loose`, `balanced`, `strict`, plus historical counterfactual simulation. Timeouts fail open so legitimate human ad impressions are never dropped. Advisory boundary: publishers remain responsible for third-party ad network policy compliance.
 - Zero Plaintext IP Storage & Per-Site Edge Isolation: Raw IPs are hashed immediately into daily rotating salted SHA-256 `ip_hash` and `/24` digests before PostgreSQL 17 storage. Server-side edge AI crawler forwarding (`/t/edge`) authenticates against each site's isolated `pve_*` `PRISMUV_EDGE_SECRET` (visible and rotatable in **Site -> Install & Export -> Site Credentials**, with backward compatibility for self-hosted `EDGE_INGEST_SECRET`).
 - GEO & AI Search Visibility Suite:
-  - Public unauthenticated single-URL GEO & `llms.txt` readiness checker (`POST {b}/v1/public/geo-audit`, rate-limited, SSRF-protected, returns starter `llms_txt_draft`).
+  - Public unauthenticated single-URL GEO & `llms.txt` readiness checker (`POST {b}/v1/public/geo-audit`, rate-limited, SSRF-protected; evaluates robots.txt, `/llms.txt` <= 8 KB Markdown budget, `/llms-full.txt`, `/press`, standalone JSON-LD vs array wrapping, SSR depth, edge `Cache-Control`, and returns starter `llms_txt_draft`).
+  - Public unauthenticated JSON-LD schema & array-wrapping validator (`POST {b}/v1/public/schema-check`, inspects `@context`, `FAQPage`, `SoftwareApplication.offers`, and `ImageObject.acquireLicensePage`, powers `{b}/schema-checker`).
+  - Public `/llms.txt` & `/llms-full.txt` generator (`POST {b}/v1/public/llms-txt-generate`) and 12-bot AI crawler `robots.txt` checker (`POST {b}/v1/public/robots-check`).
   - Live HTML + `robots.txt` + Schema + SSR Word Count 100-point audit (`POST /v1/sites/{{site_id}}/geo/audit`).
   - Batch `/sitemap.xml` GEO audit covering up to 50 pages per run (`POST /v1/sites/{{site_id}}/geo/audit-sitemap`).
   - Google AI Overview (`DataForSEO load_async_ai_overview`) and ChatGPT Web Search (`gpt-4o-mini` web search) prompt monitoring with 24h same-prompt+same-engine dedupe caching (bypassable via `force_refresh: true`).
@@ -172,10 +198,11 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 ```
 
 ## Public Unauthenticated & Ingest Endpoints
-- `POST {b}/v1/public/geo-audit` — Rate-limited (10 req / 10m per IP), SSRF-protected single-URL live GEO audit + `llms.txt` checker and starter generator (powers `{b}/geo-audit`).
+- `POST {b}/v1/public/geo-audit` — Rate-limited (10 req / 10m per IP), SSRF-protected single-URL live GEO audit + `llms.txt` budget, `llms-full.txt`, `/press`, standalone JSON-LD, edge cache, and starter generator (powers `{b}/geo-audit`).
 - `GET {b}/v1/public/geo-badge.svg?url=...` — Live verifiable SVG readiness badge for websites and GitHub READMEs.
 - `POST {b}/v1/public/llms-txt-generate` — Crawl any public domain `/sitemap.xml` (up to 20 pages) to generate standard `llms.txt` and `llms-full.txt` files.
 - `POST {b}/v1/public/robots-check` — Evaluate `/robots.txt` rules across 12 AI Search and AI Training crawlers (`OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `PerplexityBot`, `CCBot`, `Bytespider`).
+- `POST {b}/v1/public/schema-check` — Inspect JSON-LD `<script type="application/ld+json">` blocks for top-level JSON array wrapping, missing `@context`, `FAQPage` counts, `SoftwareApplication.offers`, and `ImageObject.acquireLicensePage` (powers `{b}/schema-checker`).
 - `GET {b}/s/{{site_id}}/prismuv.js` — Canonical zero-config 1-line site-specific JS bundle (auto-configures `site_id`, `/t` endpoint, AdGuard mode, and AdSense client). Legacy `/p/{{site_id}}.js` and `/prismuv.js?site={{site_id}}` remain supported.
 - `GET {b}/prismuv.js` (alias `/f.js`) — Generic SDK bundle (<4KB gzip) configured via `?site=YOUR_SITE_ID` or `data-*` attributes.
 - `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`). Client visitor ID available via `window.pvuv?.vid?.()` for Creem/Stripe checkout `metadata.prism_vid` revenue attribution.
@@ -215,7 +242,7 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `GET /v1/billing/status` | `POST /v1/billing/checkout` | `POST /v1/billing/portal` (Creem & Stripe)
 - `GET / POST / PATCH / DELETE /v1/webhooks`
 """
-        return PlainTextResponse(content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
+        return PlainTextResponse(content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"})
 
     @router.get("/docs/ai-integration.md", response_class=PlainTextResponse)
     def docs_ai_md(request: Request) -> PlainTextResponse:
@@ -256,7 +283,7 @@ Works natively with Claude Code, Cursor, Windsurf, and OpenAI Codex CLI:
 Paste this prompt into Cursor / Claude Code / Codex:
 > "Read {b}/docs/prismuv-skill.md and add `<script defer src=\"{b}/s/YOUR_SITE_ID/prismuv.js\"></script>` to our root layout, emit `window.pvuv?.('event', 'tool_run_success')` on core actions, keep AdGuard Fail-Open, and verify build."
 """
-        return PlainTextResponse(content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600"})
+        return PlainTextResponse(content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"})
 
     @router.get("/docs/prismuv-skill.md", response_class=PlainTextResponse)
     def docs_skill_md(request: Request) -> PlainTextResponse:

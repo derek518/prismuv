@@ -28,6 +28,10 @@ export function PublicDarkShell({
     | '/geo-audit'
     | '/llms-txt-generator'
     | '/robots-txt-ai-checker'
+    | '/schema-checker'
+    | '/mcp'
+    | '/revenue-attribution'
+    | '/guides'
     | '/ai-visibility'
     | '/answer-engine-optimization'
     | '/adguard'
@@ -42,10 +46,12 @@ export function PublicDarkShell({
   const navItems = [
     { href: '/', label: tr('Home', '首页') },
     { href: '/geo-audit', label: tr('GEO Audit', 'GEO 体检') },
-    { href: '/llms-txt-generator', label: 'llms.txt' },
+    { href: '/schema-checker', label: 'Schema' },
+    { href: '/mcp', label: 'MCP' },
+    { href: '/revenue-attribution', label: tr('Net RPV', 'RPV 归因') },
+    { href: '/guides', label: tr('Guides', '实战手册') },
     { href: '/ai-visibility', label: tr('AI Visibility', 'AI 可见性') },
-    { href: '/vs/plausible', label: tr('vs Plausible', '对比评测') },
-    { href: '/docs', label: tr('Docs & MCP', '文档与 MCP') },
+    { href: '/docs', label: tr('Docs', '文档') },
   ] as const;
 
   return (
@@ -111,6 +117,10 @@ export function PublicDarkShell({
             <Link href="/geo-audit" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('GEO Audit', 'GEO 体检')}</Link>
             <Link href="/llms-txt-generator" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">llms.txt Generator</Link>
             <Link href="/robots-txt-ai-checker" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">robots.txt AI Checker</Link>
+            <Link href="/schema-checker" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Schema Checker</Link>
+            <Link href="/mcp" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">36 MCP Tools</Link>
+            <Link href="/revenue-attribution" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Creem/Stripe RPV</Link>
+            <Link href="/guides" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('GEO Guides', 'GEO 手册')}</Link>
             <Link href="/ai-visibility" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('AI Visibility', 'AI 可见性')}</Link>
             <Link href="/answer-engine-optimization" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">AEO &amp; Citations</Link>
             <Link href="/adguard" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">AdGuard IVT</Link>

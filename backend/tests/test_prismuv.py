@@ -3432,19 +3432,132 @@ def test_llms_full_txt_and_machine_docs_endpoints(tmp_path: Path) -> None:
         r_idx = client.get("/llms.txt")
         assert r_idx.status_code == 200
         assert "text/markdown" in r_idx.headers.get("content-type", "")
-        assert "/llms-full.txt" in r_idx.text
-        assert "/press" in r_idx.text
-        assert "/vs/plausible" in r_idx.text
+        assert "s-maxage=86400" in r_idx.headers.get("cache-control", "")
+        assert len(r_idx.text.encode("utf-8")) <= 8192
+        assert "## Key facts" in r_idx.text
+        for nav_path in (
+            "/llms-full.txt",
+            "/press",
+            "/vs/plausible",
+            "/geo-audit",
+            "/ai-visibility",
+            "/vs/ga4",
+            "/schema-checker",
+            "/mcp",
+            "/revenue-attribution",
+            "/guides",
+        ):
+            assert nav_path in r_idx.text
 
         r_full = client.get("/llms-full.txt")
         assert r_full.status_code == 200
         assert "text/markdown" in r_full.headers.get("content-type", "")
         for token in ("PrismUV", "/vs/plausible", "PRISMUV_EDGE_SECRET", "36"):
             assert token in r_full.text
-        for new_path in ("/geo-audit", "/ai-visibility", "/vs/ga4", "/v1/public/geo-audit"):
+        for new_path in (
+            "/geo-audit",
+            "/ai-visibility",
+            "/vs/ga4",
+            "/v1/public/geo-audit",
+            "/v1/public/schema-check",
+            "/schema-checker",
+            "/mcp",
+            "/revenue-attribution",
+            "/guides/chatgpt-search-geo-playbook",
+            "/press/prismuv-mcp.png",
+        ):
             assert new_path in r_full.text
-        for nav_path in ("/geo-audit", "/ai-visibility", "/vs/ga4"):
-            assert nav_path in r_idx.text
+
+
+def test_schema_checker_and_geo_authority_diagnostics(tmp_path: Path) -> None:
+    from unittest.mock import patch
+    from types import SimpleNamespace
+    from prismuv_api.geo_audit import analyze_html_schemas, parse_html_for_geo, run_live_geo_audit
+    from prismuv_api.routes.public_live import reset_public_audit_state
+
+    reset_public_audit_state()
+    array_wrapped_html = """<!doctype html><html><head>
+      <title>Test GEO Authority Utility Page</title>
+      <meta name="description" content="Inspect standalone JSON-LD objects and compact llms.txt discovery signals." />
+      <link rel="canonical" href="https://example.org/tool" />
+      <meta property="og:title" content="Test GEO Utility" />
+      <meta property="og:description" content="Standalone schema validation." />
+      <script type="application/ld+json">[
+        {"@context":"https://schema.org","@type":"SoftwareApplication","name":"DemoTool","offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}},
+        {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":"Q1?","acceptedAnswer":{"@type":"Answer","text":"A1"}}]}
+      ]</script>
+      <script type="application/ld+json">{"@type":"ImageObject","contentUrl":"https://example.org/shot.png"}</script>
+    </head><body>
+      <h1>Test GEO Utility</h1><h2>Overview</h2><h2>Details</h2>
+      <ul><li>Spec item 1</li></ul><table><tr><th>A</th></tr><tr><td>1</td></tr></table>
+      <p>Detailed verification guidance rendered server-side without JS.</p>
+    </body></html>"""
+
+    parsed = parse_html_for_geo(array_wrapped_html)
+    assert parsed["jsonld_array_blocks"] == 1
+    assert parsed["has_image_object"] is True
+    assert parsed["has_faq_schema"] is True
+
+    analyzed = analyze_html_schemas(array_wrapped_html, url="https://example.org/tool", http_status=200)
+    assert analyzed["array_wrapped_count"] == 1
+    assert analyzed["faq_question_count"] == 1
+    assert any("array wrapping" in w.lower() for w in analyzed["warnings"])
+    assert any("acquirelicensepage" in w.lower() for w in analyzed["warnings"])
+
+    def _fake_safe_req(method: str, url: str, **_kwargs: Any) -> Any:
+        if url.endswith("/robots.txt"):
+            return SimpleNamespace(status_code=200, url=url, text="User-agent: OAI-SearchBot\nAllow: /\n", headers={"content-type": "text/plain"})
+        if url.endswith("/llms.txt"):
+            return SimpleNamespace(status_code=200, url=url, text="# Demo\n> Concise markdown fact summary with official docs and benchmark URLs.\n- https://example.org/tool\n", headers={"content-type": "text/markdown; charset=utf-8"})
+        if url.endswith("/llms-full.txt"):
+            return SimpleNamespace(status_code=200, url=url, text="# Demo Full\n" + ("Detailed spec line.\n" * 20), headers={"content-type": "text/markdown"})
+        if url.endswith("/sitemap.xml"):
+            return SimpleNamespace(status_code=200, url=url, text="<urlset><url><loc>https://example.org/tool</loc></url></urlset>", headers={"content-type": "application/xml"})
+        if url.endswith("/press"):
+            return SimpleNamespace(status_code=200, url=url, text="<html><body><h1>Press</h1></body></html>", headers={"content-type": "text/html"})
+        return SimpleNamespace(status_code=200, url=url, text=array_wrapped_html, headers={"content-type": "text/html", "cache-control": "public, max-age=3600, s-maxage=86400"})
+
+    with (
+        patch("prismuv_api.geo_audit.validate_public_http_url", side_effect=lambda u, **_kw: u),
+        patch("prismuv_api.geo_audit.safe_http_request", side_effect=_fake_safe_req),
+    ):
+        live = run_live_geo_audit("https://example.org/tool")
+    check_ids = {c["id"]: c["status"] for c in live["checks"]}
+    assert check_ids["llms_budget"] == "pass"
+    assert check_ids["llms_full_txt"] == "pass"
+    assert check_ids["press_entity_page"] == "pass"
+    assert check_ids["edge_cache_headers"] == "pass"
+    assert check_ids["json_ld_standalone"] == "warn"
+    assert live["metrics"]["llms_full_status"] == 200
+    assert live["metrics"]["press_status"] == 200
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+    )
+    app = create_app(settings=cfg, repo=FakeRepo(), start_scheduler=False)
+    try:
+        with TestClient(app) as client:
+            with (
+                patch("prismuv_api.routes.public_live.validate_public_http_url", side_effect=lambda u, **_kw: u),
+                patch("prismuv_api.geo_audit.validate_public_http_url", side_effect=lambda u, **_kw: u),
+                patch("prismuv_api.geo_audit.safe_http_request", side_effect=_fake_safe_req),
+            ):
+                resp = client.post("/v1/public/schema-check", json={"url": "https://example.org/tool"})
+                assert resp.status_code == 200
+                body = resp.json()
+                assert body["array_wrapped_count"] == 1
+                assert body["block_count"] == 2
+                assert body["schema_health_score"] < 100
+    finally:
+        reset_public_audit_state()
 
 
 def test_public_geo_audit_ssrf_cache_and_rate_limit(tmp_path: Path) -> None:

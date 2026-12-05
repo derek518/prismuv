@@ -635,6 +635,12 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   {tr('Try Free Live GEO Audit ->', '免费实时测 GEO 体检 ->')}
                 </Link>
                 <Link
+                  href="/schema-checker"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-white hover:underline"
+                >
+                  {tr('JSON-LD Schema Checker ->', 'JSON-LD 校验器 ->')}
+                </Link>
+                <Link
                   href="/llms-txt-generator"
                   className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-white hover:underline"
                 >
@@ -645,6 +651,24 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--chamber-cyan)] hover:underline"
                 >
                   {tr('AI robots.txt Checker ->', '12 大 AI 爬虫检测 ->')}
+                </Link>
+                <Link
+                  href="/mcp"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--chamber-cyan)] hover:underline"
+                >
+                  {tr('36 MCP Tools ->', '36 项 MCP 工具 ->')}
+                </Link>
+                <Link
+                  href="/revenue-attribution"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-[var(--chamber-emerald)] hover:underline"
+                >
+                  {tr('Stripe/Creem RPV ->', '净 RPV 测算 ->')}
+                </Link>
+                <Link
+                  href="/guides"
+                  className="inline-flex min-h-[36px] items-center gap-1.5 text-[13.5px] font-semibold text-white hover:underline"
+                >
+                  {tr('GEO Playbooks ->', 'GEO 实战手册 ->')}
                 </Link>
               </div>
             </div>
@@ -1084,8 +1108,12 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <Link href="/geo-audit" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('GEO Audit', 'GEO 体检')}</Link>
+            <Link href="/schema-checker" className="inline-flex min-h-[36px] items-center hover:text-white">Schema Checker</Link>
             <Link href="/llms-txt-generator" className="inline-flex min-h-[36px] items-center hover:text-white">llms.txt Generator</Link>
             <Link href="/robots-txt-ai-checker" className="inline-flex min-h-[36px] items-center hover:text-white">robots.txt AI Checker</Link>
+            <Link href="/mcp" className="inline-flex min-h-[36px] items-center hover:text-white">36 MCP Tools</Link>
+            <Link href="/revenue-attribution" className="inline-flex min-h-[36px] items-center hover:text-white">Creem/Stripe RPV</Link>
+            <Link href="/guides" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('GEO Playbooks', 'GEO 手册')}</Link>
             <Link href="/ai-visibility" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('AI Visibility', 'AI 可见性')}</Link>
             <Link href="/adguard" className="inline-flex min-h-[36px] items-center hover:text-white">AdGuard IVT</Link>
             <Link href="/vs/plausible" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('vs Plausible', '对比 Plausible')}</Link>

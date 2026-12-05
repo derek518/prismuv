@@ -8,7 +8,13 @@ import { PublicDarkShell, PublicFaqSection, trackPublicEvent, type PublicFaqItem
 
 export type VsFaqItem = PublicFaqItem;
 
-export function VsPlausibleClient({ faqs }: { faqs: VsFaqItem[] }) {
+export function VsPlausibleClient({
+  faqs,
+  deepGuideSlot,
+}: {
+  faqs: VsFaqItem[];
+  deepGuideSlot?: React.ReactNode;
+}) {
   const { tr } = useI18n();
   const [copiedKey, setCopiedKey] = useState('');
 
@@ -269,6 +275,8 @@ export function VsPlausibleClient({ faqs }: { faqs: VsFaqItem[] }) {
             </button>
           </div>
         </section>
+
+        {deepGuideSlot}
 
         <PublicFaqSection
           heading={tr('Migration & Architecture FAQ', '迁移与架构常见问题')}

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { FlagshipDeepGuideSection } from '@/components/FlagshipDeepGuideSection';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { VsPlausibleClient, type VsFaqItem } from '@/components/VsPlausibleClient';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
@@ -46,6 +47,30 @@ const VS_FAQS: VsFaqItem[] = [
     aEn: 'Yes. Deploy the full FastAPI + Next.js + PostgreSQL 17 stack with Docker Compose on your own server with unlimited sites and zero per-event charges, or start on PrismUV Cloud Free ($0) and upgrade to Fleet Pro Studio ($19/mo) via Creem/Alipay or Stripe.',
     aZh: '支持。你可以直接用 Docker Compose + PostgreSQL 17 免费部署完整版本在自己服务器上，不限站点和事件数；也可以直接使用云端免费版（$0），或通过支付宝（Creem）/ Stripe 开通 $19/月 Pro 档。',
   },
+  {
+    qEn: 'Does PrismUV offer first-party /_t proxy support to stop ad blockers from dropping events?',
+    qZh: 'PrismUV 支持自建 Cloudflare Workers 第一方 /_t 代理来避免拦截吗？',
+    aEn: 'Yes. Serve the script from /_t/f.js behind your own Cloudflare Worker bound to PRISMUV_UPSTREAM and your site PRISMUV_EDGE_SECRET so both human events and edge OAI-SearchBot crawls record reliably without fail_open drops.',
+    aZh: '支持。通过自己的 Cloudflare Worker 映射 `/_t/f.js` 并配置 `PRISMUV_UPSTREAM` 与站点密钥 `PRISMUV_EDGE_SECRET`，既防插件误拦截又能顺带上报边缘 AI 爬虫。',
+  },
+  {
+    qEn: 'How does PrismUV edge AI crawler monitoring differ from Plausible Bot Stats?',
+    qZh: 'PrismUV 的边缘 AI 爬虫监控和普通统计里的爬虫排除有何区别？',
+    aEn: 'Legacy analytics discard bot hits completely. PrismUV separates OAI-SearchBot, GPTBot, ChatGPT-User, ClaudeBot, PerplexityBot, and Googlebot by exact URL path alongside HTTP response codes and pairs them with Google AIO / ChatGPT citation tracking.',
+    aZh: '传统轻量统计直接丢弃爬虫信息，而 PrismUV 专门把 OAI-SearchBot、ClaudeBot 等爬虫按抓取路径与状态码单列成 GEO 雷达报表。',
+  },
+  {
+    qEn: 'Can AI coding tools like Cursor or Claude Code query PrismUV data directly?',
+    qZh: '我可以用 Cursor 或 Claude Code 直接查询 PrismUV 里的流量和报错吗？',
+    aEn: 'Yes. Run `npx -y prismuv-mcp` to expose all 36 read/write tools covering Clean UV, release JS crashes, AdGuard simulation, Sitemap GEO audits, and Net RPV.',
+    aZh: '可以，只需配置官方 `npx -y prismuv-mcp`，36 个分析与 GEO 工具即可直接接入编程 Agent。',
+  },
+  {
+    qEn: 'What release error tracking does PrismUV include over Plausible and Umami?',
+    qZh: '除了流量统计，PrismUV 还比 Plausible / Umami 多了哪些发版监控能力？',
+    aEn: 'Adding data-release="v1.0" to your single-line script groups client JS exceptions deduplicated by version alongside P75 LCP, INP, and CLS Core Web Vitals.',
+    aZh: '在同一份 3.9 KB 脚本上附带 `data-release` 标记，即可同时追踪按版本聚合的前端 JS 崩溃与 P75 核心网页指标。',
+  },
 ];
 
 export default function VsPlausiblePage() {
@@ -86,7 +111,10 @@ export default function VsPlausiblePage() {
         idPrefix="vs-plausible"
         schemas={[webPageSchema, breadcrumbSchema, faqSchema]}
       />
-      <VsPlausibleClient faqs={VS_FAQS} />
+      <VsPlausibleClient
+        faqs={VS_FAQS}
+        deepGuideSlot={<FlagshipDeepGuideSection slug="vs-plausible" />}
+      />
     </>
   );
 }

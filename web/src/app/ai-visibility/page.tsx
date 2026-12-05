@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { AiVisibilityClient } from '@/components/AiVisibilityClient';
+import { FlagshipDeepGuideSection } from '@/components/FlagshipDeepGuideSection';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
@@ -52,6 +53,24 @@ const AI_VISIBILITY_FAQS: PublicFaqItem[] = [
     qZh: 'Cursor 或 Claude Code 可以通过 MCP 直接查询并修复 AI 可见性问题吗？',
     aEn: 'Yes. Attach `prismuv-mcp` to call `run_ai_citation_check`, `get_ai_visibility_report`, `run_sitemap_geo_audit`, `get_ai_crawlers`, and `generate_growth_plan` straight from your coding assistant without leaving your editor.',
     aZh: '可以。挂载 `prismuv-mcp` 后，编程助手能直接调用 `run_ai_citation_check`、`get_ai_visibility_report`、`run_sitemap_geo_audit` 与 `generate_growth_plan` 等 36 项工具查出引用缺口并自动修改代码。',
+  },
+  {
+    qEn: 'Why pair AI citation share with Creem and Stripe Net RPV attribution?',
+    qZh: '为什么要把 AI 引用监测和 Creem / Stripe 的净 RPV 营收放在同一个系统看？',
+    aEn: 'High mention counts mean little if cited queries never send paying customers. Connecting `/t/pay` webhooks proves which ChatGPT and Perplexity citations translate into collected net USD revenue.',
+    aZh: '只看不转化的提及率容易陷入自嗨；接通 `/t/pay` 签名回调后，你能直接确认哪些大模型引用真正在创造高 RPV 付费订单。',
+  },
+  {
+    qEn: 'Which third-party platforms help break a 0% AI brand mention baseline?',
+    qZh: '当新站初始 AI 提及率为 0% 时，哪几类第三方信源最有效？',
+    aEn: 'Clean open-source GitHub repositories, npm or PyPI packages, verified software directories (AlternativeTo, SaaSHub, Glama), and benchmark articles citing real verifiable specs help answer engines corroborate brand entities.',
+    aZh: '公开 MIT 代码库、npm/PyPI 包、AlternativeTo / SaaSHub / Glama 等高权重目录以及附带真实数字对比的技术长文，能迅速帮大模型建立第三方可信背书。',
+  },
+  {
+    qEn: 'How frequently should commercial buyer prompts be checked?',
+    qZh: '高商业意图提问应该隔多久检测一次引用变化？',
+    aEn: 'Weekly or after major GEO release pushes. Because 24-hour smart dedupe prevents accidental double charges, teams typically inspect core prompts once a week and correlate jumps with release pins.',
+    aZh: '建议每周或每次大版本 GEO 升级上线后监测一次，结合内置 24 小时防重缓存和发版时间戳就能清晰观察引用趋势。',
   },
 ];
 
@@ -106,7 +125,10 @@ export default function AiVisibilityPage() {
         idPrefix="ai-visibility"
         schemas={[webPageSchema, softwareSchema, breadcrumbSchema, faqSchema]}
       />
-      <AiVisibilityClient faqs={AI_VISIBILITY_FAQS} />
+      <AiVisibilityClient
+        faqs={AI_VISIBILITY_FAQS}
+        deepGuideSlot={<FlagshipDeepGuideSection slug="ai-visibility" />}
+      />
     </>
   );
 }

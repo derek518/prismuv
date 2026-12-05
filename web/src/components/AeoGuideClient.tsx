@@ -14,7 +14,13 @@ interface BenchmarkRow {
   action: string;
 }
 
-export function AeoGuideClient({ faqs }: { faqs: PublicFaqItem[] }) {
+export function AeoGuideClient({
+  faqs,
+  deepGuideSlot,
+}: {
+  faqs: PublicFaqItem[];
+  deepGuideSlot?: React.ReactNode;
+}) {
   const { tr } = useI18n();
   const [selectedSurface, setSelectedSurface] = useState<'aio' | 'chatgpt'>('aio');
 
@@ -305,6 +311,8 @@ export function AeoGuideClient({ faqs }: { faqs: PublicFaqItem[] }) {
           </div>
         </div>
       </section>
+
+      {deepGuideSlot}
 
       <PublicFaqSection
         heading={tr('Answer Engine Optimization & AI Citation Tracker FAQ', 'AEO 与 AI 引用追踪常见问题')}

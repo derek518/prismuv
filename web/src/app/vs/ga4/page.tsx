@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { FlagshipDeepGuideSection } from '@/components/FlagshipDeepGuideSection';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { VsGa4Client } from '@/components/VsGa4Client';
 import type { PublicFaqItem } from '@/components/PublicDarkShell';
@@ -53,6 +54,24 @@ const VS_GA4_FAQS: PublicFaqItem[] = [
     aEn: 'Yes. Deploy the open-core FastAPI, Next.js, and PostgreSQL 17 Docker stack on your own VPS with unlimited sites and zero per-event charges, or start on PrismUV Cloud Free ($0) and upgrade to Fleet Pro ($19/mo) when you want managed DataForSEO/AIO checks.',
     aZh: '支持。你可以直接通过 Docker Compose 把后端、前端与 PostgreSQL 17 部署在自己服务器上，不限站点不按量收费；不想运维也可以先用免费云端版，有需求时再升级 $19/月 Pro 档。',
   },
+  {
+    qEn: 'How does PrismUV replace GA4 purchase events for Stripe and Creem SaaS products?',
+    qZh: '替换 GA4 后，SaaS 和工具站的支付收入（Stripe / Creem）如何精准统计？',
+    aEn: 'Instead of fragile thank-you page JS tags, attach window.pvuv?.vid?.() as metadata.prism_vid and send signed webhooks to /t/pay/{site_id}/creem or /t/pay/{site_id}/stripe so refunds are subtracted automatically from Net RPV.',
+    aZh: '通过后台传参 `metadata.prism_vid` 并接通签名 Webhook 回调（`/t/pay/{site_id}/creem|stripe`），不受广告拦截插件干扰且自动扣减退款。',
+  },
+  {
+    qEn: 'Does PrismUV expose GSC queries, GEO audits, and Core Web Vitals out of the box?',
+    qZh: '换用 PrismUV 后还能在一个面板里看到 Search Console 查询和 Core Web Vitals 吗？',
+    aEn: 'Yes. The 3.9 KB script records real visitor P75 LCP/INP/CLS automatically alongside release crashes, while native Search Console sync and 50-page Sitemap GEO audits highlight optimization wins directly.',
+    aZh: '可以，3.9 KB 单文件自动上报 P75 LCP/INP/CLS 与 JS 崩溃，同时控制台原生融合 GSC 点击展示词和 Sitemap GEO 诊断。',
+  },
+  {
+    qEn: 'How fast can developers verify installation integrity after swapping out gtag.js?',
+    qZh: '替换掉 GA4 后如何立刻确认新脚本已正常生效而非假空桩？',
+    aEn: 'Call Verify Install inside the PrismUV dashboard (or run_self_test via MCP) to inspect your live URL HTML, check non-fail-open execution, and observe events inside 30m Realtime within seconds.',
+    aZh: '点击后台 Verify Install（或在 MCP 调 `run_self_test`）即可瞬间验证线上源码标签并确认并非 `fail_open` 空桩。',
+  },
 ];
 
 export default function VsGa4Page() {
@@ -87,7 +106,10 @@ export default function VsGa4Page() {
   return (
     <>
       <JsonLdScripts idPrefix="vs-ga4" schemas={[webPageSchema, breadcrumbSchema, faqSchema]} />
-      <VsGa4Client faqs={VS_GA4_FAQS} />
+      <VsGa4Client
+        faqs={VS_GA4_FAQS}
+        deepGuideSlot={<FlagshipDeepGuideSection slug="vs-ga4" />}
+      />
     </>
   );
 }
