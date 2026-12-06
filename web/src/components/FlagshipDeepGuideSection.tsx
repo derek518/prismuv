@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { AlertCircle, ArrowRight, ShieldCheck, Terminal } from 'lucide-react';
+import { SafeAtText } from '@/components/PublicDarkShell';
 import { PRISMUV_SCREENSHOTS } from '@/lib/press-data';
 import { FLAGSHIP_GUIDES, type FlagshipGuideSlug } from '@/lib/flagship-guides-data';
 
@@ -37,13 +38,13 @@ export function FlagshipDeepGuideSection({ slug }: { slug: FlagshipGuideSlug }) 
             <h2 className="font-display text-[1.4rem] font-bold text-white">{sec.heading}</h2>
             {sec.paragraphs.map((p, idx) => (
               <p key={idx} className="max-w-[78ch] text-[14.5px] leading-relaxed text-[#CFE0E5]">
-                {p}
+                <SafeAtText text={p} />
               </p>
             ))}
             {sec.bullets && (
               <ul className="max-w-[78ch] list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-[#B4CAD1]">
                 {sec.bullets.map((b, idx) => (
-                  <li key={idx}>{b}</li>
+                  <li key={idx}><SafeAtText text={b} /></li>
                 ))}
               </ul>
             )}
@@ -68,7 +69,7 @@ export function FlagshipDeepGuideSection({ slug }: { slug: FlagshipGuideSlug }) 
                             key={cIdx}
                             className={`px-4 py-2.5 ${cIdx === 0 ? 'font-semibold text-white' : 'text-[#B4CAD1]'}`}
                           >
-                            {cell}
+                            <SafeAtText text={cell} />
                           </td>
                         ))}
                       </tr>

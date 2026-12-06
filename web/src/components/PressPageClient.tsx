@@ -4,7 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, ShieldCheck, Terminal } from 'lucide-react';
 import { useI18n } from '@/components/I18nProvider';
-import { PublicDarkShell, trackPublicEvent } from '@/components/PublicDarkShell';
+import { PublicDarkShell, SafeAtText, trackPublicEvent } from '@/components/PublicDarkShell';
 import { PRISMUV_PRESS_FACTS, PRISMUV_SCREENSHOTS } from '@/lib/press-data';
 
 export function PressPageClient() {
@@ -52,7 +52,7 @@ export function PressPageClient() {
                 className="grid gap-1 px-5 py-4 sm:grid-cols-[220px_1fr] sm:gap-5"
               >
                 <dt className="text-[13.5px] font-semibold text-white">{row.label}</dt>
-                <dd className="text-[14px] leading-relaxed text-[#CFE0E5]">{row.value}</dd>
+                <dd className="text-[14px] leading-relaxed text-[#CFE0E5]"><SafeAtText text={row.value} /></dd>
               </div>
             ))}
           </dl>
@@ -87,7 +87,7 @@ export function PressPageClient() {
             {tr('Full editorial boilerplate', '完整产品背景介绍')}
           </div>
           <p className="text-[14px] leading-relaxed text-[#CFE0E5]">
-            {PRISMUV_PRESS_FACTS.fullSummary}
+            <SafeAtText text={PRISMUV_PRESS_FACTS.fullSummary} />
           </p>
         </div>
       </section>

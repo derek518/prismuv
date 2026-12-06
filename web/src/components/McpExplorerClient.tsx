@@ -163,7 +163,7 @@ export function McpExplorerClient({
       <section className="space-y-6">
         <div className="inline-flex items-center gap-2 rounded-full border border-cyan-400/30 bg-cyan-500/10 px-3 py-1 text-[12px] font-semibold text-[#22D3EE]">
           <Cpu className="h-3.5 w-3.5" />
-          <span>prismuv-mcp@2.1.2 · Official MCP Registry: io.github.derek518/prismuv · 36 Tools</span>
+          <span>prismuv-mcp<span>@</span>2.1.2 · Official MCP Registry: io.github.derek518/prismuv · 36 Tools</span>
         </div>
 
         <div className="space-y-3">

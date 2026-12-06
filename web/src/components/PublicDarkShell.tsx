@@ -19,6 +19,21 @@ export function trackPublicEvent(eventName: string, props?: Record<string, unkno
   } catch {}
 }
 
+export function SafeAtText({ text }: { text: string }) {
+  if (!text.includes('@')) return <>{text}</>;
+  const parts = text.split('@');
+  return (
+    <>
+      {parts.map((part, idx) => (
+        <React.Fragment key={idx}>
+          {idx > 0 && <span>@</span>}
+          {part}
+        </React.Fragment>
+      ))}
+    </>
+  );
+}
+
 export function PublicDarkShell({
   activePath,
   ctaSource,
@@ -151,11 +166,11 @@ export function PublicFaqSection({
         {faqs.map((item, idx) => (
           <details key={item.qEn} open={idx === 0} className="group">
             <summary className="flex min-h-[52px] w-full cursor-pointer list-none items-center justify-between gap-4 px-5 py-4 text-left font-semibold text-white hover:bg-[#0D1A2D] [&::-webkit-details-marker]:hidden">
-              <span className="text-[14.5px]">{lang === 'zh' ? item.qZh : item.qEn}</span>
+              <span className="text-[14.5px]"><SafeAtText text={lang === 'zh' ? item.qZh : item.qEn} /></span>
               <ChevronDown className="h-4 w-4 shrink-0 transition-transform group-open:rotate-180" />
             </summary>
             <div className="max-w-[74ch] px-5 pb-4 text-[14px] leading-relaxed text-[#B4CAD1] [overflow-wrap:anywhere]">
-              <p className="m-0">{lang === 'zh' ? item.aZh : item.aEn}</p>
+              <p className="m-0"><SafeAtText text={lang === 'zh' ? item.aZh : item.aEn} /></p>
             </div>
           </details>
         ))}

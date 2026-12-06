@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Bot, ExternalLink, Radar, ShieldCheck } from 'lucide-react';
 import { BotRuleCopyCard } from '@/components/BotRuleCopyCard';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
-import { PublicDarkShell, PublicFaqSection } from '@/components/PublicDarkShell';
+import { PublicDarkShell, PublicFaqSection, SafeAtText } from '@/components/PublicDarkShell';
 import { AI_BOTS, AI_BOTS_BY_SLUG } from '@/lib/bots-data';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -123,7 +123,7 @@ export default async function BotDetailPage({
             </div>
             <p className="max-w-[78ch] text-[15px] leading-relaxed text-[#E3F2F1]">{bot.executiveSummary}</p>
             <div className="rounded-md border border-[#18314D] bg-[#040914] px-3.5 py-2.5 font-mono text-[12px] text-[#9CB7C0] [overflow-wrap:anywhere]">
-              <span className="text-[#22D3EE]">User-Agent:</span> {bot.sampleUserAgent}
+              <span className="text-[#22D3EE]">User-Agent:</span> <SafeAtText text={bot.sampleUserAgent} />
             </div>
           </div>
         </section>
