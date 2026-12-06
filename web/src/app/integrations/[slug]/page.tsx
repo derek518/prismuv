@@ -132,10 +132,10 @@ export default async function IntegrationDetailPage({
         {/* Ordered Setup Steps */}
         <article className="space-y-6">
           {guide.steps.map((step) => (
-            <section key={step.title} className="panel space-y-3 border border-[#172C46] bg-[#071222] p-6">
+            <section key={step.title} className="panel min-w-0 space-y-3 border border-[#172C46] bg-[#071222] p-6 [overflow-wrap:anywhere]">
               <h2 className="font-display text-[1.35rem] font-bold text-white">{step.title}</h2>
               <p className="max-w-[78ch] text-[14.5px] leading-relaxed text-[#CFE0E5]">{step.detail}</p>
-              <div className="rounded-lg border border-[#1E3A58] bg-[#040914] p-4">
+              <div className="min-w-0 overflow-hidden rounded-lg border border-[#1E3A58] bg-[#040914] p-4">
                 <div className="mb-2 font-mono text-[11.5px] font-semibold text-[#22D3EE]">{step.codeLabel}</div>
                 <pre className="overflow-x-auto font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
                   {step.code}
@@ -147,7 +147,7 @@ export default async function IntegrationDetailPage({
 
         {/* Pitfalls + Quick Verify */}
         <section className="grid gap-5 md:grid-cols-2">
-          <div className="panel border border-[#172C46] bg-[#071222] p-6 space-y-3">
+          <div className="panel min-w-0 border border-[#172C46] bg-[#071222] p-6 space-y-3 [overflow-wrap:anywhere]">
             <h2 className="flex items-center gap-2 font-display text-[1.15rem] font-bold text-[#FBBF24]">
               <AlertCircle className="h-5 w-5" />
               <span>Common Production Pitfalls to Avoid</span>
@@ -156,13 +156,13 @@ export default async function IntegrationDetailPage({
               {guide.pitfalls.map((pit) => (
                 <li key={pit} className="flex items-start gap-2">
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FBBF24]" />
-                  <span>{pit}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]">{pit}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div className="panel border border-emerald-400/30 bg-[#061820] p-6 space-y-3">
+          <div className="panel min-w-0 border border-emerald-400/30 bg-[#061820] p-6 space-y-3 [overflow-wrap:anywhere]">
             <h2 className="flex items-center gap-2 font-display text-[1.15rem] font-bold text-[#10F5A0]">
               <Terminal className="h-5 w-5" />
               <span>Instant Verification Check</span>

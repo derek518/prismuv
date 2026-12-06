@@ -206,8 +206,8 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
           {/* Two-Column Workbench: Live Controls & Meta Code on Left, Multi-Platform Previews on Right */}
           <div className="grid gap-6 lg:grid-cols-12">
-            <div className="space-y-4 lg:col-span-5">
-              <div className="rounded-xl border border-[#172C46] bg-[#050C17] p-4 space-y-3">
+            <div className="min-w-0 space-y-4 lg:col-span-5">
+              <div className="min-w-0 rounded-xl border border-[#172C46] bg-[#050C17] p-4 space-y-3">
                 <div className="flex items-center justify-between">
                   <span className="text-[12.5px] font-bold text-white">Interactive Tag Editor</span>
                   <span className="font-mono text-[11px] text-[#8FB0BA]">Title: {cardTitle.length}/70</span>
@@ -256,8 +256,8 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
                   />
                 </div>
 
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div className="min-w-0">
                     <label htmlFor="og-edit-domain" className="mb-1 block text-[11.5px] font-semibold text-[#9CB7C0]">
                       Domain label
                     </label>
@@ -269,7 +269,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
                       className="w-full rounded-md border border-[#1E3A58] bg-[#081323] px-3 py-2 font-mono text-[12px] text-white outline-none focus:border-[#10F5A0]"
                     />
                   </div>
-                  <div>
+                  <div className="min-w-0">
                     <label htmlFor="og-edit-cardtype" className="mb-1 block text-[11.5px] font-semibold text-[#9CB7C0]">
                       twitter:card
                     </label>
@@ -287,7 +287,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
               </div>
 
               {/* Copyable Generated Meta Tags */}
-              <div className="rounded-xl border border-[#172C46] bg-[#050C17] p-4 space-y-2.5">
+              <div className="min-w-0 overflow-hidden rounded-xl border border-[#172C46] bg-[#050C17] p-4 space-y-2.5">
                 <div className="flex items-center justify-between">
                   <span className="font-mono text-[12px] font-bold text-[#10F5A0]">HTML Meta Snippet</span>
                   <button type="button" onClick={copyMetaHtml} className="btn-secondary px-3 py-1 text-[11.5px]">
@@ -302,10 +302,10 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
             </div>
 
             {/* Live Card Previews */}
-            <div className="space-y-4 lg:col-span-7">
+            <div className="min-w-0 space-y-4 lg:col-span-7">
               <div className="grid gap-4 sm:grid-cols-2">
                 {/* X / Twitter Preview */}
-                <div className="rounded-xl border border-[#1B334D] bg-[#050C17] p-4 space-y-2.5">
+                <div className="min-w-0 rounded-xl border border-[#1B334D] bg-[#050C17] p-4 space-y-2.5">
                   <div className="flex items-center justify-between text-[11.5px] font-semibold text-[#8FB0BA]">
                     <span>X (Twitter) Card</span>
                     <span className="font-mono text-[#22D3EE]">{twitterCard}</span>
@@ -334,7 +334,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
                 </div>
 
                 {/* LinkedIn Preview */}
-                <div className="rounded-xl border border-[#1B334D] bg-[#050C17] p-4 space-y-2.5">
+                <div className="min-w-0 rounded-xl border border-[#1B334D] bg-[#050C17] p-4 space-y-2.5">
                   <div className="flex items-center justify-between text-[11.5px] font-semibold text-[#8FB0BA]">
                     <span>LinkedIn Feed Unfurl</span>
                     <span className="font-mono text-[#10F5A0]">og:title + og:image</span>
@@ -362,7 +362,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
               {/* Slack & Discord Unfurls */}
               <div className="grid gap-4 sm:grid-cols-2">
-                <div className="rounded-xl border border-[#1B334D] bg-[#050C17] p-4 space-y-2">
+                <div className="min-w-0 rounded-xl border border-[#1B334D] bg-[#050C17] p-4 space-y-2">
                   <div className="text-[11.5px] font-semibold text-[#8FB0BA]">Slack Link Unfurl</div>
                   <div className="border-l-4 border-[#10F5A0] pl-3 space-y-1">
                     <div className="text-[11.5px] font-bold text-[#9CB7C0]">{cardDomain}</div>
@@ -371,7 +371,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#1B334D] bg-[#050C17] p-4 space-y-2">
+                <div className="min-w-0 rounded-xl border border-[#1B334D] bg-[#050C17] p-4 space-y-2">
                   <div className="text-[11.5px] font-semibold text-[#8FB0BA]">Discord Rich Embed</div>
                   <div className="rounded border-l-4 border-[#5865F2] bg-[#0B1424] p-3 space-y-1">
                     <div className="text-[11px] text-[#8FB0BA]">{cardDomain}</div>
@@ -383,7 +383,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
               {/* Diagnostic Checks if fetched */}
               {liveData && (
-                <div className="rounded-xl border border-[#172C46] bg-[#050C17] p-4 space-y-2.5">
+                <div className="min-w-0 rounded-xl border border-[#172C46] bg-[#050C17] p-4 space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[13px] font-bold text-white">Live Diagnostic Audit ({liveData.score}/100)</span>
                     <div className="flex gap-3 text-[12px]">
@@ -397,7 +397,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     {liveData.checks.map((c) => (
-                      <div key={c.id} className="flex items-start gap-2 rounded-md border border-[#14253B] bg-[#081323] p-2.5 text-[12px]">
+                      <div key={c.id} className="flex min-w-0 items-start gap-2 rounded-md border border-[#14253B] bg-[#081323] p-2.5 text-[12px]">
                         {c.status === 'pass' ? (
                           <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10F5A0]" />
                         ) : c.status === 'warn' ? (

@@ -120,7 +120,7 @@ export default async function VsComparisonPage({
 
         {/* Honest Split Cards */}
         <section className="grid gap-5 md:grid-cols-2">
-          <div className="panel border border-[#172C46] bg-[#071222] p-6 space-y-3">
+          <div className="panel min-w-0 border border-[#172C46] bg-[#071222] p-6 space-y-3 [overflow-wrap:anywhere]">
             <h2 className="flex items-center gap-2 font-display text-[1.2rem] font-bold text-[#10F5A0]">
               <CheckCircle2 className="h-5 w-5" />
               <span>When PrismUV Fits Better</span>
@@ -129,13 +129,13 @@ export default async function VsComparisonPage({
               {spec.whenPrismuvWins.map((pt) => (
                 <li key={pt} className="flex items-start gap-2">
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#10F5A0]" />
-                  <span>{pt}</span>
+                  <span className="min-w-0">{pt}</span>
                 </li>
               ))}
             </ul>
           </div>
 
-          <div className="panel border border-[#172C46] bg-[#071222] p-6 space-y-3">
+          <div className="panel min-w-0 border border-[#172C46] bg-[#071222] p-6 space-y-3 [overflow-wrap:anywhere]">
             <h2 className="flex items-center gap-2 font-display text-[1.2rem] font-bold text-[#FBBF24]">
               <MinusCircle className="h-5 w-5" />
               <span>When {spec.competitorName} Is the Better Choice</span>
@@ -144,7 +144,7 @@ export default async function VsComparisonPage({
               {spec.whenCompetitorWins.map((pt) => (
                 <li key={pt} className="flex items-start gap-2">
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FBBF24]" />
-                  <span>{pt}</span>
+                  <span className="min-w-0">{pt}</span>
                 </li>
               ))}
             </ul>
