@@ -55,6 +55,14 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
     def _base() -> str:
         return settings.public_base_url.rstrip("/")
 
+    def _get_and_head(path: str, **kwargs: Any):
+        def decorator(fn):
+            router.get(path, **kwargs)(fn)
+            router.head(path, include_in_schema=False, **kwargs)(fn)
+            return fn
+
+        return decorator
+
     def _log_self_crawler(request: Request, path: str) -> None:
         if repo is None:
             return
@@ -84,7 +92,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
         except Exception:
             pass
 
-    @router.api_route("/llms.txt", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+    @_get_and_head("/llms.txt", response_class=PlainTextResponse)
     def llms_txt(request: Request) -> PlainTextResponse:
         _log_self_crawler(request, "/llms.txt")
         b = _base()
@@ -153,7 +161,7 @@ Run `curl -sI {b}/llms.txt` or `curl -s {b}/s/demo/prismuv.js | wc -c` to verify
             headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"},
         )
 
-    @router.api_route("/llms-full.txt", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+    @_get_and_head("/llms-full.txt", response_class=PlainTextResponse)
     def llms_full_txt(request: Request) -> PlainTextResponse:
         _log_self_crawler(request, "/llms-full.txt")
         b = _base()
@@ -237,7 +245,7 @@ Run `curl -sI {b}/llms.txt` or `curl -s {b}/s/demo/prismuv.js | wc -c` to verify
             headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"},
         )
 
-    @router.api_route("/docs/api.md", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+    @_get_and_head("/docs/api.md", response_class=PlainTextResponse)
     def docs_api_md(request: Request) -> PlainTextResponse:
         _log_self_crawler(request, "/docs/api.md")
         b = _base()
@@ -298,7 +306,7 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 """
         return PlainTextResponse(content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"})
 
-    @router.api_route("/docs/ai-integration.md", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+    @_get_and_head("/docs/ai-integration.md", response_class=PlainTextResponse)
     def docs_ai_md(request: Request) -> PlainTextResponse:
         _log_self_crawler(request, "/docs/ai-integration.md")
         b = _base()
@@ -339,7 +347,7 @@ Paste this prompt into Cursor / Claude Code / Codex:
 """
         return PlainTextResponse(content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"})
 
-    @router.api_route("/docs/prismuv-skill.md", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+    @_get_and_head("/docs/prismuv-skill.md", response_class=PlainTextResponse)
     def docs_skill_md(request: Request) -> PlainTextResponse:
         _log_self_crawler(request, "/docs/prismuv-skill.md")
         skill_file = settings.prismuv_skill_path
@@ -348,14 +356,14 @@ Paste this prompt into Cursor / Claude Code / Codex:
             return PlainTextResponse(skill_file.read_text(encoding="utf-8"), media_type="text/markdown; charset=utf-8", headers=headers)
         return PlainTextResponse("# PrismUV Skill\nInstall SDK snippet in <head>.", media_type="text/markdown; charset=utf-8", headers=headers)
 
-    @router.api_route("/indexnow-key.txt", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+    @_get_and_head("/indexnow-key.txt", response_class=PlainTextResponse)
     def indexnow_key_txt() -> PlainTextResponse:
         key = settings.indexnow_key.strip()
         if not key:
             raise HTTPException(status_code=404, detail="IndexNow key not configured")
         return PlainTextResponse(key, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=86400"})
 
-    @router.api_route("/.well-known/mcp.json", methods=["GET", "HEAD"])
+    @_get_and_head("/.well-known/mcp.json")
     def mcp_well_known(request: Request) -> JSONResponse:
         _log_self_crawler(request, "/.well-known/mcp.json")
         return JSONResponse(
@@ -363,7 +371,7 @@ Paste this prompt into Cursor / Claude Code / Codex:
             headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"},
         )
 
-    @router.api_route("/.well-known/mcp/server-card.json", methods=["GET", "HEAD"])
+    @_get_and_head("/.well-known/mcp/server-card.json")
     def mcp_server_card(request: Request) -> JSONResponse:
         _log_self_crawler(request, "/.well-known/mcp/server-card.json")
         return JSONResponse(
@@ -371,7 +379,7 @@ Paste this prompt into Cursor / Claude Code / Codex:
             headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"},
         )
 
-    @router.api_route("/pricing.md", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+    @_get_and_head("/pricing.md", response_class=PlainTextResponse)
     def pricing_md(request: Request) -> PlainTextResponse:
         _log_self_crawler(request, "/pricing.md")
         b = _base()

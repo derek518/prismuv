@@ -22,6 +22,7 @@ from prismuv_api.search_providers import (
     exchange_gsc_refresh_token,
     extract_public_domain,
     fetch_batch_search_volume,
+    fetch_dataforseo_rank,
     fetch_domain_ranked_keywords,
     fetch_gsc_search_analytics,
     fetch_serper_rank,
@@ -231,44 +232,68 @@ def create_search_intel_router(
                 except Exception as exc:
                     raise HTTPException(status_code=502, detail=f"DataForSEO volume check failed: {exc}") from exc
 
-        # 2. Live Google SERP Rank, Top Competitors & PAA via Serper
-        if settings.serper_enabled:
-            serper_calls_today, _ = repo.get_global_provider_usage_today("serper")
-            if serper_calls_today < settings.max_daily_serper_calls:
-                targets = sorted(
-                    kw_rows,
-                    key=lambda r: (r.get("serp_checked_at") is not None, r.get("serp_checked_at") or ""),
-                )[: min(limit, 15)]
-                check_quota_or_402(
-                    user,
-                    settings,
-                    resource="serp_checks",
-                    current_count=repo.get_user_serp_checks_today(user["id"]),
-                    adding=len(targets),
-                )
-                allowed_remaining = max(0, settings.max_daily_serper_calls - serper_calls_today)
-                for row in targets[:allowed_remaining]:
+        # 2. Live Google SERP Rank, Top Competitors & PAA (Serper with automatic DataForSEO fallback)
+        serper_calls_today, _ = repo.get_global_provider_usage_today("serper")
+        serper_ok = settings.serper_enabled and serper_calls_today < settings.max_daily_serper_calls
+        _, dfs_spent_now = repo.get_global_provider_usage_today("dataforseo") if settings.dataforseo_enabled else (0, 0.0)
+        dfs_ok = settings.dataforseo_enabled and dfs_spent_now < settings.max_daily_dataforseo_usd
+
+        if serper_ok or dfs_ok:
+            targets = sorted(
+                kw_rows,
+                key=lambda r: (r.get("serp_checked_at") is not None, r.get("serp_checked_at") or ""),
+            )[: min(limit, 15)]
+            check_quota_or_402(
+                user,
+                settings,
+                resource="serp_checks",
+                current_count=repo.get_user_serp_checks_today(user["id"]),
+                adding=len(targets),
+            )
+            for row in targets:
+                serp: dict[str, Any] | None = None
+                kw_country = row.get("target_country") or country
+                if serper_ok and serper_calls_today < settings.max_daily_serper_calls:
                     try:
                         serp = fetch_serper_rank(
                             row["keyword"],
                             site.get("domains") or [],
                             settings,
-                            country=row.get("target_country") or country,
+                            country=kw_country,
                             num=20,
                         )
                         repo.record_provider_usage(user["id"], "serper", calls=1, cost_usd=0.0)
-                        repo.update_keyword_serp_enrichment(
-                            site_id,
-                            row["id"],
-                            google_rank=serp.get("google_rank"),
-                            ranking_url=serp.get("ranking_url"),
-                            top_competitors=serp.get("top_competitors") or [],
-                            paa_questions=serp.get("paa_questions") or [],
-                            update_rank=True,
+                        serper_calls_today += 1
+                    except Exception as exc:
+                        status_code = getattr(getattr(exc, "response", None), "status_code", None)
+                        if status_code in (400, 402, 403, 429):
+                            serper_ok = False
+                if serp is None and dfs_ok and dfs_spent_now < settings.max_daily_dataforseo_usd:
+                    try:
+                        serp, dfs_cost = fetch_dataforseo_rank(
+                            row["keyword"],
+                            site.get("domains") or [],
+                            settings,
+                            country=kw_country,
+                            num=20,
                         )
-                        serp_checked += 1
+                        total_cost += dfs_cost
+                        dfs_spent_now += dfs_cost
+                        repo.record_provider_usage(user["id"], "dataforseo", calls=1, cost_usd=dfs_cost)
                     except Exception:
-                        continue
+                        serp = None
+                if serp is None:
+                    continue
+                repo.update_keyword_serp_enrichment(
+                    site_id,
+                    row["id"],
+                    google_rank=serp.get("google_rank"),
+                    ranking_url=serp.get("ranking_url"),
+                    top_competitors=serp.get("top_competitors") or [],
+                    paa_questions=serp.get("paa_questions") or [],
+                    update_rank=True,
+                )
+                serp_checked += 1
 
         return {
             "volume_enriched": volume_enriched,

@@ -263,6 +263,44 @@ def _host_matches_site(url: str, site_domains: list[str]) -> bool:
     return any(host == dom or host.endswith(f".{dom}") for dom in allowed if dom)
 
 
+def _build_rank_result(
+    organic_entries: list[dict[str, Any]],
+    paa_entries: list[dict[str, str]],
+    site_domains: list[str],
+) -> dict[str, Any]:
+    google_rank: int | None = None
+    ranking_url: str | None = None
+    ranking_path: str | None = None
+    competitors: list[dict[str, Any]] = []
+
+    for idx, entry in enumerate(organic_entries, start=1):
+        link = str(entry.get("link") or "").strip()
+        if not link:
+            continue
+        pos = int(entry.get("position") or idx)
+        dom = (urlparse(link).hostname or "").lower().removeprefix("www.")
+        if _host_matches_site(link, site_domains):
+            if google_rank is None:
+                google_rank = pos
+                ranking_url = link[:500]
+                ranking_path = urlparse(link).path or "/"
+        elif dom and len(competitors) < 3:
+            competitors.append({
+                "position": pos,
+                "domain": dom,
+                "title": str(entry.get("title") or "")[:140],
+                "link": link[:300],
+            })
+
+    return {
+        "google_rank": google_rank,
+        "ranking_url": ranking_url,
+        "ranking_path": ranking_path,
+        "top_competitors": competitors,
+        "paa_questions": paa_entries[:6],
+    }
+
+
 def fetch_serper_rank(
     keyword: str,
     site_domains: list[str],
@@ -285,28 +323,14 @@ def fetch_serper_rank(
         resp.raise_for_status()
         data = resp.json()
 
-        google_rank: int | None = None
-        ranking_url: str | None = None
-        ranking_path: str | None = None
-        competitors: list[dict[str, Any]] = []
-
-        for idx, entry in enumerate(data.get("organic") or [], start=1):
-            link = str(entry.get("link") or "").strip()
-            pos = int(entry.get("position") or idx)
-            dom = (urlparse(link).hostname or "").lower().removeprefix("www.")
-            if _host_matches_site(link, site_domains):
-                if google_rank is None:
-                    google_rank = pos
-                    ranking_url = link[:500]
-                    ranking_path = urlparse(link).path or "/"
-            elif dom and len(competitors) < 3:
-                competitors.append({
-                    "position": pos,
-                    "domain": dom,
-                    "title": str(entry.get("title") or "")[:140],
-                    "link": link[:300],
-                })
-
+        organic_entries = [
+            {
+                "position": int(entry.get("position") or idx),
+                "link": str(entry.get("link") or "").strip(),
+                "title": str(entry.get("title") or ""),
+            }
+            for idx, entry in enumerate(data.get("organic") or [], start=1)
+        ]
         paa_questions = [
             {
                 "question": str(q.get("question") or "")[:200],
@@ -315,14 +339,81 @@ def fetch_serper_rank(
             for q in (data.get("peopleAlsoAsk") or [])[:6]
             if q.get("question")
         ]
+        return _build_rank_result(organic_entries, paa_questions, site_domains)
+    finally:
+        if owns:
+            http_client.close()
 
-        return {
-            "google_rank": google_rank,
-            "ranking_url": ranking_url,
-            "ranking_path": ranking_path,
-            "top_competitors": competitors,
-            "paa_questions": paa_questions,
+
+def fetch_dataforseo_rank(
+    keyword: str,
+    site_domains: list[str],
+    settings: Settings,
+    *,
+    country: str = "US",
+    num: int = 20,
+    client: httpx.Client | None = None,
+) -> tuple[dict[str, Any], float]:
+    if not settings.dataforseo_enabled:
+        raise ValueError("DataForSEO credentials are not configured")
+    loc = _location_code_for_country(country)
+    depth = min(max(int(num), 10), 30)
+    body = [
+        {
+            "keyword": keyword,
+            "location_code": loc,
+            "language_code": "en",
+            "depth": depth,
+            "device": "desktop",
         }
+    ]
+    owns = client is None
+    http_client = client or httpx.Client(timeout=30.0)
+    try:
+        resp = http_client.post(
+            DATAFORSEO_SERP_ADVANCED_URL,
+            auth=(settings.dataforseo_login.strip(), settings.dataforseo_password.strip()),
+            json=body,
+        )
+        resp.raise_for_status()
+        payload = resp.json()
+        tasks = payload.get("tasks") or []
+        cost = float((tasks[0].get("cost") if tasks else None) or payload.get("cost") or 0.002)
+        err = _extract_dfs_error(payload)
+        if err:
+            raise RuntimeError(err)
+        res_list = (tasks[0].get("result") or []) if tasks else []
+        raw_items = (res_list[0].get("items") or []) if res_list else []
+
+        organic_entries: list[dict[str, Any]] = []
+        paa_questions: list[dict[str, str]] = []
+        for entry in raw_items:
+            if not isinstance(entry, dict):
+                continue
+            etype = str(entry.get("type") or "").lower()
+            if etype == "organic":
+                link = str(entry.get("url") or "").strip()
+                if link:
+                    organic_entries.append({
+                        "position": int(entry.get("rank_group") or entry.get("rank_absolute") or (len(organic_entries) + 1)),
+                        "link": link,
+                        "title": str(entry.get("title") or ""),
+                    })
+            elif etype == "people_also_ask":
+                for q_item in entry.get("items") or []:
+                    if not isinstance(q_item, dict):
+                        continue
+                    q_txt = str(q_item.get("title") or "").strip()
+                    if not q_txt:
+                        continue
+                    expanded = q_item.get("expanded_element") or []
+                    first_exp = expanded[0] if expanded and isinstance(expanded[0], dict) else {}
+                    paa_questions.append({
+                        "question": q_txt[:200],
+                        "snippet": str(first_exp.get("description") or "")[:240],
+                    })
+
+        return _build_rank_result(organic_entries, paa_questions, site_domains), round(cost, 6)
     finally:
         if owns:
             http_client.close()

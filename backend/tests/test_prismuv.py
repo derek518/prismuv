@@ -4064,5 +4064,92 @@ def test_fleet_overview_exposes_verdict_breakdown() -> None:
     assert row["purity_pct"] == 70.0
 
 
+def test_claude_search_crawler_google_subdomains_and_zero_openapi_warnings(tmp_path: Path) -> None:
+    import warnings
+    from unittest.mock import patch
+    import httpx
+
+    for ua, expected_name in (
+        ("Claude-SearchBot/1.0", "Claude-SearchBot"),
+        ("Mozilla/5.0 AppleWebKit/537.36 (compatible; Claude-User/1.0; +https://anthropic.com)", "Claude-User"),
+    ):
+        res = score_hit(
+            user_agent=ua,
+            sec_fetch_site=None,
+            signals=None,
+            had_interaction=False,
+        )
+        assert res.verdict == "crawler"
+        assert res.crawler_name == expected_name
+        assert res.crawler_category == "ai_search"
+
+    # Non-search Google subdomains must be Referral, while google.* / google.co.jp / m.google.com stay Organic Search
+    assert classify_referrer("accounts.google.com") == ("Referral", None)
+    assert classify_referrer("mail.google.com") == ("Referral", None)
+    assert classify_referrer("docs.google.com") == ("Referral", None)
+    assert classify_referrer("google.com") == ("Organic Search", None)
+    assert classify_referrer("google.co.jp") == ("Organic Search", None)
+    assert classify_referrer("m.google.com") == ("Organic Search", None)
+    assert classify_referrer("ya.ru") == ("Organic Search", None)
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        admin_email="owner@prismuv.com",
+        admin_password="dev-password-123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+        dataforseo_login="dfs-user",
+        dataforseo_password="dfs-pass",
+        serper_api_key="serp-key",
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        app.openapi()
+    dup_warnings = [w for w in caught if "Duplicate Operation ID" in str(w.message)]
+    assert dup_warnings == []
+
+    # Verify Serper HTTP 400 seamlessly falls back to DataForSEO Live Organic rank
+    with TestClient(app) as client:
+        assert client.head("/llms.txt").status_code == 200
+        assert client.head("/pricing.md").status_code == 200
+        client.post("/auth/login", json={"email": "owner@prismuv.com", "password": "dev-password-123"})
+        client.post("/v1/sites/lokadrop/keywords", json={"items": [{"keyword": "compress pdf online"}]})
+
+        req = httpx.Request("POST", "https://google.serper.dev/search")
+        err_400 = httpx.HTTPStatusError("Bad Request", request=req, response=httpx.Response(400, request=req))
+        with (
+            patch(
+                "prismuv_api.routes.search_intel.fetch_batch_search_volume",
+                return_value=({}, 0.0),
+            ),
+            patch(
+                "prismuv_api.routes.search_intel.fetch_serper_rank",
+                side_effect=err_400,
+            ),
+            patch(
+                "prismuv_api.routes.search_intel.fetch_dataforseo_rank",
+                return_value=(
+                    {
+                        "google_rank": 6,
+                        "ranking_url": "https://lokadrop.com/tools/compress-pdf",
+                        "ranking_path": "/tools/compress-pdf",
+                        "top_competitors": [{"position": 1, "domain": "ilovepdf.com", "title": "iLovePDF", "link": "https://www.ilovepdf.com/compress_pdf"}],
+                        "paa_questions": [],
+                    },
+                    0.002,
+                ),
+            ),
+        ):
+            enr = client.post("/v1/sites/lokadrop/keywords/enrich", json={"limit": 5})
+            assert enr.status_code == 200
+            assert enr.json()["serp_checked"] == 1
+            assert abs(enr.json()["cost_usd"] - 0.002) < 1e-6
+            assert enr.json()["keywords"][0]["google_rank"] == 6
+
+
 
 

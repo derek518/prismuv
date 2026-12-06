@@ -62,22 +62,23 @@ export function LiveBoardClient({
         {tr('Skip to main content', '跳到主要内容')}
       </a>
       <header className="abyssal-chamber border-b border-white/10">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6">
-          <div className="flex items-center gap-4">
-            <Link href="/" className="hover:opacity-90">
-              <PrismMark size={24} variant="dark" />
+        <div className="mx-auto flex max-w-6xl flex-nowrap items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3.5">
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3.5">
+            <Link href="/" className="shrink-0 hover:opacity-90">
+              <PrismMark size={22} variant="dark" />
             </Link>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2.5 py-0.5 text-[11.5px] font-semibold text-emerald-300">
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {tr('Verified Public Board', '公开可信流量看板')}
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-300 sm:px-2.5 sm:text-[11.5px]">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
+              <span className="sm:hidden">{tr('Verified', '可信看板')}</span>
+              <span className="hidden sm:inline">{tr('Verified Public Board', '公开可信流量看板')}</span>
             </span>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <Link href="/" className="inline-flex min-h-[32px] items-center px-2 py-1 text-[12px] font-medium text-[#C8DDE0] hover:text-white">
+          <div className="flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-2">
+            <Link href="/" className="hidden min-h-[32px] items-center px-2 py-1 text-[12px] font-medium text-[#C8DDE0] hover:text-white sm:inline-flex">
               {tr('Home', '首页')}
             </Link>
-            <Link href="/vs/plausible" className="inline-flex min-h-[32px] items-center px-2 py-1 text-[12px] font-medium text-[#C8DDE0] hover:text-white">
+            <Link href="/vs/plausible" className="hidden min-h-[32px] items-center px-2 py-1 text-[12px] font-medium text-[#C8DDE0] hover:text-white md:inline-flex">
               {tr('vs Plausible', '竞品对比')}
             </Link>
             {(['24h', '7d', '30d'] as PeriodKey[]).map((p) => (
@@ -85,7 +86,7 @@ export function LiveBoardClient({
                 key={p}
                 type="button"
                 onClick={() => setPeriod(p)}
-                className={`min-h-[32px] rounded-md px-2.5 py-1 text-[12px] font-medium ${
+                className={`min-h-[30px] rounded-md px-2 py-1 text-[11.5px] font-medium sm:min-h-[32px] sm:px-2.5 sm:text-[12px] ${
                   period === p
                     ? 'bg-emerald-500 text-[#031510]'
                     : 'border border-white/15 bg-white/5 text-[#C8DDE0]'
@@ -97,7 +98,7 @@ export function LiveBoardClient({
             <button
               type="button"
               onClick={toggleLang}
-              className="inline-flex min-h-[32px] items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2.5 py-1 text-[12px] text-[#EBF4F3]"
+              className="inline-flex min-h-[30px] items-center gap-1 rounded-md border border-white/15 bg-white/5 px-2 py-1 text-[11.5px] text-[#EBF4F3] sm:min-h-[32px] sm:px-2.5 sm:text-[12px]"
             >
               <Languages className="h-3.5 w-3.5 text-emerald-400" />
               {lang === 'en' ? '中文' : 'EN'}

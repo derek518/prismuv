@@ -59,6 +59,8 @@ _CRAWLERS: list[tuple[str, str, str]] = [
     ("oai-searchbot", "OAI-SearchBot", "ai_search"),
     ("chatgpt-user", "ChatGPT-User", "ai_search"),
     ("gptbot", "GPTBot", "ai_training"),
+    ("claude-searchbot", "Claude-SearchBot", "ai_search"),
+    ("claude-user", "Claude-User", "ai_search"),
     ("claudebot", "ClaudeBot", "ai_search"),
     ("claude-web", "Claude-Web", "ai_search"),
     ("anthropic-ai", "ClaudeBot", "ai_training"),
@@ -222,8 +224,13 @@ def classify_referrer(
         return "Direct", None
 
     for sd in _SEARCH_DOMAINS:
-        if sd in ref_domain:
+        if sd.endswith("."):
+            if ref_domain.startswith(sd) or ref_domain.startswith("m." + sd):
+                return "Organic Search", None
+        elif ref_domain == sd or ref_domain.endswith("." + sd):
             return "Organic Search", None
+    if ref_domain == "ya.ru":
+        return "Organic Search", None
     for soc in _SOCIAL_DOMAINS:
         if ref_domain == soc or ref_domain.endswith("." + soc):
             return "Social", None
