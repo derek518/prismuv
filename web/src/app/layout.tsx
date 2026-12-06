@@ -76,6 +76,21 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <link rel="alternate" type="text/plain" href={`${siteBase}/llms.txt`} title="llms.txt" />
+        <link rel="alternate" type="text/plain" href={`${siteBase}/llms-full.txt`} title="llms-full.txt" />
+        <link rel="alternate" type="text/markdown" href={`${siteBase}/pricing.md`} title="pricing.md" />
+        <link rel="alternate" type="text/markdown" href={`${siteBase}/docs/api.md`} title="api.md" />
+        <link rel="alternate" type="text/markdown" href={`${siteBase}/docs/ai-integration.md`} title="ai-integration.md" />
+        <link rel="alternate" type="text/markdown" href={`${siteBase}/docs/prismuv-skill.md`} title="prismuv-skill.md" />
+        <link rel="alternate" type="application/json" href={`${siteBase}/openapi.json`} title="OpenAPI" />
+        <link rel="describedby" type="application/openapi+json" href={`${siteBase}/openapi.json`} />
+        <link
+          rel="alternate"
+          type="application/json"
+          href={`${siteBase}/.well-known/mcp/server-card.json`}
+          title="MCP server card"
+        />
+        <link rel="service-doc" href={`${siteBase}/docs`} />
       </head>
       <body>
         <ThemeProvider>

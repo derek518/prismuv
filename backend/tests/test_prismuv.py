@@ -3434,9 +3434,13 @@ def test_llms_full_txt_and_machine_docs_endpoints(tmp_path: Path) -> None:
         assert "text/markdown" in r_idx.headers.get("content-type", "")
         assert "s-maxage=86400" in r_idx.headers.get("cache-control", "")
         assert len(r_idx.text.encode("utf-8")) <= 8192
+        assert "## When to use this" in r_idx.text
+        assert "Not a fit" in r_idx.text
         assert "## Key facts" in r_idx.text
         for nav_path in (
             "/llms-full.txt",
+            "/pricing.md",
+            "/.well-known/mcp/server-card.json",
             "/press",
             "/vs/plausible",
             "/geo-audit",
@@ -3452,7 +3456,7 @@ def test_llms_full_txt_and_machine_docs_endpoints(tmp_path: Path) -> None:
         r_full = client.get("/llms-full.txt")
         assert r_full.status_code == 200
         assert "text/markdown" in r_full.headers.get("content-type", "")
-        for token in ("PrismUV", "/vs/plausible", "PRISMUV_EDGE_SECRET", "36"):
+        for token in ("PrismUV", "/vs/plausible", "PRISMUV_EDGE_SECRET", "36", "/pricing.md", "/.well-known/mcp/server-card.json"):
             assert token in r_full.text
         for new_path in (
             "/geo-audit",
@@ -3477,6 +3481,21 @@ def test_llms_full_txt_and_machine_docs_endpoints(tmp_path: Path) -> None:
         assert h_full.status_code == 200
         assert "text/markdown" in h_full.headers.get("content-type", "")
         assert "s-maxage=86400" in h_full.headers.get("cache-control", "")
+
+        for card_path in ("/.well-known/mcp.json", "/.well-known/mcp/server-card.json"):
+            r_card = client.get(card_path)
+            assert r_card.status_code == 200
+            card = r_card.json()
+            assert card["name"] == "io.github.derek518/prismuv"
+            assert card["toolsCount"] == 36
+            assert client.head(card_path).status_code == 200
+
+        r_price = client.get("/pricing.md")
+        assert r_price.status_code == 200
+        assert "text/markdown" in r_price.headers.get("content-type", "")
+        assert "Self-Hosted Core" in r_price.text
+        assert "$19" in r_price.text
+        assert client.head("/pricing.md").status_code == 200
 
 
 def test_schema_checker_and_geo_authority_diagnostics(tmp_path: Path) -> None:

@@ -2,10 +2,51 @@ from __future__ import annotations
 
 from typing import Any
 from fastapi import APIRouter, HTTPException, Request
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
 from prismuv_api.config import Settings
 from prismuv_api.scoring import classify_crawler, hash_ip_daily
+
+
+def _mcp_server_card(base_url: str) -> dict[str, Any]:
+    return {
+        "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+        "name": "io.github.derek518/prismuv",
+        "title": "PrismUV",
+        "version": "2.1.2",
+        "description": (
+            "Cookieless optical analytics, 3-layer IVT shield, Fail-Open AdGuard, "
+            "AI crawler GEO radar, verified Creem/Stripe RPV, and 36 MCP tools."
+        ),
+        "websiteUrl": base_url,
+        "documentationUrl": f"{base_url}/docs",
+        "openApiUrl": f"{base_url}/openapi.json",
+        "skillUrl": f"{base_url}/docs/prismuv-skill.md",
+        "pricingUrl": f"{base_url}/pricing.md",
+        "repository": {
+            "url": "https://github.com/derek518/prismuv",
+            "source": "github",
+        },
+        "packages": [
+            {
+                "registryType": "npm",
+                "identifier": "prismuv-mcp",
+                "version": "2.1.2",
+                "transport": {"type": "stdio"},
+                "runtimeHint": "npx",
+                "packageArguments": ["-y", "prismuv-mcp"],
+                "environmentVariables": [
+                    {"name": "PRISMUV_API_URL", "isRequired": True, "default": base_url},
+                    {"name": "PRISMUV_TOKEN", "isRequired": True, "isSecret": True},
+                ],
+            }
+        ],
+        "toolsCount": 36,
+        "authentication": {
+            "required": True,
+            "schemes": ["bearer"],
+        },
+    }
 
 
 def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
@@ -51,6 +92,15 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 
 > Optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard, AI edge crawler telemetry (GEO Radar), Creem/Stripe verified RPV, and release-linked JS crash sentry.
 
+## When to use this
+- Reach for PrismUV when connecting cookieless human web analytics (<4KB SDK), 3-layer IVT AdSense defense, AI edge crawler telemetry, 100-pt GEO citability audits, Creem/Stripe RPV attribution, or 36 MCP analytics/GEO automation tools (`npx -y prismuv-mcp`).
+- Not a fit: native Google Ads ROAS conversion bidding, mouse heatmaps/session screen replays, or unauthenticated writes to private site analytics endpoints.
+
+## Quick answers
+- Install MCP in Claude Code, Cursor, or Codex CLI: run `npx -y prismuv-mcp` with `PRISMUV_API_URL={b}` and `PRISMUV_TOKEN=prism_live_...` ([Setup Guide]({b}/mcp)).
+- Pricing & seat policy: Self-Hosted Core `$0` (MIT), Cloud Free `$0` (3 sites), Fleet Pro Studio `$19/mo` (25 sites), AutoSite Network `$79/mo` (200 sites) — zero per-seat workspace fees ([pricing.md]({b}/pricing.md)).
+- No-signup free tools: run instant checks at `{b}/geo-audit`, `{b}/llms-txt-generator`, `{b}/robots-txt-ai-checker`, and `{b}/schema-checker`.
+
 ## Key facts
 - Official Brand & Canonical Domain: PrismUV ({b}/) — MIT open-source self-hostable Docker + PostgreSQL 17 stack (`https://github.com/derek518/prismuv`).
 - Single-Line SDK Size: 3.9 KB gzip (~8.2 KB raw) cookieless script (`/s/YOUR_SITE_ID/prismuv.js`) measuring Clean Human UV, Core Web Vitals (LCP/INP/CLS), JS crashes (`data-release`), and Fail-Open AdGuard (`/t/v`, 300ms timeout).
@@ -84,6 +134,8 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 - [Official Press Kit, Facts & 1280x720 Screenshots]({b}/press)
 - [Official 1280x720 Product Screenshot]({b}/press/prismuv-landing.png)
 - [Full Fact-Dense AI Catalog (llms-full.txt)]({b}/llms-full.txt)
+- [Machine-Readable Pricing & Quotas (pricing.md)]({b}/pricing.md)
+- [MCP Server Card JSON]({b}/.well-known/mcp/server-card.json)
 - [OpenAPI JSON Schema]({b}/openapi.json)
 - [REST API & SDK Reference (Markdown)]({b}/docs/api.md)
 - [AI Coding Tools & MCP Integration Guide (Markdown)]({b}/docs/ai-integration.md)
@@ -131,6 +183,8 @@ Run `curl -sI {b}/llms.txt` or `curl -s {b}/s/demo/prismuv.js | wc -c` to verify
 - Interactive Integration Docs & 36 MCP Tool Spec: {b}/docs
 - Live Verified Public Observatory Board (LokaDrop Sample): {b}/live/lokadrop
 - Concise AI Endpoint Directory: {b}/llms.txt
+- Machine-Readable Pricing Specification: {b}/pricing.md
+- Official MCP Server Card: {b}/.well-known/mcp/server-card.json
 - Official Press Kit & Verified Screenshots: {b}/press
 - REST API Markdown Specification: {b}/docs/api.md
 - AI Agent & MCP Onboarding Guide: {b}/docs/ai-integration.md
@@ -300,5 +354,55 @@ Paste this prompt into Cursor / Claude Code / Codex:
         if not key:
             raise HTTPException(status_code=404, detail="IndexNow key not configured")
         return PlainTextResponse(key, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "public, max-age=86400"})
+
+    @router.api_route("/.well-known/mcp.json", methods=["GET", "HEAD"])
+    def mcp_well_known(request: Request) -> JSONResponse:
+        _log_self_crawler(request, "/.well-known/mcp.json")
+        return JSONResponse(
+            _mcp_server_card(_base()),
+            headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"},
+        )
+
+    @router.api_route("/.well-known/mcp/server-card.json", methods=["GET", "HEAD"])
+    def mcp_server_card(request: Request) -> JSONResponse:
+        _log_self_crawler(request, "/.well-known/mcp/server-card.json")
+        return JSONResponse(
+            _mcp_server_card(_base()),
+            headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"},
+        )
+
+    @router.api_route("/pricing.md", methods=["GET", "HEAD"], response_class=PlainTextResponse)
+    def pricing_md(request: Request) -> PlainTextResponse:
+        _log_self_crawler(request, "/pricing.md")
+        b = _base()
+        content = f"""# PrismUV Pricing & AI Quota Tiers
+
+> Machine-readable pricing reference for {b}/. Checked: 2026-12-06.
+> All workspace plans share events and team seats with zero per-seat fees.
+
+## Plans
+
+- **Self-Hosted Core — $0**: MIT open-source Docker + PostgreSQL 17 deployment (`https://github.com/derek518/prismuv`). Unlimited sites, unlimited events, full raw data ownership, zero per-seat fees.
+- **Managed Cloud Free — $0/month**: 3 sites, 100,000 events/month, 20 tracked keywords/site, 5 Google AI Overview checks/month, 30-day retention, 2 webhooks. (ChatGPT Web Search locked on Free.)
+- **Fleet Pro Studio — $19/month**: 25 sites, 2,000,000 events/month, 200 tracked keywords/site, 150 Google AI Overview + 30 ChatGPT Web Search checks/month, 90-day retention, 20 webhooks, zero per-seat fees.
+- **AutoSite Network — $79/month**: 200 sites, 20,000,000 events/month, 2,000 tracked keywords/site, 800 Google AI Overview + 150 ChatGPT Web Search checks/month, 365-day retention, 100 webhooks, AutoSite Hub sync, zero per-seat fees.
+
+## Free Public Tools (No Login Required)
+- [Live GEO Audit & llms.txt Checker]({b}/geo-audit)
+- [Full-Site llms.txt Generator]({b}/llms-txt-generator)
+- [AI Crawler robots.txt Checker]({b}/robots-txt-ai-checker)
+- [JSON-LD Schema Checker]({b}/schema-checker)
+- [36-Tool MCP Explorer & Config Builder]({b}/mcp)
+- [Creem & Stripe Net RPV Calculator]({b}/revenue-attribution)
+
+## Billing & Checkout
+- Supports Creem (including Alipay) and Stripe signed webhooks with automatic refund netting.
+- Machine specs: [{b}/llms.txt]({b}/llms.txt) | [{b}/.well-known/mcp/server-card.json]({b}/.well-known/mcp/server-card.json) | [{b}/openapi.json]({b}/openapi.json)
+"""
+        return PlainTextResponse(
+            content,
+            media_type="text/markdown; charset=utf-8",
+            headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"},
+        )
 
     return router
