@@ -121,10 +121,14 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 - [Full-Site llms.txt & llms-full.txt Generator]({b}/llms-txt-generator)
 - [AI Crawler robots.txt Checker (12 Bots)]({b}/robots-txt-ai-checker)
 - [JSON-LD Schema Checker & GEO Markup Generator]({b}/schema-checker)
+- [Free UTM Builder & Campaign URL Parser]({b}/utm-builder)
+- [Open Graph Preview & Social Meta Checker]({b}/og-preview)
 - [36-Tool MCP Analytics Explorer & Config Builder]({b}/mcp)
 - [Creem & Stripe Net RPV Attribution Calculator]({b}/revenue-attribution)
 
 ## Product Pillars, Comparisons & Engineering Playbooks
+- [AI Crawler & Search Bot Directory (/bots)]({b}/bots)
+- [Next.js & Cloudflare Workers Integration Guides (/integrations)]({b}/integrations)
 - [Engineering Playbook Hub (/guides)]({b}/guides)
 - [ChatGPT Search & Perplexity GEO Playbook]({b}/guides/chatgpt-search-geo-playbook)
 - [llms.txt vs llms-full.txt Specification Guide]({b}/guides/llms-txt-specification-guide)
@@ -176,6 +180,22 @@ Run `curl -sI {b}/llms.txt` or `curl -s {b}/s/demo/prismuv.js | wc -c` to verify
 - Free Full-Site llms.txt & llms-full.txt Generator: {b}/llms-txt-generator
 - AI Crawler robots.txt Checker & Rule Generator: {b}/robots-txt-ai-checker
 - JSON-LD Schema Checker & Standalone GEO Markup Generator: {b}/schema-checker
+- Free UTM Builder & URL Cleaner: {b}/utm-builder
+- Free Open Graph Preview & Meta Tag Checker: {b}/og-preview
+- AI Crawler & Search Bot Directory (10 Bots): {b}/bots
+  - OAI-SearchBot: {b}/bots/oai-searchbot
+  - GPTBot: {b}/bots/gptbot
+  - ChatGPT-User: {b}/bots/chatgpt-user
+  - ClaudeBot: {b}/bots/claudebot
+  - Claude-SearchBot: {b}/bots/claude-searchbot
+  - Claude-User: {b}/bots/claude-user
+  - PerplexityBot: {b}/bots/perplexitybot
+  - Google-Extended: {b}/bots/google-extended
+  - Applebot-Extended: {b}/bots/applebot-extended
+  - Bytespider: {b}/bots/bytespider
+- Framework & Edge Integrations (/integrations): {b}/integrations
+  - Next.js App Router & Edge Middleware Guide: {b}/integrations/nextjs
+  - Cloudflare Workers First-Party /_t Proxy Guide: {b}/integrations/cloudflare-workers
 - 36-Tool MCP Analytics Explorer & IDE Setup Generator (Claude Code / Cursor / Codex): {b}/mcp
 - Creem & Stripe Net RPV Attribution Calculator & Webhook Guide: {b}/revenue-attribution
 - Engineering Playbook Hub (/guides): {b}/guides
@@ -188,6 +208,10 @@ Run `curl -sI {b}/llms.txt` or `curl -s {b}/s/demo/prismuv.js | wc -c` to verify
 - Fail-Open AdSense IVT Shield & Website Bot Detection: {b}/adguard
 - Plausible, Umami & GA4 Technical Benchmark: {b}/vs/plausible
 - Google Analytics 4 (GA4) Alternative Comparison: {b}/vs/ga4
+- Umami Analytics Comparison: {b}/vs/umami
+- Fathom Analytics Comparison: {b}/vs/fathom
+- PostHog Lean Web Analytics Comparison: {b}/vs/posthog
+- Cloudflare Web Analytics Comparison: {b}/vs/cloudflare-web-analytics
 - Interactive Integration Docs & 36 MCP Tool Spec: {b}/docs
 - Live Verified Public Observatory Board (LokaDrop Sample): {b}/live/lokadrop
 - Concise AI Endpoint Directory: {b}/llms.txt
@@ -265,6 +289,7 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `POST {b}/v1/public/llms-txt-generate` — Crawl any public domain `/sitemap.xml` (up to 20 pages) to generate standard `llms.txt` and `llms-full.txt` files.
 - `POST {b}/v1/public/robots-check` — Evaluate `/robots.txt` rules across 12 AI Search and AI Training crawlers (`OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `PerplexityBot`, `CCBot`, `Bytespider`).
 - `POST {b}/v1/public/schema-check` — Inspect JSON-LD `<script type="application/ld+json">` blocks for top-level JSON array wrapping, missing `@context`, `FAQPage` counts, `SoftwareApplication.offers`, and `ImageObject.acquireLicensePage` (powers `{b}/schema-checker`).
+- `POST {b}/v1/public/og-check` — Fetch any public URL and inspect `og:title`, `og:description`, `og:image`, canonical URL, and `twitter:card` metadata with diagnostic scoring (powers `{b}/og-preview`).
 - `GET {b}/s/{{site_id}}/prismuv.js` — Canonical zero-config 1-line site-specific JS bundle (auto-configures `site_id`, `/t` endpoint, AdGuard mode, and AdSense client). Legacy `/p/{{site_id}}.js` and `/prismuv.js?site={{site_id}}` remain supported.
 - `GET {b}/prismuv.js` (alias `/f.js`) — Generic SDK bundle (<4KB gzip) configured via `?site=YOUR_SITE_ID` or `data-*` attributes.
 - `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`). Client visitor ID available via `window.pvuv?.vid?.()` for Creem/Stripe checkout `metadata.prism_vid` revenue attribution.

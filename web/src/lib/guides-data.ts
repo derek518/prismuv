@@ -56,9 +56,9 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
     readingTime: '9 min read',
     updatedDate: '2026-12-05',
     title: 'How to Rank in ChatGPT Search & Perplexity: The 2026 Technical GEO Playbook',
-    metaTitle: 'How to Rank in ChatGPT Search & Perplexity (2026 Technical GEO Guide)',
+    metaTitle: 'How to Rank in ChatGPT Search & Perplexity (GEO Guide)',
     metaDescription:
-      'Step-by-step technical GEO engineering guide covering OAI-SearchBot access, <=8KB llms.txt, standalone JSON-LD, /press entities, SSR density, and s-maxage=86400 edge caching.',
+      'Technical GEO playbook covering OAI-SearchBot access, <=8KB llms.txt, standalone JSON-LD, /press entities, SSR density, and edge caching.',
     verdictSummary:
       'Generative search re-rankers consistently favor focused domains delivering four measurable signals in raw non-JS HTML: unobstructed OAI-SearchBot & Bingbot edge access, a concise <=8 KB /llms.txt paired with complete /llms-full.txt, 1,500+ SSR words rich with immutable specs and worked walkthroughs instead of thin programmatic parameter pages, and externally corroborated /press entity screenshots.',
     primaryToolCta: { label: 'Run Live GEO Audit on Your Site', href: '/geo-audit' },
@@ -191,7 +191,7 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
     readingTime: '8 min read',
     updatedDate: '2026-12-05',
     title: 'llms.txt vs llms-full.txt: Size Budgets, Markdown MIME Headers & Stack Recipes',
-    metaTitle: 'llms.txt vs llms-full.txt Specification, Size Budget & Caching Guide',
+    metaTitle: 'llms.txt vs llms-full.txt Spec, 8KB Budget & Caching',
     metaDescription:
       'Learn how to structure <= 8 KB /llms.txt indexes alongside exhaustive /llms-full.txt catalogs, configure text/markdown MIME headers, and build CI size gates.',
     verdictSummary:
@@ -321,9 +321,9 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
     readingTime: '8 min read',
     updatedDate: '2026-12-05',
     title: 'Allowing OAI-SearchBot & ClaudeBot Without Exposing Training Data (robots.txt + Cloudflare WAF)',
-    metaTitle: 'Allowing OAI-SearchBot & ClaudeBot Safely in robots.txt + Cloudflare WAF',
+    metaTitle: 'Allow OAI-SearchBot & ClaudeBot in robots.txt & WAF',
     metaDescription:
-      'Separate AI search retrieval bots (OAI-SearchBot, ChatGPT-User, ClaudeBot, PerplexityBot) from pre-training scrapers (GPTBot, CCBot, Bytespider) across robots.txt and Cloudflare WAF.',
+      'Separate AI search crawlers (OAI-SearchBot, ClaudeBot, PerplexityBot) from training bots (GPTBot, CCBot) in robots.txt and Cloudflare WAF.',
     verdictSummary:
       'Never toggle blanket "Block All AI Scrapers" rules in your CDN if you want ChatGPT Search or Perplexity citations. Separate live retrieval crawlers (OAI-SearchBot, ChatGPT-User, Claude-SearchBot, PerplexityBot: Allow /) from training crawlers (GPTBot, Google-Extended, CCBot, Bytespider) in robots.txt, and verify real HTTP 200 delivery at the edge.',
     primaryToolCta: { label: 'Check Your Domain Across 12 AI Bots', href: '/robots-txt-ai-checker' },
@@ -457,9 +457,9 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
     readingTime: '8 min read',
     updatedDate: '2026-12-05',
     title: 'Stopping Datacenter Bots Before Google AdSense Loads: 300ms Fail-Open IVT Architecture',
-    metaTitle: 'Protect Google AdSense From Invalid Traffic & Bots (300ms Fail-Open Guide)',
+    metaTitle: 'AdSense Invalid Traffic & Bot Protection (300ms Guide)',
     metaDescription:
-      'Engineering architecture for protecting Google AdSense publisher standing against datacenter bots and headless Chromium farms using 3-layer IVT scoring with a strict 300ms Fail-Open timeout.',
+      'Stop datacenter bots and headless scrapers before Google AdSense loads using 3-layer IVT scoring and a strict 300ms Fail-Open timeout.',
     verdictSummary:
       'Never block ad impressions aggressively without a deterministic latency ceiling and baseline counterfactual testing. Running a 3-layer IVT check (/t/v) gated by a strict 300ms AbortController Fail-Open SLA lets publishers observe bot waves safely in Shadow Mode first, then suppress adsbygoogle initialization solely on high-confidence WebDriver and datacenter scrapers without dropping a penny of slow mobile human RPM.',
     primaryToolCta: { label: 'Simulate AdGuard Modes & Savings', href: '/adguard' },

@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
 import time
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import Response
@@ -75,6 +76,154 @@ class PublicRobotsCheckRequest(BaseModel):
 
 class PublicSchemaCheckRequest(BaseModel):
     url: str = Field(min_length=3, max_length=300)
+
+
+class PublicOgCheckRequest(BaseModel):
+    url: str = Field(min_length=3, max_length=300)
+
+
+class _OgHtmlParser(HTMLParser):
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._in_title = False
+        self.title_parts: list[str] = []
+        self.description = ""
+        self.canonical = ""
+        self.og: dict[str, str] = {}
+        self.twitter: dict[str, str] = {}
+
+    def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        lower_tag = tag.lower()
+        attr_map = {k.lower(): (v or "") for k, v in attrs if k}
+        if lower_tag == "title":
+            self._in_title = True
+            return
+        if lower_tag == "link":
+            rel = attr_map.get("rel", "").lower().split()
+            href = attr_map.get("href", "").strip()
+            if "canonical" in rel and href and not self.canonical:
+                self.canonical = href
+            return
+        if lower_tag == "meta":
+            prop = attr_map.get("property", "").strip().lower()
+            name = attr_map.get("name", "").strip().lower()
+            content = attr_map.get("content", "").strip()
+            if not content:
+                return
+            if name == "description" and not self.description:
+                self.description = content
+            if prop.startswith("og:"):
+                self.og.setdefault(prop[3:], content)
+            elif name.startswith("og:"):
+                self.og.setdefault(name[3:], content)
+            if name.startswith("twitter:"):
+                self.twitter.setdefault(name[8:], content)
+            elif prop.startswith("twitter:"):
+                self.twitter.setdefault(prop[8:], content)
+
+    def handle_endtag(self, tag: str) -> None:
+        if tag.lower() == "title":
+            self._in_title = False
+
+    def handle_data(self, data: str) -> None:
+        if self._in_title and data:
+            self.title_parts.append(data)
+
+
+def _inspect_og_metadata(html: str, final_url: str, *, requested_url: str, status_code: int) -> dict[str, Any]:
+    parser = _OgHtmlParser()
+    parser.feed(html[:512_000])
+    parser.close()
+
+    doc_title = " ".join("".join(parser.title_parts).split())
+    canonical = urljoin(final_url, parser.canonical) if parser.canonical else ""
+    og = dict(parser.og)
+    twitter = dict(parser.twitter)
+    if og.get("image"):
+        og["image"] = urljoin(final_url, og["image"])
+    if og.get("url"):
+        og["url"] = urljoin(final_url, og["url"])
+    if twitter.get("image"):
+        twitter["image"] = urljoin(final_url, twitter["image"])
+
+    resolved_title = og.get("title") or twitter.get("title") or doc_title
+    resolved_desc = og.get("description") or twitter.get("description") or parser.description
+    resolved_image = og.get("image") or twitter.get("image") or ""
+    resolved_card = twitter.get("card") or ("summary_large_image" if resolved_image else "summary")
+    domain = urlparse(final_url).netloc
+
+    checks: list[dict[str, str]] = []
+    score = 0
+
+    og_title = og.get("title") or ""
+    if og_title and 15 <= len(og_title) <= 70:
+        score += 20
+        checks.append({"id": "og_title", "status": "pass", "label": "og:title length optimal", "detail": f"{len(og_title)} chars (15–70 target)"})
+    elif og_title:
+        score += 10
+        checks.append({"id": "og_title", "status": "warn", "label": "og:title length needs tuning", "detail": f"{len(og_title)} chars (recommended 15–70 chars for LinkedIn/X)"})
+    else:
+        checks.append({"id": "og_title", "status": "fail", "label": "Missing og:title", "detail": "Add <meta property=\"og:title\" content=\"...\" /> so social cards do not guess the title."})
+
+    og_desc = og.get("description") or ""
+    if og_desc and 50 <= len(og_desc) <= 200:
+        score += 20
+        checks.append({"id": "og_description", "status": "pass", "label": "og:description length optimal", "detail": f"{len(og_desc)} chars (50–200 target)"})
+    elif og_desc:
+        score += 10
+        checks.append({"id": "og_description", "status": "warn", "label": "og:description length needs tuning", "detail": f"{len(og_desc)} chars (recommended 50–200 chars)"})
+    else:
+        checks.append({"id": "og_description", "status": "fail", "label": "Missing og:description", "detail": "Add <meta property=\"og:description\" content=\"...\" />."})
+
+    og_img = og.get("image") or ""
+    if og_img.startswith(("https://", "http://")):
+        score += 25
+        checks.append({"id": "og_image", "status": "pass", "label": "og:image resolved to absolute URL", "detail": og_img[:120]})
+    else:
+        checks.append({"id": "og_image", "status": "fail", "label": "Missing og:image", "detail": "Add a 1200x630 PNG/JPG og:image URL for rich X, LinkedIn, and Slack previews."})
+
+    tw_card = twitter.get("card") or ""
+    if tw_card in {"summary_large_image", "summary", "app", "player"}:
+        score += 15
+        checks.append({"id": "twitter_card", "status": "pass", "label": "twitter:card configured", "detail": tw_card})
+    else:
+        score += 5 if tw_card else 0
+        checks.append({"id": "twitter_card", "status": "warn", "label": "Missing twitter:card meta tag", "detail": "Add <meta name=\"twitter:card\" content=\"summary_large_image\" />."})
+
+    if og.get("url") or canonical:
+        score += 10
+        checks.append({"id": "canonical_og_url", "status": "pass", "label": "Canonical / og:url present", "detail": og.get("url") or canonical})
+    else:
+        checks.append({"id": "canonical_og_url", "status": "warn", "label": "Missing canonical & og:url", "detail": "Set matching <link rel=\"canonical\"> and og:url."})
+
+    if resolved_image and ((og.get("image:width") and og.get("image:height")) or og.get("image:alt")):
+        score += 10
+        checks.append({"id": "image_dimensions_alt", "status": "pass", "label": "Image dimensions or alt metadata present", "detail": f"width={og.get('image:width') or '—'} height={og.get('image:height') or '—'}"})
+    elif resolved_image:
+        score += 5
+        checks.append({"id": "image_dimensions_alt", "status": "warn", "label": "Missing og:image width/height or alt", "detail": "Declare og:image:width (1200), og:image:height (630), and og:image:alt."})
+    else:
+        checks.append({"id": "image_dimensions_alt", "status": "fail", "label": "No social preview image metadata", "detail": "Declare og:image plus width/height/alt tags."})
+
+    return {
+        "url": requested_url,
+        "final_url": final_url,
+        "http_status": status_code,
+        "title": doc_title,
+        "description": parser.description,
+        "canonical": canonical,
+        "og": og,
+        "twitter": twitter,
+        "resolved": {
+            "title": resolved_title,
+            "description": resolved_desc,
+            "image": resolved_image,
+            "domain": domain,
+            "card_type": resolved_card,
+        },
+        "score": min(100, score),
+        "checks": checks,
+    }
 
 
 def _client_ip_from_request(request: Request) -> str:
@@ -514,6 +663,30 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
             raise HTTPException(status_code=502, detail=f"Could not inspect URL schemas: {exc}") from exc
         except Exception as exc:
             raise HTTPException(status_code=502, detail=f"Schema inspection failed: {exc}") from exc
+
+    @router.post("/og-check")
+    def public_og_check(body: PublicOgCheckRequest, request: Request) -> dict[str, Any]:
+        now = time.monotonic()
+        client_ip = _client_ip_from_request(request)
+        _enforce_public_tools_rate_limit(client_ip, now)
+
+        normalized_url = _normalize_public_url(body.url)
+        headers = {"User-Agent": "PrismUV-OG-Inspector/1.0 (+https://prismuv.com)"}
+        try:
+            resp = safe_http_request("GET", normalized_url, headers=headers, timeout=8.0, max_redirects=3)
+        except HTTPException:
+            raise
+        except (httpx.HTTPError, OSError) as exc:
+            raise HTTPException(status_code=502, detail=f"Could not fetch target URL: {exc}") from exc
+        except Exception as exc:
+            raise HTTPException(status_code=502, detail=f"Open Graph inspection failed: {exc}") from exc
+
+        return _inspect_og_metadata(
+            resp.text,
+            str(resp.url),
+            requested_url=normalized_url,
+            status_code=int(resp.status_code),
+        )
 
     @router.get("/live/{share_slug}")
     def public_live_board(share_slug: str, period: str = Query(default="7d")) -> dict[str, Any]:

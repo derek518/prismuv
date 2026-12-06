@@ -4151,5 +4151,63 @@ def test_claude_search_crawler_google_subdomains_and_zero_openapi_warnings(tmp_p
             assert enr.json()["keywords"][0]["google_rank"] == 6
 
 
+def test_public_og_check_and_ssrf_guard(tmp_path: Path) -> None:
+    from unittest.mock import patch
+    import httpx
+    from prismuv_api.routes.public_live import reset_public_audit_state
+
+    reset_public_audit_state()
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+    )
+    app = create_app(settings=cfg, repo=FakeRepo(), start_scheduler=False)
+
+    sample_html = """<!doctype html>
+    <html>
+      <head>
+        <title>PrismUV Live OG Sample</title>
+        <meta name="description" content="Inspect Open Graph tags and social card images cleanly." />
+        <link rel="canonical" href="https://example.org/post" />
+        <meta property="og:title" content="PrismUV Social Card Inspector" />
+        <meta property="og:description" content="Preview how links appear on X, LinkedIn, Slack, and Discord before publishing." />
+        <meta property="og:image" content="/assets/card.png" />
+        <meta property="og:image:width" content="1200" />
+        <meta property="og:image:height" content="630" />
+        <meta property="og:image:alt" content="Social preview graphic" />
+        <meta name="twitter:card" content="summary_large_image" />
+      </head>
+      <body><h1>OG Sample</h1></body>
+    </html>"""
+
+    fake_resp = httpx.Response(200, text=sample_html, request=httpx.Request("GET", "https://example.org/post"))
+    try:
+        with TestClient(app) as client:
+            r_ssrf = client.post("/v1/public/og-check", json={"url": "http://127.0.0.1/"})
+            assert r_ssrf.status_code == 400
+
+            with (
+                patch("prismuv_api.routes.public_live.validate_public_http_url", side_effect=lambda u, **_kw: u),
+                patch("prismuv_api.routes.public_live.safe_http_request", return_value=fake_resp),
+            ):
+                ok = client.post("/v1/public/og-check", json={"url": "https://example.org/post"})
+                assert ok.status_code == 200
+                data = ok.json()
+                assert data["score"] == 100
+                assert data["resolved"]["image"] == "https://example.org/assets/card.png"
+                assert data["resolved"]["card_type"] == "summary_large_image"
+                assert data["canonical"] == "https://example.org/post"
+    finally:
+        reset_public_audit_state()
+
+
+
 
 

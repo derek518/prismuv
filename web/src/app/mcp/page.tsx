@@ -9,7 +9,7 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'MCP Analytics Server for Claude Code, Cursor & Codex (36 Tools)',
+  title: 'MCP Analytics Server for Claude Code & Cursor (36 Tools)',
   description:
     'Connect prismuv-mcp@2.1.2 (36 analytics, GEO audit, AI citation, AdGuard IVT & Creem/Stripe RPV tools) to Claude Code, Cursor, Windsurf & Codex via npx.',
   alternates: {

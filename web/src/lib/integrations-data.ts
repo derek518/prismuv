@@ -1,0 +1,306 @@
+import type { PublicFaqItem } from '@/components/PublicDarkShell';
+
+export interface IntegrationGuideSpec {
+  slug: string;
+  frameworkName: string;
+  badge: string;
+  metaTitle: string;
+  metaDescription: string;
+  h1Title: string;
+  executiveSummary: string;
+  setupTime: string;
+  capabilities: string[];
+  steps: {
+    title: string;
+    detail: string;
+    codeLabel: string;
+    code: string;
+  }[];
+  pitfalls: string[];
+  verifyCommand: string;
+  faqs: PublicFaqItem[];
+}
+
+export const INTEGRATION_GUIDES: IntegrationGuideSpec[] = [
+  {
+    slug: 'nextjs',
+    frameworkName: 'Next.js (App Router)',
+    badge: 'Stack Guide · Next.js 14 / 15 App Router',
+    metaTitle: 'Next.js Privacy Analytics & AI Crawler Middleware',
+    metaDescription:
+      'Add 3.9 KB cookieless analytics, P75 Web Vitals, release JS error tracking, and non-blocking AI bot /t/edge middleware to Next.js App Router.',
+    h1Title: 'Next.js App Router Analytics, AI Crawler Middleware & CSP Integration Guide',
+    executiveSummary:
+      'Add PrismUV to any Next.js 14 or 15 App Router project using one deferred `<script>` tag inside `app/layout.tsx`, then attach a lightweight `middleware.ts` beacon (`event.waitUntil`) so `OAI-SearchBot`, `Claude-SearchBot`, `PerplexityBot`, and `Googlebot` crawls log cleanly across every SSR/SSG route.',
+    setupTime: '3 minutes',
+    capabilities: [
+      'Auto-tracks App Router soft navigations (`history.pushState`) cleanly without custom hooks',
+      'Measures real visitor P75 LCP, INP & CLS plus `data-release` frontend crashes',
+      'Captures non-JS AI crawlers (`OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`) via `middleware.ts`',
+      'Zero cookie banners — cookieless SHA-256 daily IP hashing',
+    ],
+    steps: [
+      {
+        title: '1. Drop the 3.9 KB single-line SDK into app/layout.tsx',
+        detail:
+          'Add the site-scoped bundle inside your root `<head>` (or via `next/script` with `strategy="afterInteractive"`). Using `data-release` tags frontend JS exceptions by commit or semver version.',
+        codeLabel: 'src/app/layout.tsx',
+        code: `import Script from 'next/script';
+
+export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <html lang="en">
+      <body>
+        {children}
+        <Script
+          src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js"
+          strategy="afterInteractive"
+          data-release={process.env.NEXT_PUBLIC_RELEASE || 'v1.0.0'}
+        />
+      </body>
+    </html>
+  );
+}`,
+      },
+      {
+        title: '2. Track AI & Search crawlers with non-blocking middleware.ts',
+        detail:
+          'Because OAI-SearchBot and Claude-SearchBot often parse raw SSR HTML without firing analytics JS, detect their User-Agent in Edge/Node middleware and dispatch `event.waitUntil()` to `/t/edge` with zero added TTFB latency.',
+        codeLabel: 'src/middleware.ts',
+        code: `import { NextResponse, type NextFetchEvent, type NextRequest } from 'next/server';
+
+const AI_CRAWLERS = [
+  'oai-searchbot', 'chatgpt-user', 'gptbot',
+  'claudebot', 'claude-searchbot', 'claude-user',
+  'perplexitybot', 'googlebot', 'bingbot',
+];
+
+export function middleware(request: NextRequest, event: NextFetchEvent) {
+  const ua = request.headers.get('user-agent') || '';
+  if (ua && AI_CRAWLERS.some((t) => ua.toLowerCase().includes(t))) {
+    event.waitUntil(
+      fetch('https://prismuv.com/t/edge', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Prism-Edge-Secret': process.env.PRISMUV_EDGE_SECRET || '',
+        },
+        body: JSON.stringify({
+          site_id: 'YOUR_SITE_ID',
+          path: request.nextUrl.pathname || '/',
+          status_code: 200,
+          ua: ua.slice(0, 300),
+        }),
+      }).catch(() => {})
+    );
+  }
+  return NextResponse.next();
+}
+
+export const config = {
+  matcher: ['/((?!_next/static|_next/image|favicon\\.).*)'],
+};`,
+      },
+      {
+        title: '3. Allow PrismUV in Content-Security-Policy (if strict CSP is enabled)',
+        detail:
+          'If your Next.js headers or Nginx gateway enforce Content-Security-Policy directives, permit `https://prismuv.com` inside `script-src` and `connect-src` (or skip third-party CSP entirely by using our `/_t/*` first-party proxy pattern).',
+        codeLabel: 'next.config.ts CSP Snippet',
+        code: `// CSP directives when loading directly from prismuv.com:
+script-src 'self' https://prismuv.com;
+connect-src 'self' https://prismuv.com;`,
+      },
+    ],
+    pitfalls: [
+      'Never wrap `middleware.ts` `matcher` to skip inner tool or blog routes—use negative lookaheads excluding `_next/static` and `_next/image` so new pages automatically emit AI crawler logs.',
+      'Do not commit `PRISMUV_EDGE_SECRET` into `NEXT_PUBLIC_*` variables; keep `PRISMUV_EDGE_SECRET` strictly server-side inside middleware/Worker env vars.',
+      'Remember to pair `layout.tsx` metadata `title.template` length limits (`<= 55` raw title chars) so `<title>` stays cleanly inside 70 chars for Google & GEO checks.',
+    ],
+    verifyCommand: `curl -A "Claude-SearchBot/1.0" -sI https://yourdomain.com/docs`,
+    faqs: [
+      {
+        qEn: 'Does PrismUV automatically count Next.js Link client-side transitions?',
+        qZh: 'PrismUV 能自动识别 Next.js App Router 的前端无刷新路由切换吗？',
+        aEn: 'Yes. The 3.9 KB script intercepts `history.pushState` and `popstate` automatically so App Router navigations count accurately without React context wrappers.',
+        aZh: '可以，脚本内置监听 `history.pushState` 与 `popstate`，无需额外写 React Provider 或 Hook。',
+      },
+      {
+        qEn: 'Does middleware.ts tracking slow down SSR page TTFB for human users?',
+        qZh: '在 Next.js middleware 里加 AI 爬虫上报会拖慢用户访问响应吗？',
+        aEn: 'No. Non-crawler user requests skip telemetry completely in microseconds, and crawler beacons execute asynchronously inside `event.waitUntil()`.',
+        aZh: '不会。真人访客不会触发边缘上报，而爬虫命中也严格包裹在 `event.waitUntil()` 异步执行，不阻塞页面返回。',
+      },
+      {
+        qEn: 'Can I configure PrismUV completely via first-party /_t proxy on Next.js?',
+        qZh: '可以用 Next.js Rewrites 或 Cloudflare Worker 代理成同域名 `/_t/*` 吗？',
+        aEn: 'Yes. Either use Next.js rewrites or place a Cloudflare Worker on `/_t/*` forwarding to PrismUV upstream so zero third-party requests leave your domain.',
+        aZh: '支持，通过 Next.js rewrites 或前置 Cloudflare Worker `/_t/*` 即可实现 100% 同域上报。',
+      },
+      {
+        qEn: 'How do I trigger custom Next.js conversion events from client buttons?',
+        qZh: '在客户端按钮点击或表单提交时怎样用 TypeScript 发自定义转化事件？',
+        aEn: 'Call `(window as { pvuv?: (...a: unknown[]) => void }).pvuv?.("event", "signup_clicked", { plan: "pro" })` cleanly with zero blocking overhead.',
+        aZh: '直接调用 `window.pvuv?.("event", "事件名", { 属性 })`，安全空判断不阻塞渲染。',
+      },
+      {
+        qEn: 'Does Next.js static export (`output: "export"`) work with PrismUV?',
+        qZh: '开启了 `output: "export"` 纯静态导出的 Next.js 站能用 PrismUV 吗？',
+        aEn: 'Yes. Static Next.js sites load `prismuv.js` normally, and when deployed on Cloudflare Workers / Pages you can pair our `/integrations/cloudflare-workers` `/t/edge` beacon.',
+        aZh: '完全兼容！静态导出部署到 Cloudflare Workers 后，搭配我们的 Worker `/t/edge` 方案同样能抓全 AI 爬虫。',
+      },
+      {
+        qEn: 'How quickly can I verify Next.js setup inside PrismUV?',
+        qZh: '接好后怎么确认 Next.js 页面已经稳定产生真实指标？',
+        aEn: 'Run `Verify Install` in your PrismUV site settings to test live HTML script resolution and non-stub ingestion inside seconds.',
+        aZh: '在后台点一次 `Verify Install`（或通过 MCP 调 `run_self_test`）即可瞬间校验线上源码与入库状态。',
+      },
+    ],
+  },
+  {
+    slug: 'cloudflare-workers',
+    frameworkName: 'Cloudflare Workers & Edge Proxy',
+    badge: 'Stack Guide · First-Party /_t Proxy + Edge Telemetry',
+    metaTitle: 'Cloudflare Workers /_t Proxy & Edge Bot Telemetry',
+    metaDescription:
+      'Deploy a fail-open first-party /_t proxy in Cloudflare Workers to stop ad-blocker drops, log AI crawlers via /t/edge, and keep TTFB under 100ms.',
+    h1Title: 'Cloudflare Workers First-Party /_t Proxy, AI Crawler Beacon & Fail-Open Guide',
+    executiveSummary:
+      'Serving analytics from `/_t/f.js` on your own domain eliminates third-party ad-blocker blind spots while logging every `OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `Claude-SearchBot`, and `PerplexityBot` edge hit via `ctx.waitUntil()`. Configure strictly fail-open timeouts so upstream issues never interrupt your site.',
+    setupTime: '4 minutes',
+    capabilities: [
+      'First-party `/_t/f.js`, `/_t/in`, `/_t/v`, `/_t/err` routing on your apex domain',
+      'Non-blocking `ctx.waitUntil()` AI crawler logging to `/t/edge` using `PRISMUV_EDGE_SECRET`',
+      'Zero-impact fail-open behavior (if upstream times out, Worker returns empty HTTP 204)',
+      'Works seamlessly with static Cloudflare Cache Rules (`CF-Cache-Status: HIT`)',
+    ],
+    steps: [
+      {
+        title: '1. Configure Worker Secrets & Environment Variables',
+        detail:
+          'Copy your site-scoped `PRISMUV_EDGE_SECRET` (`pve_...`) from PrismUV Dashboard -> Install & Export -> Site Credentials, and store it securely using Wrangler.',
+        codeLabel: 'wrangler.toml + secret setup',
+        code: `# Store per-site edge secret cleanly (never hardcode in Git)
+npx wrangler secret put PRISMUV_EDGE_SECRET
+
+# wrangler.toml [vars]
+[vars]
+PRISMUV_UPSTREAM = "https://prismuv.com"
+PRISMUV_SITE_ID = "YOUR_SITE_ID"`,
+      },
+      {
+        title: '2. Mount the Fail-Open /_t/* Proxy & AI Crawler Beacon',
+        detail:
+          'Handle `/_t/*` first-party requests by proxying cleanly with strict header forwarding (`CF-Connecting-IP`, `CF-IPCountry`), and enqueue non-blocking `/t/edge` logs when AI/Search bots request HTML or `/llms*.txt` documents.',
+        codeLabel: 'worker/index.ts',
+        code: `const BOT_RE = /(oai-searchbot|chatgpt-user|gptbot|claudebot|claude-searchbot|claude-user|perplexitybot|googlebot|bingbot)/i;
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+
+    // 1. First-party /_t/* proxy
+    if (url.pathname.startsWith('/_t/')) {
+      const upstreamPath = url.pathname.replace(/^\\/_t/, '');
+      const target = new URL(upstreamPath + url.search, env.PRISMUV_UPSTREAM);
+      try {
+        const resp = await fetch(target.toString(), {
+          method: request.method,
+          headers: request.headers,
+          body: request.method === 'GET' || request.method === 'HEAD' ? undefined : request.body,
+        });
+        return resp;
+      } catch {
+        return new Response(null, { status: 204 }); // Fail-open
+      }
+    }
+
+    // 2. Serve origin / static assets and log AI crawlers without blocking TTFB
+    const response = await env.ASSETS.fetch(request);
+    const ua = request.headers.get('user-agent') || '';
+    if (ua && BOT_RE.test(ua) && response.status < 400) {
+      ctx.waitUntil(
+        fetch(\`\${env.PRISMUV_UPSTREAM}/t/edge\`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Prism-Edge-Secret': env.PRISMUV_EDGE_SECRET || '',
+          },
+          body: JSON.stringify({
+            site_id: env.PRISMUV_SITE_ID,
+            path: url.pathname,
+            status_code: response.status,
+            ua: ua.slice(0, 300),
+            country: request.headers.get('cf-ipcountry') || '',
+            ip: request.headers.get('cf-connecting-ip') || '',
+          }),
+        }).catch(() => {})
+      );
+    }
+    return response;
+  },
+};`,
+      },
+      {
+        title: '3. Reference the First-Party Script in HTML',
+        detail:
+          'Load `/_t/f.js` from your own apex origin with `data-site` pointing to your site ID and `data-endpoint="/_t"` so zero cross-origin analytics calls appear.',
+        codeLabel: 'Root Layout <head>',
+        code: `<script
+  defer
+  src="/_t/f.js"
+  data-site="YOUR_SITE_ID"
+  data-endpoint="/_t"
+  data-release="v1.0.0"
+></script>`,
+      },
+    ],
+    pitfalls: [
+      'Never wrap `/_t/f.js` with a hardcoded dummy fail-open stub returning `window.pvuv=function(){}`—real analytics drops cleanly if it proxies upstream directly or falls back only on network exception.',
+      'Exclude `/_t/*` inside your site Service Worker (`public/sw.js`) with an immediate `if (url.pathname.startsWith("/_t/")) return;` guard so offline caches never hijack live beacons.',
+      'Ensure `/robots.txt` allows AI search crawlers (`OAI-SearchBot`, `Claude-SearchBot`, `PerplexityBot`) while keeping `private` or `/_t/` paths isolated as intended.',
+    ],
+    verifyCommand: `curl -sI https://yourdomain.com/_t/f.js && curl -A "OAI-SearchBot/1.0" -sI https://yourdomain.com/`,
+    faqs: [
+      {
+        qEn: 'Does proxying through Cloudflare Workers add noticeable latency for human visitors?',
+        qZh: '通过 Cloudflare Worker 代理 `/_t/f.js` 会增加访客加载延迟吗？',
+        aEn: 'No. Because `/_t/f.js` loads with `defer` alongside global edge POP caching, critical LCP rendering finishes untouched.',
+        aZh: '不会。`/_t/f.js` 带有 `defer` 属性且脚本体积仅 ~4 KB，几乎零首屏阻塞。',
+      },
+      {
+        qEn: 'Do I still pay Cloudflare Workers fees on high traffic?',
+        qZh: '用 Cloudflare Worker 跑第一方转发在成本上高吗？',
+        aEn: 'Cloudflare Workers’ Free tier includes 100,000 requests/day, and Workers Paid ($5/mo) handles 10M+ requests—plenty for nearly all SaaS & utility tool hubs.',
+        aZh: 'Cloudflare Workers 免费额度支持每天 10 万次请求，付费版 $5/月含 1000 万次，足以支撑绝大多数工具站与 SaaS。',
+      },
+      {
+        qEn: 'Why must public/sw.js explicitly bypass /_t/* routes?',
+        qZh: '为什么强调前端 PWA Service Worker（`sw.js`）必须绕过 `/_t/*`？',
+        aEn: 'If a Service Worker caches `/_t/v` or `/_t/in` responses offline or strips POST bodies, telemetry and AdGuard checks misfire. A single early `return;` keeps beacons network-only.',
+        aZh: '否则 PWA 离线缓存可能拦截统计或广告检测请求，导致数据丢失或误放行，一行提前 `return` 即可杜绝。',
+      },
+      {
+        qEn: 'What does ctx.waitUntil() do if /t/edge takes 100ms to respond?',
+        qZh: '如果上报 `/t/edge` 耗时 100 毫秒，会拖慢爬虫拿网页的速度吗？',
+        aEn: 'Not at all—`ctx.waitUntil()` resolves asynchronously after the origin HTML response has already streamed back to the crawler.',
+        aZh: '完全不会。HTML 响应会先发回给客户端，`ctx.waitUntil()` 仅在后台继续异步完成上报。',
+      },
+      {
+        qEn: 'Can Cloudflare Workers preserve visitor country and real client IP for SHA-256 hashing?',
+        qZh: '经过 Worker 转发后，真实国家和访客防重统计还会准确吗？',
+        aEn: 'Yes—forwarding `CF-Connecting-IP` and `CF-IPCountry` lets PrismUV hash daily rotating `ip_hash` accurately without ever saving raw IPs.',
+        aZh: '准确。只要透传标准头部，后台依然能按国家精准出图并完成日盐值单向哈希防重。',
+      },
+      {
+        qEn: 'What triggers if Cloudflare Edge Cache returns CF-Cache-Status: HIT?',
+        qZh: '如果网页开启了 Cloudflare 边缘整页 HTML 缓存（`HIT`），Worker 中间件还能统计 AI 爬虫吗？',
+        aEn: 'Yes—when the Cloudflare Worker runs in front of your asset/route pipeline before cache returns, `ctx.waitUntil()` captures every cache HIT sweep by `Googlebot`, `OAI-SearchBot`, and `ClaudeBot`.',
+        aZh: '可以！Worker 运行在请求管线前端，即便页面直接命中缓存毫秒级返图，`ctx.waitUntil()` 仍可稳定记录每次爬虫抓取。',
+      },
+    ],
+  },
+];
+
+export const INTEGRATION_GUIDES_BY_SLUG: Record<string, IntegrationGuideSpec> = Object.fromEntries(
+  INTEGRATION_GUIDES.map((g) => [g.slug, g])
+);

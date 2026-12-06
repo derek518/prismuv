@@ -5,6 +5,8 @@ const CRAWLER_TOKENS = [
   'chatgpt-user',
   'gptbot',
   'claudebot',
+  'claude-searchbot',
+  'claude-user',
   'claude-web',
   'anthropic-ai',
   'perplexitybot',
@@ -66,5 +68,7 @@ export function middleware(request: NextRequest, event: NextFetchEvent) {
 }
 
 export const config = {
-  matcher: ['/', '/docs', '/privacy', '/terms', '/live/:path*', '/sitemap.xml', '/robots.txt'],
+  matcher: [
+    '/((?!_next/static|_next/image|favicon\\.|manifest\\.webmanifest|press/|app(?:/|$)|login(?:/|$)|auth(?:/|$)|v1/|t/|s/|p/|f\\.js|prismuv\\.js|health|llms\\.txt|llms-full\\.txt|pricing\\.md|openapi\\.json|\\.well-known/|docs/(?:api|ai-integration|prismuv-skill)\\.md).*)',
+  ],
 };

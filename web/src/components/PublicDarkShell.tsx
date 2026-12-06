@@ -24,20 +24,7 @@ export function PublicDarkShell({
   ctaSource,
   children,
 }: {
-  activePath:
-    | '/geo-audit'
-    | '/llms-txt-generator'
-    | '/robots-txt-ai-checker'
-    | '/schema-checker'
-    | '/mcp'
-    | '/revenue-attribution'
-    | '/guides'
-    | '/ai-visibility'
-    | '/answer-engine-optimization'
-    | '/adguard'
-    | '/vs/plausible'
-    | '/vs/ga4'
-    | '/press';
+  activePath: string;
   ctaSource: string;
   children: React.ReactNode;
 }) {
@@ -46,12 +33,12 @@ export function PublicDarkShell({
   const navItems = [
     { href: '/', label: tr('Home', '首页') },
     { href: '/geo-audit', label: tr('GEO Audit', 'GEO 体检') },
-    { href: '/schema-checker', label: 'Schema' },
+    { href: '/utm-builder', label: 'UTM Builder' },
+    { href: '/og-preview', label: 'OG Preview' },
+    { href: '/bots', label: tr('AI Bots', 'AI 爬虫库') },
     { href: '/mcp', label: 'MCP' },
-    { href: '/revenue-attribution', label: tr('Net RPV', 'RPV 归因') },
     { href: '/guides', label: tr('Guides', '实战手册') },
-    { href: '/ai-visibility', label: tr('AI Visibility', 'AI 可见性') },
-    { href: '/docs', label: tr('Docs', '文档') },
+    { href: '/integrations', label: tr('Setup', '接入') },
   ] as const;
 
   return (
@@ -76,7 +63,7 @@ export function PublicDarkShell({
                   className={`${
                     item.href === '/' ? 'hidden xl:inline-flex' : 'inline-flex'
                   } min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-md px-2 transition-colors ${
-                    activePath === item.href
+                    activePath === item.href || (item.href !== '/' && activePath.startsWith(`${item.href}/`))
                       ? 'bg-white/10 font-semibold text-[#10F5A0]'
                       : 'hover:text-white'
                   }`}
@@ -120,6 +107,10 @@ export function PublicDarkShell({
             <Link href="/llms-txt-generator" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">llms.txt Generator</Link>
             <Link href="/robots-txt-ai-checker" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">robots.txt AI Checker</Link>
             <Link href="/schema-checker" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Schema Checker</Link>
+            <Link href="/utm-builder" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">UTM Builder</Link>
+            <Link href="/og-preview" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">OG Preview</Link>
+            <Link href="/bots" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('AI Bots Directory', 'AI 爬虫百科')}</Link>
+            <Link href="/integrations" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Integrations', '框架接入')}</Link>
             <Link href="/mcp" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">36 MCP Tools</Link>
             <Link href="/revenue-attribution" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Creem/Stripe RPV</Link>
             <Link href="/guides" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('GEO Guides', 'GEO 手册')}</Link>
@@ -127,6 +118,9 @@ export function PublicDarkShell({
             <Link href="/answer-engine-optimization" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">AEO &amp; Citations</Link>
             <Link href="/adguard" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">AdGuard IVT</Link>
             <Link href="/vs/plausible" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs Plausible', '对比 Plausible')}</Link>
+            <Link href="/vs/umami" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Umami</Link>
+            <Link href="/vs/fathom" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Fathom</Link>
+            <Link href="/vs/posthog" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs PostHog</Link>
             <Link href="/vs/ga4" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>
             <Link href="/docs" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Docs', '文档')}</Link>
             <Link href="/press" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Press Kit</Link>

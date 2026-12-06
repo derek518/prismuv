@@ -89,6 +89,7 @@ export function GeoAuditToolClient({
   const [activeTab, setActiveTab] = useState<'report' | 'llms' | 'badge'>('report');
   const [copiedLlms, setCopiedLlms] = useState(false);
   const [copiedBadge, setCopiedBadge] = useState<'html' | 'md' | ''>('');
+  const [copiedSdk, setCopiedSdk] = useState(false);
 
   const runAudit = async (overrideUrl?: string) => {
     const target = (overrideUrl ?? urlInput).trim();
@@ -149,6 +150,14 @@ export function GeoAuditToolClient({
   const badgeMdSnippet = result
     ? `[![PrismUV GEO Readiness](${absBadgeUrl})](https://prismuv.com/geo-audit)`
     : '';
+  const sdkSnippet = '<script defer src="https://prismuv.com/s/your-site/prismuv.js"></script>';
+
+  const copySdk = () => {
+    navigator.clipboard?.writeText(sdkSnippet);
+    setCopiedSdk(true);
+    trackPublicEvent('copy_1line_js', { source: 'geo_audit_result' });
+    setTimeout(() => setCopiedSdk(false), 1800);
+  };
 
   const rubricRows = [
     {
@@ -377,6 +386,46 @@ export function GeoAuditToolClient({
                 </div>
               </div>
 
+              {/* Quick Conversion & Verification Actions */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#10F5A0]/25 bg-[#061820] px-4 py-3">
+                <div className="min-w-0">
+                  <div className="text-[12.5px] font-semibold text-white">
+                    {tr('Monitor live AI crawler hits & embed your verified GEO badge', '持续监控真实 AI 爬虫抓取，并在官网/README 嵌入评分徽章')}
+                  </div>
+                  <div className="mt-0.5 text-[11.5px] text-[#9CB7C0]">
+                    {tr('1-line cookieless script (<4KB) or verifiable footer badge', '一行无 Cookie 脚本（<4KB）或可实时验真的站外 GEO 徽章')}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={copySdk}
+                    className="btn-secondary px-3 py-1.5 text-[12px]"
+                  >
+                    {copiedSdk ? <Check className="h-3.5 w-3.5 text-[#10F5A0]" /> : <Copy className="h-3.5 w-3.5 text-[#10F5A0]" />}
+                    {copiedSdk ? tr('Copied 1-Line JS ✓', '已复制 1 行脚本 ✓') : tr('Copy 1-Line JS', '复制 1 行监控脚本')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveTab('badge');
+                      copyBadge('html', badgeHtmlSnippet);
+                    }}
+                    className="btn-secondary px-3 py-1.5 text-[12px]"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 text-[#22D3EE]" />
+                    {copiedBadge === 'html' ? tr('Copied Badge HTML ✓', '已复制徽章代码 ✓') : tr('Copy GEO Badge', '复制 GEO 评分徽章')}
+                  </button>
+                  <Link
+                    href="/app/sites/new"
+                    onClick={() => trackPublicEvent('pricing_cta_clicked', { source: 'geo_audit_result', tier: 'free_signup' })}
+                    className="btn-emerald px-3.5 py-1.5 text-[12px]"
+                  >
+                    {tr('Monitor Site Free ->', '免费追踪该站 ->')}
+                  </Link>
+                </div>
+              </div>
+
               {/* Bot Permissions Strip */}
               <div className="rounded-lg border border-[#172A42] bg-[#06101E] p-4">
                 <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -493,7 +542,7 @@ export function GeoAuditToolClient({
                   </div>
                 </div>
 
-                {activeTab === 'report' ? (
+                {activeTab === 'report' && (
                   <div className="grid gap-5 lg:grid-cols-12">
                     <div className="space-y-2.5 lg:col-span-7">
                       {result.checks.map((c) => (
@@ -543,7 +592,9 @@ export function GeoAuditToolClient({
                       )}
                     </div>
                   </div>
-                ) : (
+                )}
+
+                {activeTab === 'llms' && (
                   <div className="space-y-3 rounded-lg border border-[#172A42] bg-[#050C17] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="text-[13px] text-[#CFE0E5]">
