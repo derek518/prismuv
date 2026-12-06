@@ -220,43 +220,43 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
       {/* Top-level Banner Header Floating Over Hero Chamber */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-30">
-        <div className="pointer-events-auto mx-auto max-w-6xl px-4 pt-4 sm:px-6">
-          <header className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-white/15 bg-[var(--chamber-surface)]/80 px-4 py-2 backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.45)] sm:rounded-full sm:px-5">
-            <div className="flex items-center gap-6">
-              <Link href="/" className="inline-flex min-h-[40px] items-center hover:opacity-90">
-                <PrismMark size={24} variant="dark" />
+        <div className="pointer-events-auto mx-auto max-w-7xl px-4 pt-4 sm:px-6">
+          <header className="flex flex-nowrap items-center justify-between gap-2 rounded-full border border-white/15 bg-[var(--chamber-surface)]/85 px-3 py-1.5 backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.45)] sm:px-4">
+            <div className="flex min-w-0 items-center gap-3 xl:gap-5">
+              <Link href="/" className="inline-flex min-h-[36px] shrink-0 items-center hover:opacity-90">
+                <PrismMark size={22} variant="dark" />
               </Link>
-              <nav aria-label={tr('Primary navigation', '主导航')} className="hidden items-center gap-3.5 text-[13px] font-medium text-[var(--chamber-muted)] lg:flex">
-                <a href="#spectrum" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
+              <nav aria-label={tr('Primary navigation', '主导航')} className="hidden min-w-0 items-center gap-1 text-[13px] font-medium text-[var(--chamber-muted)] lg:flex xl:gap-2">
+                <a href="#spectrum" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 xl:px-2 transition-colors hover:text-white">
                   {tr('Live Demo', '效果演示')}
                 </a>
-                <Link href="/geo-audit" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
+                <Link href="/geo-audit" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 xl:px-2 transition-colors hover:text-white">
                   {tr('GEO Audit', 'GEO 体检')}
                 </Link>
-                <Link href="/ai-visibility" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
+                <Link href="/ai-visibility" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 xl:px-2 transition-colors hover:text-white">
                   {tr('AI Visibility', 'AI 可见性')}
                 </Link>
-                <Link href="/adguard" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
+                <Link href="/adguard" className="hidden xl:inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 xl:px-2 transition-colors hover:text-white">
                   AdGuard
                 </Link>
-                <Link href="/vs/plausible" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
+                <Link href="/vs/plausible" className="hidden xl:inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 xl:px-2 transition-colors hover:text-white">
                   {tr('vs Plausible', '竞品对比')}
                 </Link>
-                <a href="#pricing" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
+                <a href="#pricing" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 xl:px-2 transition-colors hover:text-white">
                   {tr('Pricing', '价格')}
                 </a>
-                <Link href="/docs" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 transition-colors hover:text-white">
+                <Link href="/docs" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 xl:px-2 transition-colors hover:text-white">
                   {tr('Docs', '文档')}
                 </Link>
               </nav>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
                 onClick={toggleLang}
                 aria-label="Toggle language"
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-3.5 py-1.5 text-[12.5px] font-medium text-[var(--chamber-ink)] hover:bg-white/10"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2.5 sm:px-3 py-1 text-[12px] font-medium text-[var(--chamber-ink)] hover:bg-white/10"
               >
                 <Languages className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" />
                 <span>{lang === 'en' ? '中文' : 'EN'}</span>
@@ -265,28 +265,29 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 <>
                   <Link
                     href="/app"
-                    className="hidden min-h-[40px] items-center gap-2 rounded-full border border-emerald-400/25 bg-white/5 py-1 pl-1.5 pr-3 text-[12.5px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:inline-flex"
+                    title={currentUser.name || currentUser.email}
+                    className="hidden min-h-[36px] shrink-0 items-center gap-2 rounded-full border border-emerald-400/25 bg-white/5 p-1 text-[12px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:inline-flex xl:pl-1.5 xl:pr-3"
                   >
                     {currentUser.avatar_url ? (
                       <img
                         src={currentUser.avatar_url}
                         alt=""
                         referrerPolicy="no-referrer"
-                        className="h-6 w-6 rounded-full object-cover"
+                        className="h-6 w-6 shrink-0 rounded-full object-cover"
                       />
                     ) : (
-                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500/20 text-[11px] font-bold text-[#10F5A0]">
+                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-[11px] font-bold text-[#10F5A0]">
                         {(currentUser.name || currentUser.email || 'U').slice(0, 1).toUpperCase()}
                       </span>
                     )}
-                    <span className="max-w-[130px] truncate">{currentUser.name || currentUser.email}</span>
+                    <span className="hidden max-w-[104px] truncate xl:inline">{currentUser.name || currentUser.email}</span>
                   </Link>
                   <button
                     type="button"
                     onClick={handleSignOut}
                     aria-label={tr('Sign out', '退出登录')}
                     title={tr('Sign out', '退出登录')}
-                    className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[var(--chamber-muted)] hover:bg-white/10 hover:text-white"
+                    className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[var(--chamber-muted)] hover:bg-white/10 hover:text-white sm:inline-flex"
                   >
                     <LogOut className="h-4 w-4" />
                   </button>
@@ -294,14 +295,14 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               ) : (
                 <Link
                   href="/login"
-                  className="hidden min-h-[40px] items-center rounded-full border border-white/15 bg-white/5 px-4 py-1.5 text-[12.5px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:inline-flex"
+                  className="hidden min-h-[36px] shrink-0 whitespace-nowrap items-center rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-[12px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:inline-flex"
                 >
                   {tr('Sign In', '登录')}
                 </Link>
               )}
               <Link
                 href="/app"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full bg-gradient-to-r from-[#10F5A0] via-[#22D3EE] to-[#3B82F6] px-4 py-1.5 text-[12.5px] font-bold text-[#041512] shadow-[0_8px_20px_rgba(2,8,20,0.45)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#10F5A0] via-[#22D3EE] to-[#3B82F6] px-3.5 sm:px-4 py-1.5 text-[12px] font-bold text-[#041512] shadow-[0_8px_20px_rgba(2,8,20,0.45)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
               >
                 {tr('Observatory', '控制台')}
                 <ArrowRight className="h-3.5 w-3.5" />
@@ -313,7 +314,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
       <main id="main-content">
         {/* 1. PRISMATIC AURORA HERO CHAMBER */}
-        <section className="aurora-hero relative overflow-hidden pt-36 sm:pt-24">
+        <section className="aurora-hero relative overflow-hidden pt-24 sm:pt-24">
           <PrismaticAuroraBackdrop variant="hero" />
 
           {/* Centered Cinematic Hero + Wide Prismatic Observatory Stage */}

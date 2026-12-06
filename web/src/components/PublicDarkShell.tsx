@@ -63,17 +63,19 @@ export function PublicDarkShell({
         {tr('Skip to main content', '跳到主要内容')}
       </a>
       <header className="border-b border-[#14253B] bg-[#070F1E]">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3.5 sm:px-6">
-          <div className="flex items-center gap-5">
+        <div className="mx-auto flex max-w-6xl flex-nowrap items-center justify-between gap-3 px-4 py-3.5 sm:px-6">
+          <div className="flex min-w-0 items-center gap-4 xl:gap-5">
             <Link href="/" className="inline-flex min-h-[40px] shrink-0 items-center hover:opacity-90">
               <PrismMark size={24} variant="dark" />
             </Link>
-            <nav aria-label={tr('Primary site navigation', '站点主导航')} className="hidden items-center gap-3 text-[13px] font-medium text-[#A4C1CA] lg:flex">
+            <nav aria-label={tr('Primary site navigation', '站点主导航')} className="hidden min-w-0 items-center gap-1.5 text-[13px] font-medium text-[#A4C1CA] lg:flex xl:gap-2.5">
               {navItems.map((item) => (
                 <Link
                   key={item.href}
                   href={item.href}
-                  className={`inline-flex min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-md px-2 transition-colors ${
+                  className={`${
+                    item.href === '/' ? 'hidden xl:inline-flex' : 'inline-flex'
+                  } min-h-[36px] shrink-0 items-center whitespace-nowrap rounded-md px-2 transition-colors ${
                     activePath === item.href
                       ? 'bg-white/10 font-semibold text-[#10F5A0]'
                       : 'hover:text-white'
@@ -84,7 +86,7 @@ export function PublicDarkShell({
               ))}
             </nav>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
               onClick={toggleLang}
