@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Globe2, Layers, RefreshCw, Send } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronUp, Globe2, Layers, Send } from 'lucide-react';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
 import { useI18n } from '@/components/I18nProvider';
 import type { SiteConfig, SitemapGeoRunRecord } from '@/lib/types';
@@ -26,6 +26,7 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
   const [runs, setRuns] = useState<SitemapGeoRunRecord[]>([]);
   const [selectedRunId, setSelectedRunId] = useState('');
   const [filter, setFilter] = useState<PageFilter>('all');
+  const [showCleanTable, setShowCleanTable] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [pushingIndexNow, setPushingIndexNow] = useState(false);
   const [indexNowNotice, setIndexNowNotice] = useState('');
@@ -70,7 +71,12 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
       .then((res) => {
         const list = res.runs || [];
         setRuns(list);
-        if (list.length > 0) setSelectedRunId(list[0].id);
+        if (list.length > 0) {
+          setSelectedRunId(list[0].id);
+          const hasIssues = (list[0].pages || []).some((p) => p.score < 80);
+          setFilter(hasIssues ? 'needs_fix' : 'all');
+          setShowCleanTable(false);
+        }
       })
       .catch(() => {});
   }, [site.site_id, defaultDomain]);
@@ -89,6 +95,9 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
       });
       setRuns((prev) => [res.run, ...prev]);
       setSelectedRunId(res.run.id);
+      const hasIssues = (res.run.pages || []).some((p) => p.score < 80);
+      setFilter(hasIssues ? 'needs_fix' : 'all');
+      setShowCleanTable(false);
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : tr('Sitemap scan failed', '全站扫描失败'));
     } finally {
@@ -98,6 +107,7 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
 
   const activeRun = runs.find((r) => r.id === selectedRunId) || runs[0] || null;
   const pages = activeRun?.pages || [];
+  const issuePages = pages.filter((p) => p.score < 90 || (p.issues && p.issues.length > 0));
   const filteredPages = pages.filter((p) => {
     if (filter === 'needs_fix') return p.score < 80;
     if (filter === 'missing_schema') return p.issues.includes('missing_json_ld');
@@ -252,32 +262,66 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5 text-[12px]">
-            {(
-              [
-                ['all', tr(`All (${pages.length})`, `全部 (${pages.length})`)],
-                ['needs_fix', tr('Needs Fix (<80)', '待优化 (<80分)')],
-                ['missing_schema', tr('Missing Schema', '缺 JSON-LD')],
-                ['thin_ssr', tr('Thin SSR', '字数偏薄')],
-                ['dup_meta', tr('Duplicates', '重复 Title/Meta')],
-              ] as [PageFilter, string][]
-            ).map(([k, label]) => (
+          {issuePages.length === 0 && pages.length > 0 && !showCleanTable ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-emerald-500/25 bg-[var(--spec-human-soft)]/50 px-4 py-3.5 text-[13px]">
+              <div className="flex items-center gap-2 font-medium text-[var(--spec-human)]">
+                <CheckCircle2 className="h-4 w-4 shrink-0" />
+                <span>
+                  {tr(
+                    `All ${pages.length}/${pages.length} audited pages scored >= 90/100 (avg ${activeRun.avg_score}/100) with zero missing SEO/Schema items.`,
+                    `全站 ${pages.length}/${pages.length} 个已检页面全部达标（均分 ${activeRun.avg_score}/100），暂无缺项或需要修补的页面。`
+                  )}
+                </span>
+              </div>
               <button
-                key={k}
                 type="button"
-                onClick={() => setFilter(k)}
-                className={`rounded-md px-3 py-1 font-medium transition-colors ${
-                  filter === k
-                    ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
-                    : 'border border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
-                }`}
+                onClick={() => setShowCleanTable(true)}
+                className="btn-secondary shrink-0 text-[12px]"
               >
-                {label}
+                {tr(`Expand All ${pages.length} Pages`, `展开全部 ${pages.length} 页明细`)}
+                <ChevronDown className="h-3.5 w-3.5" />
               </button>
-            ))}
-          </div>
+            </div>
+          ) : (
+            <>
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ['all', tr(`All (${pages.length})`, `全部 (${pages.length})`)],
+                      ['needs_fix', tr('Needs Fix (<80)', '待优化 (<80分)')],
+                      ['missing_schema', tr('Missing Schema', '缺 JSON-LD')],
+                      ['thin_ssr', tr('Thin SSR', '字数偏薄')],
+                      ['dup_meta', tr('Duplicates', '重复 Title/Meta')],
+                    ] as [PageFilter, string][]
+                  ).map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setFilter(k)}
+                      className={`rounded-md px-3 py-1 font-medium transition-colors ${
+                        filter === k
+                          ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                          : 'border border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-secondary)]'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {issuePages.length === 0 && showCleanTable && (
+                  <button
+                    type="button"
+                    onClick={() => setShowCleanTable(false)}
+                    className="inline-flex items-center gap-1 text-[12px] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                  >
+                    {tr('Collapse Clean Table', '收起全绿列表')}
+                    <ChevronUp className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
 
-          <div className="overflow-x-auto rounded-md border border-[var(--border-hairline)]">
+              <div className="overflow-x-auto rounded-md border border-[var(--border-hairline)]">
             <table className="w-full text-left text-[12.5px]">
               <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
                 <tr>
@@ -347,6 +391,8 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
               </tbody>
             </table>
           </div>
+            </>
+          )}
         </div>
       )}
     </section>

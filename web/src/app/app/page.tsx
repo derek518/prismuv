@@ -10,6 +10,7 @@ import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { OpticalPurityBar } from '@/components/OpticalPurityBar';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
+import { formatAdGuardMode } from '@/lib/localize-ui';
 
 const LiveWorldPulseMap = dynamic(
   () => import('@/components/LiveWorldPulseMap').then((m) => m.LiveWorldPulseMap),
@@ -44,7 +45,7 @@ function MiniSparkline({ points }: { points: number[] }) {
 }
 
 const PERIODS: PeriodKey[] = ['24h', 'today', '7d', '30d', '90d'];
-type SortKey = 'clean_uv' | 'purity_pct' | 'edge_ai_crawls' | 'open_js_errors' | 'conversion_rate';
+type SortKey = 'clean_uv' | 'gsc_impressions_28d' | 'open_tasks_count' | 'purity_pct' | 'edge_ai_crawls';
 
 export default function FleetOverviewPage() {
   const router = useRouter();
@@ -235,16 +236,8 @@ export default function FleetOverviewPage() {
           </div>
         ) : (
           <>
-            {/* Hairline 5-KPI Fleet Strip */}
+            {/* Hairline 5-KPI Morning Cockpit Strip */}
             <div className="panel grid grid-cols-2 divide-y divide-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-5 lg:divide-x lg:divide-y-0">
-              <div className="p-4 sm:p-5">
-                <div className="text-[12px] font-medium text-[var(--ink-muted)]">
-                  {tr('Tracked Sites', '在监站点数')}
-                </div>
-                <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--ink-primary)]">
-                  <AnimatedNumber value={fleet?.totals.sites_count ?? sites.length} format="raw" />
-                </div>
-              </div>
               <div className="p-4 sm:p-5">
                 <div className="text-[12px] font-medium text-[var(--ink-muted)]">
                   {tr('Verified Human UV', '真实人类 UV')}
@@ -252,13 +245,37 @@ export default function FleetOverviewPage() {
                 <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--spec-human)]">
                   <AnimatedNumber value={fleet?.totals.clean_uv ?? 0} />
                 </div>
+                <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                  {fleet?.totals.sites_count ?? sites.length} {tr('active sites', '个在监站点')}
+                </div>
               </div>
               <div className="p-4 sm:p-5">
                 <div className="text-[12px] font-medium text-[var(--ink-muted)]">
-                  {tr('Optical Purity', '光学纯度比')}
+                  {tr('Google 28d Exposure', 'Google 28天总曝光')}
                 </div>
-                <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--ink-primary)]">
-                  <AnimatedNumber value={fleet?.totals.purity_pct ?? 100} format="percent" />
+                <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--spec-crawler)]">
+                  <AnimatedNumber value={fleet?.totals.gsc_impressions_28d ?? 0} />
+                </div>
+                <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                  {formatCompact(fleet?.totals.gsc_clicks_28d ?? 0)} {tr('real clicks', '次真实点击')}
+                </div>
+              </div>
+              <div className="p-4 sm:p-5">
+                <div className="text-[12px] font-medium text-[var(--ink-muted)]">
+                  {tr('Pending Growth Actions', '本周待办行动')}
+                </div>
+                <div
+                  className="font-display mt-1 text-[1.8rem] font-bold"
+                  style={{
+                    color: (fleet?.totals.open_tasks_count ?? 0) > 0 ? 'var(--spec-suspect)' : 'var(--spec-human)',
+                  }}
+                >
+                  <AnimatedNumber value={fleet?.totals.open_tasks_count ?? 0} format="raw" />
+                </div>
+                <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                  {(fleet?.totals.open_tasks_count ?? 0) > 0
+                    ? tr('Pages ready to optimize', '项高优提流改造')
+                    : tr('All clear this week', '本周待办已清零')}
                 </div>
               </div>
               <div className="p-4 sm:p-5">
@@ -268,40 +285,39 @@ export default function FleetOverviewPage() {
                 <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--spec-crawler)]">
                   <AnimatedNumber value={fleet?.totals.edge_ai_crawls ?? 0} />
                 </div>
+                <div className="mt-0.5 text-[11px] text-[var(--ink-muted)]">
+                  {tr('ChatGPT / Claude / Googlebot', '大模型与搜索爬虫')}
+                </div>
               </div>
               <div className="p-4 sm:p-5">
                 <div className="text-[12px] font-medium text-[var(--ink-muted)]">
-                  {tr('Open JS Errors', '未解决 JS 崩溃')}
+                  {tr('Optical Purity', '流量纯净度')}
                 </div>
-                <div
-                  className="font-display mt-1 text-[1.8rem] font-bold"
-                  style={{
-                    color: (fleet?.totals.open_js_errors ?? 0) > 0 ? 'var(--spec-bot)' : 'var(--ink-primary)',
-                  }}
-                >
-                  <AnimatedNumber value={fleet?.totals.open_js_errors ?? 0} format="raw" />
+                <div className="font-display mt-1 text-[1.8rem] font-bold text-[var(--ink-primary)]">
+                  <AnimatedNumber value={fleet?.totals.purity_pct ?? 100} format="percent" />
+                </div>
+                <div className="mt-0.5 text-[11px]" style={{ color: (fleet?.totals.open_js_errors ?? 0) > 0 ? 'var(--spec-bot)' : 'var(--ink-muted)' }}>
+                  {(fleet?.totals.open_js_errors ?? 0) > 0
+                    ? `${fleet?.totals.open_js_errors} ${tr('open JS errors', '个未修前端报错')}`
+                    : tr('Zero JS crashes', '零前端运行崩溃')}
                 </div>
               </div>
             </div>
 
-            {/* Fleet World Pulse Radar */}
-            <LiveWorldPulseMap
-              countries={geo}
-              title={tr('Portfolio Global Pulse Map', '全矩阵全球光学流向图')}
-              compact
-            />
-
-            {/* Sites Matrix Table with Search, Group Filter & Sort */}
+            {/* Sites Matrix Table FIRST (Morning Cockpit Priority) */}
             <div className="panel overflow-hidden">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5">
                 <div>
                   <h2 className="text-[15.5px] font-semibold text-[var(--ink-primary)]">
-                    {tr('Active Observatories', '站点实时性能表')}
+                    {tr('Portfolio Growth & Traffic Cockpit', '站点增长与流量每日驾驶舱')}
                   </h2>
                   <span className="text-[12px] text-[var(--ink-muted)]">
                     {loading
                       ? tr('Refreshing...', '加载中...')
-                      : `${visibleSites.length}/${fleet?.sites.length ?? 0} ${tr('sites', '个站点')}`}
+                      : tr(
+                          `Showing ${visibleSites.length}/${fleet?.sites.length ?? 0} sites · Click any pending task to jump directly to fixes`,
+                          `共 ${visibleSites.length}/${fleet?.sites.length ?? 0} 个站点 · 点击「本周待办」可直接跳转具体修改文案`
+                        )}
                   </span>
                 </div>
 
@@ -350,8 +366,8 @@ export default function FleetOverviewPage() {
                   <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
                     <tr>
                       <th className="px-4 py-2.5">{tr('Site & Domain', '站点与域名')}</th>
-                      <th className="px-4 py-2.5">{tr('Trend', '走势')}</th>
-                      <th className="px-4 py-2.5 text-right">
+                      <th className="px-3 py-2.5">{tr('7d Trend', '7日走势')}</th>
+                      <th className="px-3 py-2.5 text-right">
                         <button
                           type="button"
                           onClick={() => toggleSort('clean_uv')}
@@ -361,24 +377,33 @@ export default function FleetOverviewPage() {
                           <ArrowUpDown className="h-3 w-3" />
                         </button>
                       </th>
-                      <th className="px-4 py-2.5 text-right">{tr('Raw PV', '原始 PV')}</th>
-                      <th className="px-4 py-2.5">
+                      <th className="px-3 py-2.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('gsc_impressions_28d')}
+                          className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)]"
+                        >
+                          <span>{tr('Google 28d', 'Google 28天')}</span>
+                          <ArrowUpDown className="h-3 w-3" />
+                        </button>
+                      </th>
+                      <th className="px-3 py-2.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleSort('open_tasks_count')}
+                          className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)]"
+                        >
+                          <span>{tr('Next Action', '本周待办')}</span>
+                          <ArrowUpDown className="h-3 w-3" />
+                        </button>
+                      </th>
+                      <th className="px-3 py-2.5">
                         <button
                           type="button"
                           onClick={() => toggleSort('purity_pct')}
                           className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)]"
                         >
-                          <span>{tr('Purity Split', '光谱纯度')}</span>
-                          <ArrowUpDown className="h-3 w-3" />
-                        </button>
-                      </th>
-                      <th className="px-4 py-2.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => toggleSort('conversion_rate')}
-                          className="inline-flex items-center gap-1 hover:text-[var(--ink-primary)]"
-                        >
-                          <span>{tr('Conv', '转化')}</span>
+                          <span>{tr('Purity & Shield', '纯净度与防护')}</span>
                           <ArrowUpDown className="h-3 w-3" />
                         </button>
                       </th>
@@ -392,14 +417,12 @@ export default function FleetOverviewPage() {
                           <ArrowUpDown className="h-3 w-3" />
                         </button>
                       </th>
-                      <th className="px-4 py-2.5">{tr('AdGuard', '广告盾')}</th>
-                      <th className="px-4 py-2.5 text-right">{tr('Heartbeat', '最近心跳')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[var(--border-hairline)]">
                     {visibleSites.length === 0 ? (
                       <tr>
-                        <td colSpan={9} className="px-4 py-8 text-center text-[var(--ink-muted)]">
+                        <td colSpan={7} className="px-4 py-8 text-center text-[var(--ink-muted)]">
                           {tr('No sites match the current search or group filter.', '没有符合当前搜索或分组条件的站点。')}
                         </td>
                       </tr>
@@ -409,6 +432,8 @@ export default function FleetOverviewPage() {
                         const suspectPv = site.suspect_pv ?? 0;
                         const fallbackBot = Math.max(0, site.raw_pv - site.clean_pv - crawlerPv - suspectPv);
                         const botPv = site.bot_pv ?? fallbackBot;
+                        const openTasks = site.open_tasks_count ?? 0;
+                        const p0Tasks = site.p0_tasks_count ?? 0;
                         return (
                           <tr
                             key={site.site_id}
@@ -429,37 +454,69 @@ export default function FleetOverviewPage() {
                                 </span>
                               </Link>
                             </td>
-                            <td className="px-4 py-3">
+                            <td className="px-3 py-3">
                               <MiniSparkline points={site.sparkline || []} />
                             </td>
-                            <td className="tabular px-4 py-3 text-right font-semibold text-[var(--spec-human)]">
-                              {formatCompact(site.clean_uv)}
+                            <td className="tabular px-3 py-3 text-right">
+                              <div className="font-semibold text-[var(--spec-human)]">{formatCompact(site.clean_uv)}</div>
+                              <div className="text-[11px] text-[var(--ink-muted)]">{site.conversion_rate}% {tr('conv', '转化')}</div>
                             </td>
-                            <td className="tabular px-4 py-3 text-right text-[var(--ink-secondary)]">
-                              {formatCompact(site.raw_pv)}
+                            <td className="tabular px-3 py-3 text-right">
+                              {site.gsc_connected ? (
+                                <Link href={`/app/sites/${site.site_id}?tab=keywords`} className="hover:underline">
+                                  <div className="font-mono font-semibold text-[var(--spec-crawler)]">
+                                    {formatCompact(site.gsc_impressions_28d ?? 0)}
+                                  </div>
+                                  <div className="text-[11px] text-[var(--ink-muted)]">
+                                    {formatCompact(site.gsc_clicks_28d ?? 0)} {tr('clicks', '点击')} · {site.gsc_top10_queries ?? 0} {tr('Top10', '首页')}
+                                  </div>
+                                </Link>
+                              ) : (
+                                <Link
+                                  href={`/app/sites/${site.site_id}?tab=keywords`}
+                                  className="text-[11.5px] text-[var(--ink-muted)] hover:text-[var(--spec-crawler)] hover:underline"
+                                >
+                                  {tr('Connect GSC →', '接 GSC →')}
+                                </Link>
+                              )}
                             </td>
-                            <td className="min-w-[140px] px-4 py-3">
-                              <div className="mb-1 flex justify-between text-[11px]">
-                                <span className="tabular font-semibold text-[var(--ink-primary)]">{site.purity_pct}%</span>
-                                {(site.open_js_errors ?? 0) > 0 && (
-                                  <span className="font-mono text-[10.5px] text-[var(--spec-bot)]">
-                                    {site.open_js_errors} err
+                            <td className="px-3 py-3">
+                              {openTasks > 0 ? (
+                                <Link
+                                  href={`/app/sites/${site.site_id}?tab=actions`}
+                                  className="group inline-flex max-w-[200px] flex-col gap-0.5"
+                                >
+                                  <span
+                                    className={`inline-flex w-fit items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                                      p0Tasks > 0
+                                        ? 'bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]'
+                                        : 'bg-[var(--spec-suspect-soft)] text-[var(--spec-suspect)]'
+                                    }`}
+                                  >
+                                    {openTasks} {tr('to fix', '项待改')} →
                                   </span>
-                                )}
+                                  {site.top_task_path && (
+                                    <span className="truncate font-mono text-[10.5px] text-[var(--ink-muted)] group-hover:text-[var(--ink-primary)]">
+                                      {site.top_task_path}
+                                    </span>
+                                  )}
+                                </Link>
+                              ) : (
+                                <span className="inline-flex rounded-full bg-[var(--spec-human-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--spec-human)]">
+                                  {tr('All clear', '已清零')}
+                                </span>
+                              )}
+                            </td>
+                            <td className="min-w-[155px] px-3 py-3">
+                              <div className="mb-1 flex items-center justify-between gap-2 text-[11px]">
+                                <span className="tabular font-semibold text-[var(--ink-primary)]">{site.purity_pct}%</span>
+                                <span className="text-[var(--ink-muted)]">{formatAdGuardMode(site.adguard_mode, lang)}</span>
                               </div>
                               <OpticalPurityBar clean={site.clean_pv} crawler={crawlerPv} suspect={suspectPv} bot={botPv} />
                             </td>
-                            <td className="tabular px-4 py-3 text-right font-medium">{site.conversion_rate}%</td>
-                            <td className="tabular px-4 py-3 text-right font-medium text-[var(--spec-crawler)]">
-                              {formatCompact(site.edge_ai_crawls)}
-                            </td>
-                            <td className="px-4 py-3">
-                              <span className="inline-flex rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[11px] capitalize">
-                                {site.adguard_mode}
-                              </span>
-                            </td>
-                            <td className="whitespace-nowrap px-4 py-3 text-right text-[12px] text-[var(--ink-muted)]">
-                              {formatRelativeTime(site.last_event_at, lang)}
+                            <td className="tabular px-4 py-3 text-right">
+                              <div className="font-medium text-[var(--spec-crawler)]">{formatCompact(site.edge_ai_crawls)}</div>
+                              <div className="text-[11px] text-[var(--ink-muted)]">{formatRelativeTime(site.last_event_at, lang)}</div>
                             </td>
                           </tr>
                         );
@@ -469,6 +526,13 @@ export default function FleetOverviewPage() {
                 </table>
               </div>
             </div>
+
+            {/* Fleet World Pulse Radar */}
+            <LiveWorldPulseMap
+              countries={geo}
+              title={tr('Portfolio Global Pulse Map', '全矩阵全球光学流向图')}
+              compact
+            />
           </>
         )}
       </div>

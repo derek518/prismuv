@@ -4677,6 +4677,72 @@ def test_overview_distinct_conv_gsc_summary_and_source_sql_filters() -> None:
     assert rel_sql, "Expected vitals_by_release query to sort by latest release timestamp"
 
 
+def test_search_engine_noise_filter_and_fleet_morning_cockpit_metrics() -> None:
+    from contextlib import contextmanager
+    from prismuv_api.db import PrismRepository, _is_search_engine_noise
+
+    assert _is_search_engine_noise("google.com") is True
+    assert _is_search_engine_noise("www.google.co.uk") is True
+    assert _is_search_engine_noise("bing.com") is True
+    assert _is_search_engine_noise("wheelofnames.com") is False
+    assert _is_search_engine_noise("giftlist.com") is False
+
+    class _FakeCursor:
+        def __init__(self, rows=None):
+            self._rows = rows or []
+        def fetchall(self):
+            return self._rows
+
+    class _FakeConn:
+        def execute(self, sql: str, params=None):
+            if "AS crawler_pv" in sql:
+                return _FakeCursor([{
+                    "site_id": "site-1", "raw_pv": 100, "clean_pv": 70, "crawler_pv": 15,
+                    "suspect_pv": 10, "bot_pv": 5, "clean_uv": 20, "last_event_at": None, "internal_ref_pv": 0,
+                }])
+            if "AS goal_visitors" in sql:
+                return _FakeCursor([{"site_id": "site-1", "conversions": 14, "goal_visitors": 4}])
+            if "FROM gsc_connections" in sql:
+                return _FakeCursor([{"site_id": "site-1"}])
+            if "FROM gsc_query_metrics" in sql:
+                return _FakeCursor([{"site_id": "site-1", "impressions": 464, "clicks": 3, "top10_queries": 12}])
+            if "FROM growth_recommendations" in sql:
+                return _FakeCursor([
+                    {"site_id": "site-1", "priority": "P0", "title": "Fix CTA", "target_path": "/word-finder"},
+                    {"site_id": "site-1", "priority": "P1", "title": "Add FAQ", "target_path": "/"},
+                ])
+            return _FakeCursor([])
+
+    class _FakePool:
+        @contextmanager
+        def connection(self):
+            yield _FakeConn()
+
+    repo = PrismRepository.__new__(PrismRepository)
+    repo.pool = _FakePool()
+    repo.list_sites_for_user = lambda _uid: [{
+        "site_id": "site-1", "name": "Demo", "domains": ["demo.example"],
+        "group_tag": "Default", "adguard_mode": "balanced",
+        "public_share_slug": "demo", "public_share_enabled": False,
+        "primary_goal_event": "tool_run_success",
+    }]
+    res = repo.get_fleet_overview("user-1", period="7d")
+    row = res["sites"][0]
+    # Distinct visitor rate: 4 / 20 = 20.0% (never 14 / 20 = 70.0%)
+    assert row["conversion_rate"] == 20.0
+    assert row["gsc_connected"] is True
+    assert row["gsc_impressions_28d"] == 464
+    assert row["gsc_clicks_28d"] == 3
+    assert row["gsc_top10_queries"] == 12
+    assert row["open_tasks_count"] == 2
+    assert row["p0_tasks_count"] == 1
+    assert row["top_task_path"] == "/word-finder"
+    assert res["totals"]["gsc_impressions_28d"] == 464
+    assert res["totals"]["gsc_clicks_28d"] == 3
+    assert res["totals"]["open_tasks_count"] == 2
+
+
+
 
 
 

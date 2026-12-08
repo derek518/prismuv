@@ -1,6 +1,6 @@
 'use client';
 
-import React, { use, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { use, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -10,21 +10,26 @@ import {
   ArrowLeft,
   ArrowRight,
   Check,
+  CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   GitCommitHorizontal,
+  MoreHorizontal,
   RefreshCw,
   Search,
   Share2,
   Sparkles,
+  X,
 } from 'lucide-react';
 import { AppShell, type SiteQuickAction, type SiteSubNavItem } from '@/components/AppShell';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { DualTrackPrismChart } from '@/components/DualTrackPrismChart';
 import { SessionTimelineDrawer } from '@/components/SessionTimelineDrawer';
+import { ReadyCopyPackCard } from '@/components/site/ReadyCopyPackCard';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, csvExportUrl, formatCompact, formatDuration } from '@/lib/api';
-import { formatBrandSource, localizeTask } from '@/lib/localize-ui';
+import { buildTaskReadyCopyPack, formatBrandSource, localizeTask, renderInlineCode } from '@/lib/localize-ui';
 import type {
   AdGuardSimulation,
   BreakdownRow,
@@ -199,6 +204,21 @@ export default function SiteObservatoryPage({
   const [proofOpen, setProofOpen] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
   const [drawerSession, setDrawerSession] = useState<string | null>(null);
+  const [selectedDrawerTask, setSelectedDrawerTask] = useState<GrowthTaskRow | null>(null);
+  const [markingDrawerTask, setMarkingDrawerTask] = useState(false);
+  const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
+  const headerMoreRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!headerMoreOpen) return;
+    const onOutside = (e: MouseEvent) => {
+      if (headerMoreRef.current && !headerMoreRef.current.contains(e.target as Node)) {
+        setHeaderMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutside);
+    return () => document.removeEventListener('mousedown', onOutside);
+  }, [headerMoreOpen]);
 
   useEffect(() => {
     try {
@@ -463,6 +483,22 @@ export default function SiteObservatoryPage({
     }
   }, []);
 
+  const handleMarkDrawerTaskApplied = async (task: GrowthTaskRow) => {
+    setMarkingDrawerTask(true);
+    try {
+      await apiFetch(`/v1/sites/${siteId}/copilot/tasks/${task.id}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status: 'applied' }),
+      });
+      setSelectedDrawerTask(null);
+      setRefreshTick((n) => n + 1);
+    } catch (err: unknown) {
+      setLoadWarning(err instanceof Error ? err.message : tr('Failed to update task', '更新状态失败'));
+    } finally {
+      setMarkingDrawerTask(false);
+    }
+  };
+
   const filteredPages = useMemo(() => {
     const q = pageFilter.trim().toLowerCase();
     if (!q) return pages;
@@ -581,31 +617,57 @@ export default function SiteObservatoryPage({
           liveOpen ? 'border-[var(--spec-human)] text-[var(--spec-human)]' : ''
         }`}
       >
-        <Activity className={`h-3.5 w-3.5 ${liveOpen ? 'text-[var(--spec-human)]' : 'text-[var(--spec-human)]'}`} />
+        <Activity className="h-3.5 w-3.5 text-[var(--spec-human)]" />
         {tr('Live', '实时流')}
       </button>
-      <button
-        type="button"
-        onClick={() => setPinModalOpen(true)}
-        className="btn-secondary shrink-0 whitespace-nowrap text-[12px]"
-      >
-        <GitCommitHorizontal className="h-3.5 w-3.5 text-[var(--spec-crawler)]" />
-        {tr('Pin Release', '标注发版')}
-      </button>
-      <button
-        type="button"
-        onClick={() => setProofOpen(true)}
-        className="btn-secondary shrink-0 whitespace-nowrap text-[12px]"
-      >
-        <Share2 className="h-3.5 w-3.5" />
-        {tr('Proof Card', '证书卡')}
-      </button>
-      {site?.public_share_enabled && site.public_share_slug && (
-        <Link href={`/live/${site.public_share_slug}`} className="btn-secondary shrink-0 whitespace-nowrap text-[12px]">
-          <ExternalLink className="h-3.5 w-3.5" />
-          {tr('Live Board', '公开页')}
-        </Link>
-      )}
+      <div className="relative" ref={headerMoreRef}>
+        <button
+          type="button"
+          aria-expanded={headerMoreOpen}
+          aria-label={tr('More site actions', '更多操作')}
+          onClick={() => setHeaderMoreOpen((v) => !v)}
+          className="btn-secondary shrink-0 whitespace-nowrap px-2.5 text-[12px]"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+          <span>{tr('More', '更多')}</span>
+        </button>
+        {headerMoreOpen && (
+          <div className="absolute right-0 z-40 mt-2 w-52 space-y-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-1.5 shadow-xl">
+            <button
+              type="button"
+              onClick={() => {
+                setHeaderMoreOpen(false);
+                setPinModalOpen(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-inset)]"
+            >
+              <GitCommitHorizontal className="h-3.5 w-3.5 text-[var(--spec-crawler)]" />
+              {tr('Pin Release Tag', '标注新发版')}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setHeaderMoreOpen(false);
+                setProofOpen(true);
+              }}
+              className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-inset)]"
+            >
+              <Share2 className="h-3.5 w-3.5 text-[var(--spec-human)]" />
+              {tr('Optical Proof Card', '战报证书卡')}
+            </button>
+            {site?.public_share_enabled && site.public_share_slug && (
+              <Link
+                href={`/live/${site.public_share_slug}`}
+                onClick={() => setHeaderMoreOpen(false)}
+                className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12.5px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-inset)]"
+              >
+                <ExternalLink className="h-3.5 w-3.5 text-[var(--ink-secondary)]" />
+                {tr('Public Live Board', '打开公开数据页')}
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 
@@ -673,8 +735,22 @@ export default function SiteObservatoryPage({
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
                   <AnimatedNumber value={overview?.clean_uv ?? 0} />
                 </div>
-                <div className="mt-0.5">
-                  <DeltaBadge value={overview?.delta_clean_uv_pct} />
+                <div className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--ink-muted)]">
+                  {(overview?.delta_clean_uv_pct ?? 0) !== 0 ? (
+                    <DeltaBadge value={overview?.delta_clean_uv_pct} />
+                  ) : dim === 'source' && breakdown.some((b) => b.key !== '(direct)') ? (
+                    <span>
+                      {breakdown
+                        .filter((b) => b.key !== '(direct)')
+                        .slice(0, 2)
+                        .map((b) => `${formatBrandSource(b.key, lang).replace(/\.(com|org|net)$/i, '')} ${b.clean_uv}`)
+                        .join(' · ')}
+                    </span>
+                  ) : (
+                    <span>
+                      {formatCompact(overview?.sessions ?? 0)} {tr('visits', '次访问')}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="p-3.5">
@@ -682,8 +758,16 @@ export default function SiteObservatoryPage({
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold">
                   <AnimatedNumber value={overview?.purity_pct ?? 100} format="percent" />
                 </div>
-                <div className="mt-0.5">
-                  <DeltaBadge value={overview?.delta_purity_pts} unit="pt" />
+                <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
+                  {(overview?.delta_purity_pts ?? 0) !== 0 ? (
+                    <DeltaBadge value={overview?.delta_purity_pts} unit="pt" />
+                  ) : (
+                    <span>
+                      {tr('Blocked', '已拦')}{' '}
+                      {formatCompact((overview?.bot_pv ?? 0) + (overview?.suspect_pv ?? 0))}{' '}
+                      {tr('bots', '异常请求')}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="p-3.5">
@@ -751,8 +835,14 @@ export default function SiteObservatoryPage({
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold text-[var(--spec-crawler)]">
                   <AnimatedNumber value={overview?.edge_ai_crawls ?? 0} />
                 </div>
-                <div className="mt-0.5">
-                  <DeltaBadge value={overview?.delta_ai_crawls_pct} />
+                <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
+                  {(overview?.delta_ai_crawls_pct ?? 0) !== 0 ? (
+                    <DeltaBadge value={overview?.delta_ai_crawls_pct} />
+                  ) : (
+                    <span>
+                      {overview?.ai_ref_visits ?? 0} {tr('AI visits', '次 AI 引流')}
+                    </span>
+                  )}
                 </div>
               </div>
               <div className="p-3.5">
@@ -847,6 +937,14 @@ export default function SiteObservatoryPage({
                         )}
                       </div>
                       <div className="flex items-center justify-between gap-2 pt-1">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedDrawerTask(t)}
+                          className="inline-flex items-center gap-1 rounded border border-[var(--spec-human)]/40 bg-[var(--spec-human-soft)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--spec-human)] hover:bg-[var(--spec-human-soft)]/80"
+                        >
+                          {tr('How to fix & copy', '看改法与文案')}
+                          <ArrowRight className="h-3 w-3" />
+                        </button>
                         {t.ai_prompt ? (
                           <button
                             type="button"
@@ -855,25 +953,18 @@ export default function SiteObservatoryPage({
                               setCopiedPromptId(t.id);
                               setTimeout(() => setCopiedPromptId(''), 1600);
                             }}
-                            className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink-primary)] hover:border-[var(--spec-human)]"
+                            className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                           >
                             {copiedPromptId === t.id ? (
                               <Check className="h-3 w-3 text-[var(--spec-human)]" />
                             ) : (
-                              <Sparkles className="h-3 w-3 text-[var(--spec-human)]" />
+                              <Copy className="h-3 w-3" />
                             )}
-                            {copiedPromptId === t.id ? tr('Copied ✓', '已复制 ✓') : tr('Copy AI Fix', '复制给 AI 修')}
+                            {copiedPromptId === t.id ? tr('Copied ✓', '已复制 ✓') : tr('AI Fix', 'AI 修')}
                           </button>
                         ) : (
                           <span />
                         )}
-                        <button
-                          type="button"
-                          onClick={() => selectPrimaryTab('actions')}
-                          className="text-[11.5px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                        >
-                          {tr('Details →', '详情 →')}
-                        </button>
                       </div>
                     </div>
                     );
@@ -1188,7 +1279,7 @@ export default function SiteObservatoryPage({
         )}
 
         {/* VIEW 4: FUNNELS & REVENUE */}
-        {!liveOpen && tab === 'revenue' && <SiteFunnelsTab siteId={siteId} period={period} />}
+        {!liveOpen && tab === 'revenue' && <SiteFunnelsTab siteId={siteId} period={period} pages={pages} />}
 
         {/* VIEW 5: DEFENSE & SETUP */}
         {!liveOpen && tab === 'ops' && site && (
@@ -1279,6 +1370,116 @@ export default function SiteObservatoryPage({
           conversionRate={overview.conversion_rate}
         />
       )}
+
+      {selectedDrawerTask && site && (() => {
+        const loc = localizeTask(selectedDrawerTask, lang);
+        const pack = buildTaskReadyCopyPack(selectedDrawerTask, site, lang);
+        return (
+          <div
+            className="fixed inset-0 z-50 flex justify-end bg-black/55 backdrop-blur-[2px]"
+            onClick={() => setSelectedDrawerTask(null)}
+          >
+            <div
+              role="dialog"
+              aria-label={loc.title}
+              className="flex h-full w-full max-w-xl flex-col overflow-hidden border-l border-[var(--border-hairline)] bg-[var(--bg-surface)] shadow-2xl"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex items-center gap-2 text-[11px]">
+                    <span className="rounded bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono font-bold text-[var(--spec-human)]">
+                      {selectedDrawerTask.priority}
+                    </span>
+                    <span className="truncate font-mono text-[var(--ink-muted)]">{selectedDrawerTask.target_path}</span>
+                  </div>
+                  <h3 className="text-[16px] font-semibold text-[var(--ink-primary)]">{loc.title}</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedDrawerTask(null)}
+                  aria-label={tr('Close drawer', '关闭抽屉')}
+                  className="rounded-md border border-[var(--border-hairline)] p-1.5 text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="flex-1 space-y-4 overflow-y-auto p-5 text-[13px]">
+                <p className="leading-relaxed text-[var(--ink-secondary)]">{loc.summary}</p>
+                {loc.expectedImpact && (
+                  <div className="rounded-md border border-cyan-500/25 bg-[var(--spec-crawler-soft)]/50 px-3.5 py-2 text-[12px] font-medium text-[var(--spec-crawler)]">
+                    {tr('Expected benefit', '预期收益')}: {loc.expectedImpact}
+                  </div>
+                )}
+
+                {pack ? (
+                  <ReadyCopyPackCard pack={pack} aiPrompt={selectedDrawerTask.ai_prompt} />
+                ) : (
+                  <div className="space-y-3">
+                    {loc.steps.length > 0 && (
+                      <ul className="space-y-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5 text-[12.5px] text-[var(--ink-secondary)]">
+                        {loc.steps.map((step, idx) => (
+                          <li key={idx} className="flex items-start gap-2">
+                            <span className="shrink-0 font-mono text-[11px] font-bold text-[var(--spec-human)]">{idx + 1}.</span>
+                            <span className="break-words">{renderInlineCode(step)}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {selectedDrawerTask.ai_prompt && (
+                      <div className="space-y-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[12px] font-semibold text-[var(--ink-primary)]">
+                            {tr('AI Coding Prompt', 'AI 自动修改提示词')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(selectedDrawerTask.ai_prompt);
+                              setCopiedPromptId(`drawer-${selectedDrawerTask.id}`);
+                              setTimeout(() => setCopiedPromptId(''), 1600);
+                            }}
+                            className="btn-primary px-2.5 py-1 text-[11.5px]"
+                          >
+                            {copiedPromptId === `drawer-${selectedDrawerTask.id}` ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
+                            {copiedPromptId === `drawer-${selectedDrawerTask.id}` ? tr('Copied ✓', '已复制 ✓') : tr('Copy Prompt', '复制指令')}
+                          </button>
+                        </div>
+                        <pre className="whitespace-pre-wrap break-words rounded bg-[#040A14] p-3 font-mono text-[11.5px] text-[#D8EAE7]">
+                          {selectedDrawerTask.ai_prompt}
+                        </pre>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-inset)] px-5 py-3.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedDrawerTask(null);
+                    selectPrimaryTab('actions');
+                  }}
+                  className="text-[12.5px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                >
+                  {tr('Open Full Growth Plan →', '前往全部行动清单 →')}
+                </button>
+                <button
+                  type="button"
+                  disabled={markingDrawerTask}
+                  onClick={() => handleMarkDrawerTaskApplied(selectedDrawerTask)}
+                  className="btn-primary text-[12.5px]"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  {markingDrawerTask ? tr('Saving...', '提交中...') : tr('Mark I Fixed This', '标记我已改完')}
+                </button>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </AppShell>
   );
 }

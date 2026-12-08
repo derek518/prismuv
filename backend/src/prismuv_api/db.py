@@ -71,6 +71,33 @@ def generate_edge_secret() -> str:
     return f"pve_{secrets.token_hex(16)}"
 
 
+_SEARCH_ENGINE_NOISE_HOSTS = {
+    "google.com",
+    "bing.com",
+    "duckduckgo.com",
+    "yahoo.com",
+    "search.yahoo.com",
+    "baidu.com",
+    "yandex.com",
+    "yandex.ru",
+    "perplexity.ai",
+    "chatgpt.com",
+    "openai.com",
+    "claude.ai",
+}
+
+
+def _is_search_engine_noise(domain: str) -> bool:
+    d = str(domain or "").strip().lower().removeprefix("www.")
+    if not d:
+        return True
+    if d in _SEARCH_ENGINE_NOISE_HOSTS:
+        return True
+    if d.startswith("google.") or d.startswith("search.google.") or ".google." in d:
+        return True
+    return False
+
+
 def resolve_period(period: str, interval: str | None = None) -> tuple[datetime, datetime, datetime, datetime, str]:
     key = period if period in _ALLOWED_PERIODS else "7d"
     delta, default_interval = _ALLOWED_PERIODS[key]
@@ -761,6 +788,9 @@ class PrismRepository:
                     "purity_pct": 100.0,
                     "edge_ai_crawls": 0,
                     "open_js_errors": 0,
+                    "gsc_impressions_28d": 0,
+                    "gsc_clicks_28d": 0,
+                    "open_tasks_count": 0,
                 },
                 "sites": [],
             }
@@ -794,7 +824,8 @@ class PrismRepository:
             goal_rows = conn.execute(
                 """
                 SELECT e.site_id,
-                       COUNT(*)::int AS conversions
+                       COUNT(*)::int AS conversions,
+                       COUNT(DISTINCT e.visitor_id)::int AS goal_visitors
                 FROM events e
                 JOIN sites s ON s.site_id = e.site_id
                 WHERE e.site_id = ANY(%s) AND e.ts >= %s AND e.ts <= %s
@@ -803,7 +834,61 @@ class PrismRepository:
                 """,
                 (site_ids, start, end),
             ).fetchall()
-            goal_map = {r["site_id"]: int(r["conversions"]) for r in goal_rows}
+            goal_map = {
+                r["site_id"]: (
+                    int(r.get("conversions") or 0),
+                    int(r.get("goal_visitors") or r.get("conversions") or 0),
+                )
+                for r in goal_rows
+            }
+
+            gsc_conn_rows = conn.execute(
+                "SELECT site_id FROM gsc_connections WHERE site_id = ANY(%s)",
+                (site_ids,),
+            ).fetchall()
+            gsc_connected_set = {r["site_id"] for r in gsc_conn_rows}
+
+            gsc_agg_rows = conn.execute(
+                """
+                SELECT site_id,
+                       COALESCE(SUM(impressions), 0)::int AS impressions,
+                       COALESCE(SUM(clicks), 0)::int AS clicks,
+                       COUNT(*) FILTER (WHERE position > 0 AND position <= 10)::int AS top10_queries
+                FROM gsc_query_metrics
+                WHERE site_id = ANY(%s) AND window_days = 28
+                GROUP BY site_id
+                """,
+                (site_ids,),
+            ).fetchall()
+            gsc_map = {r["site_id"]: r for r in gsc_agg_rows}
+
+            task_rows = conn.execute(
+                """
+                SELECT site_id, priority, title, target_path
+                FROM growth_recommendations
+                WHERE site_id = ANY(%s) AND status = 'open'
+                ORDER BY
+                    CASE priority WHEN 'P0' THEN 0 WHEN 'P1' THEN 1 ELSE 2 END,
+                    updated_at DESC,
+                    created_at DESC
+                """,
+                (site_ids,),
+            ).fetchall()
+            task_summary_map: dict[str, dict[str, Any]] = {}
+            for tr in task_rows:
+                sid_t = tr["site_id"]
+                bucket = task_summary_map.setdefault(
+                    sid_t,
+                    {
+                        "open_tasks_count": 0,
+                        "p0_tasks_count": 0,
+                        "top_task_title": tr.get("title"),
+                        "top_task_path": tr.get("target_path"),
+                    },
+                )
+                bucket["open_tasks_count"] += 1
+                if tr.get("priority") == "P0":
+                    bucket["p0_tasks_count"] += 1
 
             crawl_rows = conn.execute(
                 """
@@ -853,6 +938,9 @@ class PrismRepository:
         total_clean_pv = 0
         total_crawls = 0
         total_errors = 0
+        total_gsc_impr = 0
+        total_gsc_clicks = 0
+        total_open_tasks = 0
 
         for s in sites:
             sid = s["site_id"]
@@ -864,19 +952,30 @@ class PrismRepository:
             bot_pv = int(ev.get("bot_pv") or 0)
             clean_uv = int(ev.get("clean_uv") or 0)
             purity = round((clean_pv / raw_pv) * 100.0, 1) if raw_pv > 0 else 100.0
-            convs = goal_map.get(sid, 0)
-            conv_rate = round((convs / clean_uv) * 100.0, 1) if clean_uv > 0 else 0.0
+            convs, goal_visitors = goal_map.get(sid, (0, 0))
+            conv_rate = round(min(100.0, (goal_visitors / clean_uv) * 100.0), 1) if clean_uv > 0 else 0.0
             crawls = crawl_map.get(sid, 0)
             open_errs = err_map.get(sid, 0)
             internal_pv = int(ev.get("internal_ref_pv") or 0)
             ext_share = round(((clean_pv - internal_pv) / clean_pv) * 100.0, 1) if clean_pv > 0 else 100.0
             site_spark = [spark_by_site.get(sid, {}).get(d, 0) for d in spark_days]
+            gsc_row = gsc_map.get(sid) or {}
+            gsc_impr = int(gsc_row.get("impressions") or 0)
+            gsc_clicks = int(gsc_row.get("clicks") or 0)
+            gsc_top10 = int(gsc_row.get("top10_queries") or 0)
+            gsc_conn = sid in gsc_connected_set
+            t_info = task_summary_map.get(sid) or {}
+            open_tasks = int(t_info.get("open_tasks_count") or 0)
+            p0_tasks = int(t_info.get("p0_tasks_count") or 0)
 
             total_clean_uv += clean_uv
             total_raw_pv += raw_pv
             total_clean_pv += clean_pv
             total_crawls += crawls
             total_errors += open_errs
+            total_gsc_impr += gsc_impr
+            total_gsc_clicks += gsc_clicks
+            total_open_tasks += open_tasks
 
             out_sites.append(
                 {
@@ -902,6 +1001,14 @@ class PrismRepository:
                     "external_share_pct": ext_share,
                     "sparkline": site_spark,
                     "last_event_at": ev["last_event_at"].isoformat() if ev.get("last_event_at") else None,
+                    "gsc_connected": gsc_conn,
+                    "gsc_impressions_28d": gsc_impr,
+                    "gsc_clicks_28d": gsc_clicks,
+                    "gsc_top10_queries": gsc_top10,
+                    "open_tasks_count": open_tasks,
+                    "p0_tasks_count": p0_tasks,
+                    "top_task_title": t_info.get("top_task_title"),
+                    "top_task_path": t_info.get("top_task_path"),
                 }
             )
 
@@ -915,6 +1022,9 @@ class PrismRepository:
                 "purity_pct": weighted_purity,
                 "edge_ai_crawls": total_crawls,
                 "open_js_errors": total_errors,
+                "gsc_impressions_28d": total_gsc_impr,
+                "gsc_clicks_28d": total_gsc_clicks,
+                "open_tasks_count": total_open_tasks,
             },
             "sites": out_sites,
         }
@@ -4939,18 +5049,24 @@ class PrismRepository:
         comp_prompts: dict[str, list[str]] = {}
         tp_counter: Counter[str] = Counter()
         tp_prompts: dict[str, list[str]] = {}
-        for m in checked_monitors:
-            p_str = m["prompt"]
-            for dom in m.get("last_competitor_domains") or []:
-                comp_counter[dom] += 1
-                comp_prompts.setdefault(dom, [])
-                if p_str not in comp_prompts[dom]:
-                    comp_prompts[dom].append(p_str)
-            for dom in m.get("last_third_party_sources") or []:
-                tp_counter[dom] += 1
-                tp_prompts.setdefault(dom, [])
-                if p_str not in tp_prompts[dom]:
-                    tp_prompts[dom].append(p_str)
+        for m in monitors:
+            filtered_comps = [
+                dom for dom in (m.get("last_competitor_domains") or [])
+                if not _is_search_engine_noise(dom)
+            ]
+            m["last_competitor_domains"] = filtered_comps
+            if m.get("last_checked_at"):
+                p_str = m["prompt"]
+                for dom in filtered_comps:
+                    comp_counter[dom] += 1
+                    comp_prompts.setdefault(dom, [])
+                    if p_str not in comp_prompts[dom]:
+                        comp_prompts[dom].append(p_str)
+                for dom in m.get("last_third_party_sources") or []:
+                    tp_counter[dom] += 1
+                    tp_prompts.setdefault(dom, [])
+                    if p_str not in tp_prompts[dom]:
+                        tp_prompts[dom].append(p_str)
 
         return {
             "site_id": site_id,

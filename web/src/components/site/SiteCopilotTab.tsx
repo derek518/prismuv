@@ -14,8 +14,9 @@ import {
   XCircle,
 } from 'lucide-react';
 import { ConfirmActionButton } from '@/components/ConfirmActionButton';
+import { ReadyCopyPackCard } from '@/components/site/ReadyCopyPackCard';
 import { apiFetch, formatRelativeTime } from '@/lib/api';
-import { localizeTask, renderInlineCode } from '@/lib/localize-ui';
+import { buildTaskReadyCopyPack, getObservationState, localizeTask, renderInlineCode } from '@/lib/localize-ui';
 import { useI18n } from '@/components/I18nProvider';
 import type {
   CopilotAssetsResponse,
@@ -62,7 +63,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
     dismissed: 0,
   });
   const [metrics, setMetrics] = useState<CopilotCurrentMetrics | null>(null);
-  const [filter, setFilter] = useState<StatusFilter>('all');
+  const [filter, setFilter] = useState<StatusFilter>('open');
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
   const [generatingAssets, setGeneratingAssets] = useState(false);
@@ -72,7 +73,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
   const [assetTab, setAssetTab] = useState<AssetTab>('llms_txt');
   const [expandedSnippets, setExpandedSnippets] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState('');
-  const [releaseTagInput, setReleaseTagInput] = useState('');
+  const [initialLoaded, setInitialLoaded] = useState(false);
 
   const syncSummary = useCallback(
     (nextSummary: CopilotTasksResponse['summary'], latestTasks?: GrowthTaskRow[]) => {
@@ -90,6 +91,12 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
       setTasks(res.tasks || []);
       syncSummary(res.summary, res.tasks || []);
       setMetrics(res.current_metrics);
+      if (!initialLoaded) {
+        if (res.summary.open === 0 && res.summary.applied > 0) {
+          setFilter('applied');
+        }
+        setInitialLoaded(true);
+      }
     } catch (e: unknown) {
       setErrorMsg(e instanceof Error ? e.message : tr('Failed to load Copilot tasks', '加载增长任务失败'));
     } finally {
@@ -122,6 +129,12 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
       setTasks(res.tasks || []);
       syncSummary(res.summary, res.tasks || []);
       setMetrics(res.current_metrics);
+      if (!initialLoaded) {
+        if (res.summary.open === 0 && res.summary.applied > 0) {
+          setFilter('applied');
+        }
+        setInitialLoaded(true);
+      }
       setNotice(
         tr(
           `Synced ${res.gsc_synced_rows} GSC queries, audited ${res.keywords_checked} keyword matches & refreshed ${res.generated_count} actionable recommendations.`,
@@ -160,7 +173,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
           method: 'PATCH',
           body: JSON.stringify({
             status: nextStatus,
-            applied_release_tag: nextStatus === 'applied' ? releaseTagInput.trim() || null : null,
+            applied_release_tag: null,
           }),
         }
       );
@@ -222,7 +235,12 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
             </p>
           </div>
           <div className="flex max-w-full flex-wrap items-center gap-2">
-            <button type="button" onClick={handleScanGenerate} disabled={scanning} className="btn-primary text-[12.5px]">
+            <button
+              type="button"
+              onClick={handleScanGenerate}
+              disabled={scanning}
+              className={summary.open > 0 ? 'btn-secondary text-[12.5px]' : 'btn-primary text-[12.5px]'}
+            >
               <Radar className="h-3.5 w-3.5" />
               {scanning
                 ? tr('Scanning & Building...', '全站体检生成中...')
@@ -345,9 +363,9 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
         <div className="flex max-w-full flex-wrap gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-1 text-[12px]">
           {(
             [
-              ['all', tr(`All (${summary.total})`, `全部 (${summary.total})`)],
               ['open', tr(`Open (${summary.open})`, `待办 (${summary.open})`)],
               ['applied', tr(`Applied (${summary.applied})`, `已应用 (${summary.applied})`)],
+              ['all', tr(`All (${summary.total})`, `全部 (${summary.total})`)],
               ['dismissed', tr(`Dismissed (${summary.dismissed})`, `已忽略 (${summary.dismissed})`)],
             ] as [StatusFilter, string][]
           ).map(([k, label]) => (
@@ -362,18 +380,6 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
               {label}
             </button>
           ))}
-        </div>
-        <div className="flex items-center gap-2 text-[12px]">
-          <label htmlFor="copilot-release-tag" className="text-[var(--ink-muted)]">
-            {tr('Applied release tag:', '应用版本号(可选):')}
-          </label>
-          <input
-            id="copilot-release-tag"
-            value={releaseTagInput}
-            onChange={(e) => setReleaseTagInput(e.target.value)}
-            placeholder={`v${new Date().toISOString().slice(0, 10).replace(/-/g, '.')}`}
-            className="min-h-[34px] w-36 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 font-mono text-[12px] outline-none"
-          />
         </div>
       </div>
 
@@ -402,8 +408,11 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
             const catMeta = CATEGORY_LABEL[task.category] || { en: task.category, zh: task.category };
             const loc = localizeTask(task, lang);
             const snippetOpen = Boolean(expandedSnippets[task.id]);
+            const copyPackOpen = Boolean(expandedSnippets[`copy:${task.id}`]);
+            const copyPack = task.status === 'open' ? buildTaskReadyCopyPack(task, site, lang) : null;
             const isApplied = task.status === 'applied';
             const delta = task.impact_delta;
+            const obsState = isApplied ? getObservationState(task.applied_at, lang) : { isCoolingDown: false, label: '' };
             return (
               <article key={task.id} className="panel min-w-0 overflow-hidden space-y-3.5 p-4 sm:p-5">
                 <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
@@ -446,21 +455,36 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                   </div>
 
                   <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
-                    {task.ai_prompt && (
+                    {copyPack ? (
                       <button
                         type="button"
-                        onClick={() => copyText(`prompt-${task.id}`, task.ai_prompt)}
-                        className="btn-secondary text-[12px]"
+                        onClick={() =>
+                          setExpandedSnippets((prev) => ({ ...prev, [`copy:${task.id}`]: !prev[`copy:${task.id}`] }))
+                        }
+                        className="btn-primary text-[12px]"
                       >
-                        {copiedId === `prompt-${task.id}` ? (
-                          <Check className="h-3.5 w-3.5 text-[var(--spec-human)]" />
-                        ) : (
-                          <Sparkles className="h-3.5 w-3.5 text-[var(--spec-human)]" />
-                        )}
-                        {copiedId === `prompt-${task.id}`
-                          ? tr('Copied Prompt', '已复制指令')
-                          : tr('Copy AI Fix Prompt', '复制给 AI 自动修')}
+                        <Sparkles className="h-3.5 w-3.5" />
+                        {copyPackOpen
+                          ? tr('Hide Copy Pack', '收起直接文案')
+                          : tr('Get Ready Copy', '查看免代码文案')}
                       </button>
+                    ) : (
+                      task.ai_prompt && (
+                        <button
+                          type="button"
+                          onClick={() => copyText(`prompt-${task.id}`, task.ai_prompt)}
+                          className="btn-secondary text-[12px]"
+                        >
+                          {copiedId === `prompt-${task.id}` ? (
+                            <Check className="h-3.5 w-3.5 text-[var(--spec-human)]" />
+                          ) : (
+                            <Sparkles className="h-3.5 w-3.5 text-[var(--spec-human)]" />
+                          )}
+                          {copiedId === `prompt-${task.id}`
+                            ? tr('Copied Prompt', '已复制指令')
+                            : tr('Copy AI Fix Prompt', '复制给 AI 自动修')}
+                        </button>
+                      )
                     )}
 
                     {task.status === 'open' ? (
@@ -468,9 +492,9 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                         <button
                           type="button"
                           onClick={() => handleStatusChange(task, 'applied')}
-                          className="btn-primary text-[12px]"
+                          className="btn-secondary text-[12px]"
                         >
-                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          <CheckCircle2 className="h-3.5 w-3.5 text-[var(--spec-human)]" />
                           {tr('Mark Applied', '标记已修改')}
                         </button>
                         <button
@@ -501,6 +525,11 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                     />
                   </div>
                 </div>
+
+                {/* Expandable Ready-to-Paste CMS Copy + Developer AI Prompt */}
+                {copyPackOpen && copyPack && (
+                  <ReadyCopyPackCard pack={copyPack} aiPrompt={task.ai_prompt} />
+                )}
 
                 {/* Action Steps */}
                 {loc.steps.length > 0 && (
@@ -554,21 +583,27 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                       {tr('Applied', '已执行')} {formatRelativeTime(task.applied_at, lang)}
                       {task.applied_release_tag ? ` (${task.applied_release_tag})` : ''}
                     </span>
-                    <span className="tabular font-mono text-[var(--ink-secondary)]">
-                      Clean UV: {task.baseline_metrics.clean_uv ?? 0} → {metrics?.clean_uv ?? 0}
-                      {delta ? ` (${delta.clean_uv_delta >= 0 ? '+' : ''}${delta.clean_uv_delta})` : ''}
-                    </span>
-                    <span className="tabular font-mono text-[var(--ink-secondary)]">
-                      Conv: {task.baseline_metrics.conversion_rate ?? 0}% → {metrics?.conversion_rate ?? 0}%
-                      {delta ? ` (${delta.conversion_rate_delta >= 0 ? '+' : ''}${delta.conversion_rate_delta}%)` : ''}
-                    </span>
-                    {task.baseline_metrics.geo_score != null && metrics?.geo_score != null && (
-                      <span className="tabular font-mono text-[var(--ink-secondary)]">
-                        GEO: {task.baseline_metrics.geo_score} → {metrics.geo_score}
-                        {delta?.geo_score_delta != null
-                          ? ` (${delta.geo_score_delta >= 0 ? '+' : ''}${delta.geo_score_delta})`
-                          : ''}
-                      </span>
+                    {obsState.isCoolingDown ? (
+                      <span className="text-[12px] text-[var(--ink-secondary)]">{obsState.label}</span>
+                    ) : (
+                      <>
+                        <span className="tabular font-mono text-[var(--ink-secondary)]">
+                          Clean UV: {task.baseline_metrics.clean_uv ?? 0} → {metrics?.clean_uv ?? 0}
+                          {delta ? ` (${delta.clean_uv_delta >= 0 ? '+' : ''}${delta.clean_uv_delta})` : ''}
+                        </span>
+                        <span className="tabular font-mono text-[var(--ink-secondary)]">
+                          Conv: {task.baseline_metrics.conversion_rate ?? 0}% → {metrics?.conversion_rate ?? 0}%
+                          {delta ? ` (${delta.conversion_rate_delta >= 0 ? '+' : ''}${delta.conversion_rate_delta}%)` : ''}
+                        </span>
+                        {task.baseline_metrics.geo_score != null && metrics?.geo_score != null && (
+                          <span className="tabular font-mono text-[var(--ink-secondary)]">
+                            GEO: {task.baseline_metrics.geo_score} → {metrics.geo_score}
+                            {delta?.geo_score_delta != null
+                              ? ` (${delta.geo_score_delta >= 0 ? '+' : ''}${delta.geo_score_delta})`
+                              : ''}
+                          </span>
+                        )}
+                      </>
                     )}
                   </div>
                 )}

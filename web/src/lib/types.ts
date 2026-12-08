@@ -42,6 +42,14 @@ export interface FleetSiteRow extends SiteConfig {
   external_share_pct: number;
   sparkline: number[];
   last_event_at: string | null;
+  gsc_connected?: boolean;
+  gsc_impressions_28d?: number;
+  gsc_clicks_28d?: number;
+  gsc_top10_queries?: number;
+  open_tasks_count?: number;
+  p0_tasks_count?: number;
+  top_task_title?: string | null;
+  top_task_path?: string | null;
 }
 
 export interface FleetOverviewResponse {
@@ -53,6 +61,9 @@ export interface FleetOverviewResponse {
     purity_pct: number;
     edge_ai_crawls: number;
     open_js_errors: number;
+    gsc_impressions_28d?: number;
+    gsc_clicks_28d?: number;
+    open_tasks_count?: number;
   };
   sites: FleetSiteRow[];
 }

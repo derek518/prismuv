@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import {
   Check,
   CheckCircle2,
+  ChevronDown,
   Copy,
   Download,
   Eye,
@@ -304,93 +305,112 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
         </div>
       </div>
 
-      {/* 1. 6-Point Self-Diagnostic + Live Tag Scanner */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <div className="panel space-y-4 p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
-            <div>
-              <h3 className="text-[15.5px] font-semibold">{tr('6-Point Infrastructure Self-Diagnostic', '一键基础设施六维体检')}</h3>
-              <p className="text-[12.5px] text-[var(--ink-secondary)]">
-                {tr('Verifies DB, partition, IVT scoring, GEO classifier, <4KB SDK & handshake.', '校验数据库、月度分区、三层风控、GEO 识别、探针体积及回传握手状态。')}
-              </p>
-            </div>
-            <button type="button" onClick={runSelfTest} disabled={runningTest} className="btn-primary text-[12px]">
-              <PlayCircle className="h-3.5 w-3.5" />
-              {runningTest ? tr('Running...', '检查中...') : tr('Run Self-Test', '运行一键体检')}
-            </button>
-          </div>
-
-          {diagErr && (
-            <div className="rounded-md border border-rose-500/40 bg-[var(--spec-bot-soft)] px-3 py-2 text-[12px] text-[var(--spec-bot)]">
-              {diagErr}
-            </div>
-          )}
-
-          {!selfTest ? (
-            <div className="py-4 text-[13px] text-[var(--ink-muted)]">
-              {tr('Click Run Self-Test to inspect pipeline health live.', '点击上方按钮实时执行全链路健康诊断。')}
-            </div>
-          ) : (
-            <div className="space-y-2">
-              {selfTest.checks.map((c) => (
-                <div
-                  key={c.id}
-                  className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 text-[12.5px]"
-                >
-                  <span className="flex items-center gap-2 font-medium">
-                    {c.passed ? (
-                      <CheckCircle2 className="h-4 w-4 text-[var(--spec-human)]" />
-                    ) : (
-                      <XCircle className="h-4 w-4 text-[var(--spec-bot)]" />
-                    )}
-                    {c.label}
-                  </span>
-                  <span className="font-mono text-[11.5px] text-[var(--ink-muted)]">{c.detail}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="panel space-y-4 p-5">
-          <div className="border-b border-[var(--border-hairline)] pb-3">
+      {/* 1. Live Production Tag Scanner + Collapsible Advanced Infra Self-Test */}
+      <div className="panel space-y-4 p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
+          <div>
             <h3 className="text-[15.5px] font-semibold">{tr('Live Production Tag & SDK Verifier', '线上源码与真实 SDK 探针验真')}</h3>
             <p className="text-[12.5px] text-[var(--ink-secondary)]">
-              {tr('Fetches any live URL server-side, checks script/data-site attributes, and validates the delivered SDK bundle (catches Worker fail_open stubs).', '从服务端拉取目标网页，校验探针标签与 data-site，并实际拉取验证 SDK 文件（自动识别 Worker fail_open 降级空桩）。')}
+              {tr('Fetches any live URL server-side, checks script/data-site attributes, and validates the delivered SDK bundle (catches Worker fail_open stubs).', '贴入任意已上线页面 URL 一键检查安装代码是否正确生效（可自动识别缓存空桩或拦截）。')}
             </p>
           </div>
+          <span className="rounded-full bg-[var(--spec-human-soft)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-human)]">
+            {tr('Step 3 · Verify Live', '第 3 步 · 装好后点此验真')}
+          </span>
+        </div>
 
-          <form onSubmit={runVerifyInstall} className="flex gap-2">
-            <input
-              value={verifyUrl}
-              onChange={(e) => setVerifyUrl(e.target.value)}
-              className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] outline-none"
-            />
-            <button type="submit" disabled={verifying} className="btn-secondary shrink-0 text-[12px]">
-              <Radar className="h-3.5 w-3.5" />
-              {verifying ? tr('Scanning...', '扫描中...') : tr('Verify Tag', '扫描检测')}
-            </button>
-          </form>
+        <form onSubmit={runVerifyInstall} className="flex flex-wrap gap-2">
+          <input
+            value={verifyUrl}
+            onChange={(e) => setVerifyUrl(e.target.value)}
+            className="min-w-[240px] flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] outline-none"
+          />
+          <button type="submit" disabled={verifying} className="btn-primary shrink-0 text-[12px]">
+            <Radar className="h-3.5 w-3.5" />
+            {verifying ? tr('Scanning...', '扫描中...') : tr('Verify Tag', '扫描检测')}
+          </button>
+        </form>
 
-          {verifyRes && (
-            <div className="space-y-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5 text-[12.5px]">
-              <div className="font-semibold text-[var(--ink-primary)]">{verifyRes.message}</div>
-              <div className="grid grid-cols-2 gap-1.5 pt-1 font-mono text-[11.5px] text-[var(--ink-secondary)]">
-                <span>HTTP Status: {verifyRes.status_code}</span>
-                <span>SDK Tag: {verifyRes.has_script ? 'FOUND' : 'MISSING'}</span>
-                <span>data-site: {verifyRes.has_site_attr ? 'MATCHED' : 'MISSING'}</span>
-                <span>
-                  SDK Bundle:{' '}
-                  {verifyRes.sdk_fail_open
-                    ? 'FAIL_OPEN STUB'
-                    : verifyRes.sdk_live
-                      ? `LIVE (HTTP ${verifyRes.sdk_status_code || 200})`
-                      : `UNAVAILABLE (${verifyRes.sdk_status_code || 0})`}
-                </span>
-                <span>Error Queue: {verifyRes.has_error_queue ? 'READY' : 'OPTIONAL'}</span>
-              </div>
+        {verifyRes && (
+          <div className="space-y-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5 text-[12.5px]">
+            <div className="font-semibold text-[var(--ink-primary)]">{verifyRes.message}</div>
+            <div className="grid grid-cols-2 gap-1.5 pt-1 font-mono text-[11.5px] text-[var(--ink-secondary)] sm:grid-cols-5">
+              <span>HTTP: {verifyRes.status_code}</span>
+              <span>SDK Tag: {verifyRes.has_script ? 'FOUND' : 'MISSING'}</span>
+              <span>data-site: {verifyRes.has_site_attr ? 'MATCHED' : 'MISSING'}</span>
+              <span>
+                Bundle:{' '}
+                {verifyRes.sdk_fail_open
+                  ? 'FAIL_OPEN STUB'
+                  : verifyRes.sdk_live
+                    ? `LIVE (${verifyRes.sdk_status_code || 200})`
+                    : `UNAVAILABLE (${verifyRes.sdk_status_code || 0})`}
+              </span>
+              <span>Error Queue: {verifyRes.has_error_queue ? 'READY' : 'OPTIONAL'}</span>
             </div>
-          )}
+          </div>
+        )}
+
+        <details className="group rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)]/50">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 text-[12.5px] font-semibold text-[var(--ink-secondary)] [&::-webkit-details-marker]:hidden">
+            <span>{tr('Advanced Developer Self-Diagnostic (DB / Partitions / IVT)', '高级开发者六维系统自检（数据库 / 分区 / 风控链路）')}</span>
+            <ChevronDown className="h-4 w-4 text-[var(--ink-muted)] transition-transform group-open:rotate-180" />
+          </summary>
+          <div className="space-y-3 border-t border-[var(--border-hairline)] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[12px] text-[var(--ink-muted)]">
+                {tr('Verifies DB, monthly partition, IVT scoring, GEO classifier, <4KB SDK & handshake.', '校验数据库、月度分区、三层风控、GEO 识别、探针体积及回传握手状态。')}
+              </p>
+              <button type="button" onClick={runSelfTest} disabled={runningTest} className="btn-secondary text-[12px]">
+                <PlayCircle className="h-3.5 w-3.5" />
+                {runningTest ? tr('Running...', '检查中...') : tr('Run Self-Test', '运行一键体检')}
+              </button>
+            </div>
+            {diagErr && (
+              <div className="rounded-md border border-rose-500/40 bg-[var(--spec-bot-soft)] px-3 py-2 text-[12px] text-[var(--spec-bot)]">
+                {diagErr}
+              </div>
+            )}
+            {selfTest && (
+              <div className="space-y-2">
+                {selfTest.checks.map((c) => (
+                  <div
+                    key={c.id}
+                    className="flex items-center justify-between rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2 text-[12.5px]"
+                  >
+                    <span className="flex items-center gap-2 font-medium">
+                      {c.passed ? (
+                        <CheckCircle2 className="h-4 w-4 text-[var(--spec-human)]" />
+                      ) : (
+                        <XCircle className="h-4 w-4 text-[var(--spec-bot)]" />
+                      )}
+                      {c.label}
+                    </span>
+                    <span className="font-mono text-[11.5px] text-[var(--ink-muted)]">{c.detail}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </details>
+      </div>
+
+      {/* 3-Step Non-Technical Quick Install Guide */}
+      <div className="panel grid gap-3 p-4 text-[12.5px] sm:grid-cols-3">
+        <div>
+          <div className="font-mono text-[11px] font-bold text-[var(--spec-human)]">STEP 1</div>
+          <div className="mt-0.5 font-semibold text-[var(--ink-primary)]">{tr('Pick Your Website Stack', '1. 选择你的建站平台')}</div>
+          <div className="text-[12px] text-[var(--ink-muted)]">{tr('Standard HTML / WordPress works in 1 click without touching servers.', '常规建站选 1-LINE JS 或 WordPress，无需碰服务器配置。')}</div>
+        </div>
+        <div>
+          <div className="font-mono text-[11px] font-bold text-[var(--spec-crawler)]">STEP 2</div>
+          <div className="mt-0.5 font-semibold text-[var(--ink-primary)]">{tr('Paste Once Into Site Header', '2. 粘贴 1 行脚本到网站页头')}</div>
+          <div className="text-[12px] text-[var(--ink-muted)]">{tr('Zero cookies required; automatically enables analytics, bot guard, and crash alerts.', '免 Cookie 不弹窗，装好即自动开启统计、反爬护盾与报错收集。')}</div>
+        </div>
+        <div>
+          <div className="font-mono text-[11px] font-bold text-[var(--spec-human)]">STEP 3</div>
+          <div className="mt-0.5 font-semibold text-[var(--ink-primary)]">{tr('Click Scan Above to Confirm', '3. 保存发布后点击上方「扫描检测」')}</div>
+          <div className="text-[12px] text-[var(--ink-muted)]">{tr('Takes 2 seconds to verify live delivery on your production URL.', '2 秒即可自动核验线上页面是否已成功上报真实数据。')}</div>
         </div>
       </div>
 

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { ConfirmActionButton } from '@/components/ConfirmActionButton';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
-import { formatEngineLabel } from '@/lib/localize-ui';
+import { formatEngineLabel, isSearchEngineNoiseDomain } from '@/lib/localize-ui';
 import { useI18n } from '@/components/I18nProvider';
 import type { AiVisibilitySummaryResponse, SiteConfig } from '@/lib/types';
 
@@ -163,6 +163,10 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
   const quotas = summary?.quotas;
   const chatgptLocked = Boolean(quotas && !quotas.is_admin && quotas.chatgpt_limit_month === 0);
 
+  const visibleCompetitors = (summary?.top_competitors || []).filter((c) => !isSearchEngineNoiseDomain(c.domain));
+  const visibleThirdParty = summary?.top_third_party_sources || [];
+  const hasAnyOrganicRank = prompts.some((m) => m.last_organic_rank != null);
+
   return (
     <section className="panel space-y-5 overflow-hidden p-5 sm:p-6">
       <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
@@ -228,13 +232,27 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
               : ''}
           </div>
         </div>
-        <div className="p-3.5">
-          <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Google Top-10 Prompts', 'Google 前10占位词')}</div>
-          <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--ink-primary)]">
-            {summary ? `${summary.organic_top10_prompts}/${summary.total_prompts}` : '—'}
+        {hasAnyOrganicRank ? (
+          <div className="p-3.5">
+            <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Google Top-10 Prompts', 'Google 前10占位词')}</div>
+            <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--ink-primary)]">
+              {summary ? `${summary.organic_top10_prompts}/${summary.total_prompts}` : '—'}
+            </div>
+            <div className="text-[11px] text-[var(--ink-muted)]">{tr('Organic pool feeding AI', 'AI 检索候选池')}</div>
           </div>
-          <div className="text-[11px] text-[var(--ink-muted)]">{tr('Organic pool feeding AI', 'AI 检索候选池')}</div>
-        </div>
+        ) : (
+          <div className="p-3.5">
+            <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Cited Authority Sources', 'AI 偏好引用信源')}</div>
+            <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--ink-primary)]">
+              {summary ? visibleThirdParty.length : '—'}
+            </div>
+            <div className="truncate font-mono text-[11px] text-[var(--ink-muted)]">
+              {visibleThirdParty.length > 0
+                ? visibleThirdParty.slice(0, 2).map((s) => s.domain).join(' · ')
+                : tr('GitHub / Reddit / YouTube', 'GitHub / Reddit / YouTube')}
+            </div>
+          </div>
+        )}
         <div className="p-3.5">
           <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('30d AI Referral UV', '30天 AI 真实引流 UV')}</div>
           <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
@@ -335,7 +353,9 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
               <th className="px-4 py-2.5">{tr('Monitored AI Prompt', '监测的买家提问')}</th>
               <th className="whitespace-nowrap px-3 py-2.5 text-center">{tr('AI Box', 'AI 摘要')}</th>
               <th className="whitespace-nowrap px-3 py-2.5 text-center">{tr('Brand / Citation', '品牌提及 / 引用')}</th>
-              <th className="whitespace-nowrap px-3 py-2.5 text-right">{tr('Organic', '自然排名')}</th>
+              {hasAnyOrganicRank && (
+                <th className="whitespace-nowrap px-3 py-2.5 text-right">{tr('Organic', '自然排名')}</th>
+              )}
               <th className="px-3 py-2.5">{tr('Cited Competitors & Authority Sources', '已获引用的竞品与权威平台')}</th>
               <th className="px-3 py-2.5 text-right" />
             </tr>
@@ -343,7 +363,7 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
           <tbody className="divide-y divide-[var(--border-hairline)]">
             {prompts.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-6 text-center text-[var(--ink-muted)]">
+                <td colSpan={hasAnyOrganicRank ? 6 : 5} className="px-4 py-6 text-center text-[var(--ink-muted)]">
                   {tr(
                     'No prompts tracked yet. Click "Auto-Generate Prompts" or add a buyer question above.',
                     '暂无 AI 引用监测词，点击右上角「自动生成高意图提问」或手动输入测试。'
@@ -354,10 +374,16 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
               prompts.map((m) => {
                 const isExpanded = expandedId === m.id;
                 const citedDoms = [
-                  ...(m.last_competitor_domains || []).map((d) => ({ dom: d, kind: 'comp' as const })),
+                  ...(m.last_competitor_domains || [])
+                    .filter((d) => !isSearchEngineNoiseDomain(d))
+                    .map((d) => ({ dom: d, kind: 'comp' as const })),
                   ...(m.last_third_party_sources || []).map((d) => ({ dom: d, kind: 'tp' as const })),
                 ].slice(0, 4);
-                return (
+                const visibleCompetitors = (summary?.top_competitors || []).filter((c) => !isSearchEngineNoiseDomain(c.domain));
+  const visibleThirdParty = summary?.top_third_party_sources || [];
+  const hasAnyOrganicRank = prompts.some((m) => m.last_organic_rank != null);
+
+  return (
                   <React.Fragment key={m.id}>
                     <tr className="hover:bg-[var(--bg-inset)]/40">
                       <td className="px-4 py-2.5">
@@ -403,9 +429,11 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
                           </span>
                         )}
                       </td>
-                      <td className="tabular px-3 py-2.5 text-right font-mono">
-                        {m.last_organic_rank ? `#${m.last_organic_rank}` : '—'}
-                      </td>
+                      {hasAnyOrganicRank && (
+                        <td className="tabular px-3 py-2.5 text-right font-mono">
+                          {m.last_organic_rank ? `#${m.last_organic_rank}` : '—'}
+                        </td>
+                      )}
                       <td className="px-3 py-2.5">
                         <div className="flex flex-wrap gap-1">
                           {citedDoms.length === 0 ? (
@@ -459,7 +487,7 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
                     </tr>
                     {isExpanded && m.last_answer_excerpt && (
                       <tr className="bg-[var(--bg-inset)]/60">
-                        <td colSpan={6} className="space-y-2 px-4 py-3 text-[12px]">
+                        <td colSpan={hasAnyOrganicRank ? 6 : 5} className="space-y-2 px-4 py-3 text-[12px]">
                           <div className="font-semibold text-[var(--ink-secondary)]">
                             {tr('Captured AI Answer / Top SERP Excerpt:', '抓取到的 AI 回答 / 摘要片段：')}
                           </div>
@@ -491,17 +519,19 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
       </div>
 
       {/* Top Cited Competitors & Third-Party Authority Sources */}
-      {summary && (summary.top_competitors.length > 0 || summary.top_third_party_sources.length > 0) && (
+      {summary && (visibleCompetitors.length > 0 || visibleThirdParty.length > 0) && (
         <div className="grid gap-4 md:grid-cols-2">
           <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)]/40 p-3.5">
             <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-              {tr('Top Cited Competitors in Answers', 'AI 答案高频引用竞品域名')}
+              {tr('Top Cited Competitors in Answers', 'AI 答案高频引用同类竞品')}
             </div>
             <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {summary.top_competitors.length === 0 ? (
-                <span className="text-[12px] text-[var(--ink-muted)]">—</span>
+              {visibleCompetitors.length === 0 ? (
+                <span className="text-[12px] text-[var(--ink-muted)]">
+                  {tr('No direct peer competitors cited in this batch yet (search portals filtered).', '暂未检测到直接同类竞品被引用（已自动过滤 Google/Bing 跳转域名）。')}
+                </span>
               ) : (
-                summary.top_competitors.map((c) => (
+                visibleCompetitors.map((c) => (
                   <span
                     key={c.domain}
                     className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 font-mono text-[11.5px]"
@@ -518,12 +548,12 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
               {tr('3rd-Party Authority Domains (Reddit / G2 / GitHub)', '高权重第三方声誉源 (建议重点布局)')}
             </div>
             <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {summary.top_third_party_sources.length === 0 ? (
+              {visibleThirdParty.length === 0 ? (
                 <span className="text-[12px] text-[var(--ink-muted)]">
                   {tr('None detected in current batch yet.', '当前批次暂未命中第三方社区信源。')}
                 </span>
               ) : (
-                summary.top_third_party_sources.map((s) => (
+                visibleThirdParty.map((s) => (
                   <span
                     key={s.domain}
                     className="rounded bg-[var(--spec-crawler-soft)] px-2.5 py-1 font-mono text-[11.5px] text-[var(--spec-crawler)]"

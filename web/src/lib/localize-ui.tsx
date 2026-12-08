@@ -1,5 +1,5 @@
 import React from 'react';
-import type { GrowthTaskRow } from '@/lib/types';
+import type { GrowthTaskRow, SiteConfig } from '@/lib/types';
 
 export function renderInlineCode(text: string): React.ReactNode {
   if (!text || !text.includes('`')) return text;
@@ -230,4 +230,205 @@ export function localizeTask(
     expectedImpact: task.expected_impact,
     steps: task.action_steps || [],
   };
+}
+
+export function formatAdGuardMode(mode: string, lang: 'en' | 'zh'): string {
+  switch ((mode || '').toLowerCase()) {
+    case 'shadow':
+      return lang === 'zh' ? '影子审计' : 'Shadow';
+    case 'loose':
+      return lang === 'zh' ? '宽松防护' : 'Loose';
+    case 'balanced':
+      return lang === 'zh' ? '均衡防护' : 'Balanced';
+    case 'strict':
+      return lang === 'zh' ? '严格防护' : 'Strict';
+    case 'off':
+      return lang === 'zh' ? '已关闭' : 'Off';
+    default:
+      return mode;
+  }
+}
+
+const SEARCH_ENGINE_NOISE = new Set([
+  'google.com',
+  'bing.com',
+  'duckduckgo.com',
+  'yahoo.com',
+  'search.yahoo.com',
+  'baidu.com',
+  'yandex.com',
+  'yandex.ru',
+  'perplexity.ai',
+  'chatgpt.com',
+  'openai.com',
+  'claude.ai',
+]);
+
+export function isSearchEngineNoiseDomain(dom: string): boolean {
+  const clean = (dom || '').trim().toLowerCase().replace(/^www\./, '');
+  if (!clean) return true;
+  if (SEARCH_ENGINE_NOISE.has(clean)) return true;
+  if (clean.startsWith('google.') || clean.startsWith('search.google.') || clean.includes('.google.')) {
+    return true;
+  }
+  return false;
+}
+
+export function getObservationState(
+  appliedAt: string | null | undefined,
+  lang: 'en' | 'zh'
+): { isCoolingDown: boolean; label: string } {
+  if (!appliedAt) {
+    return {
+      isCoolingDown: true,
+      label: lang === 'zh' ? '观测采集中（建议 7 天后对比真实流量增量）' : 'Observing impact (auto-evaluates after 7 days)',
+    };
+  }
+  const ts = new Date(appliedAt).getTime();
+  const hrs = Number.isFinite(ts) ? (Date.now() - ts) / 3_600_000 : 0;
+  if (hrs < 72) {
+    return {
+      isCoolingDown: true,
+      label:
+        lang === 'zh'
+          ? '观测采集中（建议 7 天后验收 Google 曝光与 UV 增量）'
+          : 'Observing impact (evaluates Google & UV lift after 7 days)',
+    };
+  }
+  return { isCoolingDown: false, label: '' };
+}
+
+export interface ReadyCopyPack {
+  keyword: string;
+  path: string;
+  title: string;
+  metaDescription: string;
+  h1: string;
+  faqs: { q: string; a: string }[];
+  cmsSteps: string[];
+  fullBundleText: string;
+}
+
+function smartTitleCase(phrase: string): string {
+  const minor = new Set(['a', 'an', 'and', 'as', 'at', 'by', 'for', 'in', 'of', 'on', 'or', 'the', 'to', 'via', 'with', 'y', 'de', 'da', 'do', 'et', 'pour']);
+  const words = phrase.trim().split(/\s+/).filter(Boolean);
+  return words
+    .map((w, idx) => {
+      const low = w.toLowerCase();
+      if (idx > 0 && idx < words.length - 1 && minor.has(low)) return low;
+      return w.charAt(0).toUpperCase() + w.slice(1);
+    })
+    .join(' ');
+}
+
+export function buildReadyCopyPack(opts: {
+  siteName: string;
+  host: string;
+  path: string;
+  keyword: string;
+  extraKeywords?: string[];
+  missingTokens?: string[];
+  presetQuestions?: string[];
+  lang: 'en' | 'zh';
+}): ReadyCopyPack {
+  const cleanKw = (opts.keyword || 'online tool').trim();
+  const capped = smartTitleCase(cleanKw);
+  const brand = (opts.siteName || opts.host || 'Site').trim();
+  const cleanPath = opts.path || '/';
+  const extras = (opts.extraKeywords || []).filter((e) => e.trim().toLowerCase() !== cleanKw.toLowerCase()).slice(0, 2);
+
+  const hasFreeWord = /\b(free|online|no signup|instant|gratis|gratuit|kostenlos)\b/i.test(cleanKw);
+  const titleCore = hasFreeWord ? capped : `${capped} — Free Online Tool`;
+  const rawTitle = `${titleCore} | ${brand}`;
+  const title = rawTitle.length <= 64 ? rawTitle : `${capped} | ${brand}`;
+
+  const extraClause = extras.length > 0 ? ` Supports ${extras.join(' and ')} directly in your browser.` : ' Fast, privacy-friendly, and mobile-ready.';
+  const rawMeta = `Try ${cleanKw} free with ${brand} — instant results right in your browser with no signup required.${extraClause}`;
+  const metaDescription = rawMeta.length <= 158 ? rawMeta : `${rawMeta.slice(0, 155).replace(/\s+\S*$/, '')}...`;
+
+  const h1 = hasFreeWord ? capped : `Free Online ${capped}`;
+
+  const faq1Q =
+    opts.presetQuestions?.[0] ||
+    `How do I use ${cleanKw} online without signing up?`;
+  const faq1A = `Open ${brand}${cleanPath === '/' ? '' : ` (${cleanPath})`} in any desktop or mobile browser, enter your inputs, and get instant results with zero account setup or downloads.`;
+
+  const faq2Q =
+    opts.presetQuestions?.[1] ||
+    `Is ${brand}'s ${cleanKw} completely free to use?`;
+  const faq2A = `Yes. ${brand} keeps ${cleanKw} 100% free with unlimited runs and browser-local privacy—no login walls or hidden paywalls.`;
+
+  const faqs = [
+    { q: faq1Q, a: faq1A },
+    { q: faq2Q, a: faq2A },
+  ];
+
+  const cmsSteps =
+    opts.lang === 'zh'
+      ? [
+          `打开你网站后台（WordPress / Shopify / Webflow 等）对应页面 ${cleanPath} 的「SEO 设置」，替换「SEO 标题 (Title)」与「页面摘要 (Meta Description)」。`,
+          `把页面最顶上的主大字标题（H1）微调为「${h1}」，确保读者 1 秒看懂能做什么。`,
+          `在页面底部正文区加一个简短的「常见问题 (FAQ)」，直接粘入下方 2 组问答后点击保存发布即可。`,
+        ]
+      : [
+          `Open page SEO settings for ${cleanPath} in your CMS (WordPress / Shopify / Webflow) and paste the SEO Title & Meta Description below.`,
+          `Update the main top headline (H1) to "${h1}" so visitors immediately see the exact solution.`,
+          `Paste the 2 short Q&A items into an FAQ block near the bottom of the page and publish.`,
+        ];
+
+  const fullBundleText = [
+    `Page / 页面路径: ${cleanPath}`,
+    `SEO Title: ${title}`,
+    `Meta Description: ${metaDescription}`,
+    `H1 Headline: ${h1}`,
+    '',
+    `FAQ 1 Q: ${faq1Q}`,
+    `FAQ 1 A: ${faq1A}`,
+    '',
+    `FAQ 2 Q: ${faq2Q}`,
+    `FAQ 2 A: ${faq2A}`,
+  ].join('\n');
+
+  return {
+    keyword: cleanKw,
+    path: cleanPath,
+    title,
+    metaDescription,
+    h1,
+    faqs,
+    cmsSteps,
+    fullBundleText,
+  };
+}
+
+export function buildTaskReadyCopyPack(
+  task: GrowthTaskRow,
+  site: SiteConfig,
+  lang: 'en' | 'zh'
+): ReadyCopyPack | null {
+  if (!['content_gap', 'seo_quick_win', 'ai_citation_gap'].includes(task.category)) {
+    return null;
+  }
+  const ev = (task.evidence || {}) as Record<string, unknown>;
+  const host = (site.domains?.[0] || site.site_id).replace(/^https?:\/\//, '').split('/')[0];
+  let kw = String(ev.keyword || ev.query || '').trim();
+  const questions = Array.isArray(ev.questions) ? (ev.questions as string[]).filter(Boolean) : [];
+  const uncited = Array.isArray(ev.uncited_prompts) ? (ev.uncited_prompts as string[]).filter(Boolean) : [];
+  if (!kw && uncited.length > 0) {
+    kw = uncited[0];
+  }
+  if (!kw && questions.length > 0) {
+    kw = (task.target_path || '/').replace(/^\//, '').replace(/[-/]+/g, ' ').trim() || site.name;
+  }
+  if (!kw) return null;
+  const missTokens = Array.isArray(ev.missing_tokens) ? (ev.missing_tokens as string[]).filter(Boolean) : [];
+  return buildReadyCopyPack({
+    siteName: site.name,
+    host,
+    path: task.target_path || '/',
+    keyword: kw,
+    missingTokens: missTokens,
+    presetQuestions: questions.length > 0 ? questions.slice(0, 2) : uncited.slice(0, 2),
+    lang,
+  });
 }

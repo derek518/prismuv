@@ -21,9 +21,11 @@ import {
   Wrench,
 } from 'lucide-react';
 import { ConfirmActionButton } from '@/components/ConfirmActionButton';
+import { ReadyCopyPackCard } from '@/components/site/ReadyCopyPackCard';
 import { SearchGeoTrendChart } from '@/components/site/SearchGeoTrendChart';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
+import { buildReadyCopyPack } from '@/lib/localize-ui';
 import type {
   GscQueryRow,
   GscSummary,
@@ -115,6 +117,9 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
   const host = (site.domains?.[0] || site.site_id).replace(/^https?:\/\//, '').split('/')[0];
 
   const [focusBucket, setFocusBucket] = useState<FocusBucket>('opportunities');
+  const [oppViewMode, setOppViewMode] = useState<'by_page' | 'by_query'>('by_page');
+  const [showAllOppPages, setShowAllOppPages] = useState(false);
+  const [showAllOppQueries, setShowAllOppQueries] = useState(false);
   const [allSubTab, setAllSubTab] = useState<'tracked' | 'gsc'>('tracked');
   const [bucketInitialized, setBucketInitialized] = useState(false);
 
@@ -503,6 +508,61 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
     [gscQueries]
   );
 
+  const pageOpportunityGroups = useMemo(() => {
+    const byPath = new Map<
+      string,
+      {
+        path: string;
+        queries: GscQueryRow[];
+        totalImpressions: number;
+        totalClicks: number;
+        bestPosition: number;
+        highPriorityCount: number;
+        topQuery: GscQueryRow;
+      }
+    >();
+    for (const q of opportunityQueries) {
+      const p = normalizePagePath(q.page || '/');
+      const isHigh =
+        q.quick_win ||
+        q.opportunity_tier === 'strike_zone' ||
+        q.opportunity_tier === 'low_ctr' ||
+        q.opportunity_tier === 'rising' ||
+        (q.position > 0 && q.position <= 35 && q.impressions >= 3);
+      const existing = byPath.get(p);
+      if (!existing) {
+        byPath.set(p, {
+          path: p,
+          queries: [q],
+          totalImpressions: q.impressions || 0,
+          totalClicks: q.clicks || 0,
+          bestPosition: q.position > 0 ? q.position : 999,
+          highPriorityCount: isHigh ? 1 : 0,
+          topQuery: q,
+        });
+      } else {
+        existing.queries.push(q);
+        existing.totalImpressions += q.impressions || 0;
+        existing.totalClicks += q.clicks || 0;
+        if (q.position > 0 && q.position < existing.bestPosition) existing.bestPosition = q.position;
+        if (isHigh) existing.highPriorityCount += 1;
+        if ((q.impressions || 0) > (existing.topQuery.impressions || 0)) existing.topQuery = q;
+      }
+    }
+    return Array.from(byPath.values())
+      .map((g) => {
+        const sortedQ = [...g.queries].sort((a, b) => (b.impressions || 0) - (a.impressions || 0));
+        return { ...g, queries: sortedQ, topQuery: sortedQ[0] || g.topQuery };
+      })
+      .sort((a, b) => {
+        const ha = a.highPriorityCount > 0 ? 1 : 0;
+        const hb = b.highPriorityCount > 0 ? 1 : 0;
+        if (hb !== ha) return hb - ha;
+        if (b.totalImpressions !== a.totalImpressions) return b.totalImpressions - a.totalImpressions;
+        return a.bestPosition - b.bestPosition;
+      });
+  }, [opportunityQueries]);
+
   // Low-fit pages requiring topical Title/H1/Schema alignment (<70 match score), worst first
   const lowFitKeywords = useMemo(() => {
     const qLower = searchTerm.trim().toLowerCase();
@@ -785,7 +845,7 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
             <span>{kwNotice}</span>
             {onOpenActions && (
               <button type="button" onClick={onOpenActions} className="inline-flex items-center gap-1 font-semibold underline">
-                {tr('Open Growth Plan ->', '查看行动清单 ->')}
+                {tr('Open Growth Plan →', '查看行动清单 →')}
               </button>
             )}
           </div>
@@ -945,137 +1005,250 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
 
         {/* BUCKET 1: GSC PAGE-1 OPPORTUNITIES */}
         {focusBucket === 'opportunities' && (
-          <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)]">
-            <table className="w-full min-w-[680px] text-left text-[13px]">
-              <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-                <tr>
-                  <th className="px-4 py-2.5">{tr('Real Google Search Query & Page', '真实搜索词与着陆页')}</th>
-                  <th className="px-3 py-2.5">{tr('Opportunity', '机会诊断')}</th>
-                  <th className="px-3 py-2.5 text-right">{tr('Pos', '排名')}</th>
-                  <th className="px-3 py-2.5 text-right">{tr('Impr / Clicks', '曝光 / 点击')}</th>
-                  <th className="px-3 py-2.5 text-right">{tr('Next Action', '下一步怎么干')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {opportunityQueries.length === 0 ? (
-                  <tr>
-                    <td colSpan={5} className="px-4 py-8 text-center text-[var(--ink-muted)]">
-                      {intelStatus?.gsc.connected
-                        ? tr(
-                            'No Search Console impressions synced yet. Click "Free One-Click Refresh" above or give Google a few days after indexing.',
-                            '暂未拉取到 Google 曝光词。点击上方「一键刷新曝光与体检」，或等待新页面被 Google 收录曝光。'
-                          )
-                        : tr(
-                            'Connect Google Search Console above to unlock real Google queries sorted by closest Page-1 opportunities.',
-                            '先点击右上角「连接 Google Search Console」，系统会自动按「最容易冲首页/高曝光低点击」排序展示真实增长机会。'
-                          )}
-                    </td>
-                  </tr>
-                ) : (
-                  opportunityQueries.slice(0, 60).map((q, idx) => {
-                    const rowKey = `opp:${q.query}:${q.page}:${idx}`;
-                    const isOpen = expandedRowKey === rowKey;
-                    const badge = getTierBadge(q);
-                    const alreadyTracked = trackedKeySet.has(q.query.trim().toLowerCase());
-                    const pagePath = normalizePagePath(q.page || '/');
-                    return (
-                      <React.Fragment key={rowKey}>
-                        <tr className="hover:bg-[var(--bg-inset)]/50">
-                          <td className="px-4 py-3">
-                            <div className="font-semibold text-[var(--ink-primary)]">{q.query}</div>
-                            <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">{pagePath}</div>
-                          </td>
-                          <td className="px-3 py-3">
-                            <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
+          <div className="space-y-3">
+            {opportunityQueries.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[12px]">
+                <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5">
+                  <button
+                    type="button"
+                    onClick={() => setOppViewMode('by_page')}
+                    className={`rounded px-3 py-1 font-medium transition-colors ${
+                      oppViewMode === 'by_page'
+                        ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    {tr(`Group by Landing Page (${pageOpportunityGroups.length} pages)`, `按着陆页合并改 (${pageOpportunityGroups.length} 页)`)}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setOppViewMode('by_query')}
+                    className={`rounded px-3 py-1 font-medium transition-colors ${
+                      oppViewMode === 'by_query'
+                        ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    {tr(`Individual Queries (${opportunityQueries.length})`, `按单个搜索词 (${opportunityQueries.length})`)}
+                  </button>
+                </div>
+                <span className="text-[11.5px] text-[var(--ink-muted)]">
+                  {oppViewMode === 'by_page'
+                    ? tr('Bundles multiple search terms hitting the same URL so you edit once per page.', '自动把命中同一页面的多个搜索词打包合并，改一次页面同时撬动整批词。')
+                    : tr('Sorted closest to Page 1 first.', '按最容易冲上首页前 3 名排序。')}
+                </span>
+              </div>
+            )}
+
+            {opportunityQueries.length === 0 ? (
+              <div className="rounded-lg border border-[var(--border-hairline)] px-4 py-8 text-center text-[13px] text-[var(--ink-muted)]">
+                {intelStatus?.gsc.connected
+                  ? tr(
+                      'No Search Console impressions synced yet. Click "Free One-Click Refresh" above or give Google a few days after indexing.',
+                      '暂未拉取到 Google 曝光词。点击上方「一键刷新曝光与体检」，或等待新页面被 Google 收录曝光。'
+                    )
+                  : tr(
+                      'Connect Google Search Console above to unlock real Google queries sorted by closest Page-1 opportunities.',
+                      '先点击右上角「连接 Google Search Console」，系统会自动按「最容易冲首页/高曝光低点击」排序展示真实增长机会。'
+                    )}
+              </div>
+            ) : oppViewMode === 'by_page' ? (
+              <div className="space-y-3">
+                {(showAllOppPages ? pageOpportunityGroups : pageOpportunityGroups.slice(0, 10)).map((group) => {
+                  const rowKey = `page:${group.path}`;
+                  const isOpen = expandedRowKey === rowKey;
+                  const badge = getTierBadge(group.topQuery);
+                  const copyPack = isOpen
+                    ? buildReadyCopyPack({
+                        siteName: site.name,
+                        host,
+                        path: group.path,
+                        keyword: group.topQuery.query,
+                        extraKeywords: group.queries.slice(1, 3).map((q) => q.query),
+                        lang,
+                      })
+                    : null;
+                  const bundledPrompt = `Optimize ${host}${group.path} for its top Google Search Console queries: ${group.queries
+                    .slice(0, 4)
+                    .map((q) => `"${q.query}" (#${q.position}, ${q.impressions} impr)`)
+                    .join(', ')}. Align <title>, <h1>, opening copy, and add 2-3 concise FAQs with FAQPage JSON-LD.`;
+                  return (
+                    <div key={group.path} className="overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                      <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-mono text-[13.5px] font-semibold text-[var(--ink-primary)]">{group.path}</span>
+                            <span className={`inline-flex rounded-full border px-2 py-0.5 text-[10.5px] font-semibold ${badge.cls}`}>
                               {badge.label}
                             </span>
-                          </td>
-                          <td className="tabular px-3 py-3 text-right font-mono font-bold text-[var(--ink-primary)]">
-                            #{q.position}
-                          </td>
-                          <td className="tabular px-3 py-3 text-right font-mono">
-                            <span className="font-semibold text-[var(--ink-primary)]">{formatCompact(q.impressions)}</span>
-                            <span className="mx-1 text-[var(--ink-muted)]">/</span>
-                            <span className="text-[var(--spec-human)]">{formatCompact(q.clicks)}</span>
-                            <div className="text-[10.5px] text-[var(--ink-muted)]">{q.ctr_pct}% CTR</div>
-                          </td>
-                          <td className="px-3 py-3 text-right">
-                            <div className="inline-flex items-center gap-1.5">
-                              {alreadyTracked ? (
-                                <span className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-[var(--spec-human)]">
-                                  <Check className="h-3 w-3" />
-                                  {tr('Tracked', '已追踪')}
-                                </span>
-                              ) : (
-                                <button
-                                  type="button"
-                                  onClick={() => trackFromGscQuery(q)}
-                                  className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-1 text-[11.5px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
-                                >
-                                  + {tr('Track', '追踪')}
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setExpandedRowKey(isOpen ? '' : rowKey)}
-                                className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--spec-human)] hover:border-[var(--spec-human)]"
+                            <span className="rounded bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-secondary)]">
+                              {tr(`${group.queries.length} queries`, `汇聚 ${group.queries.length} 个曝光词`)}
+                            </span>
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            {group.queries.slice(0, 3).map((q) => (
+                              <span
+                                key={`${group.path}-${q.query}`}
+                                className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-0.5 text-[11.5px] text-[var(--ink-secondary)]"
                               >
-                                {tr('How to boost', '怎么优化')}
-                                {isOpen ? <ChevronUp className="h-3 w-3" /> : <ArrowRight className="h-3 w-3" />}
-                              </button>
+                                {q.query} <span className="font-mono text-[var(--ink-muted)]">#{q.position} · {q.impressions}展</span>
+                              </span>
+                            ))}
+                            {group.queries.length > 3 && (
+                              <span className="px-1 py-0.5 text-[11.5px] text-[var(--ink-muted)]">
+                                +{group.queries.length - 3}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-4">
+                          <div className="text-right font-mono text-[12px]">
+                            <div className="font-semibold text-[var(--ink-primary)]">
+                              {formatCompact(group.totalImpressions)} {tr('impr', '展示')} ·{' '}
+                              <span className="text-[var(--spec-human)]">{formatCompact(group.totalClicks)} {tr('clk', '点击')}</span>
                             </div>
-                          </td>
-                        </tr>
-                        {isOpen && (
-                          <tr className="bg-[var(--bg-inset)]/70">
-                            <td colSpan={5} className="px-4 py-3.5">
-                              <div className="flex flex-wrap items-start justify-between gap-4">
-                                <div className="max-w-2xl space-y-1.5 text-[12.5px] text-[var(--ink-secondary)]">
-                                  <div className="font-semibold text-[var(--ink-primary)]">
-                                    {tr(
-                                      `Action plan to push "${q.query}" on ${pagePath} (now #${q.position}, ${q.impressions} impr):`,
-                                      `「${q.query}」页面（${pagePath}）冲刺首页具体改法：`
-                                    )}
-                                  </div>
-                                  <ol className="list-decimal space-y-1 pl-4">
-                                    <li>
-                                      {tr(
-                                        `Make sure "${q.query}" appears naturally near the front of <title>, <h1>, and opening copy.`,
-                                        `检查该页面的 <title> 与 <h1> 首屏文案，确保自然包含「${q.query}」直白表达。`
-                                      )}
-                                    </li>
-                                    <li>
-                                      {tr(
-                                        'Add 2–3 concise FAQs solving real follow-up questions + standalone FAQPage JSON-LD.',
-                                        '正文底部增加 2–3 个针对真实用户追问的 FAQ 折叠项，并同步写入 FAQPage JSON-LD。'
-                                      )}
-                                    </li>
-                                    <li>
-                                      {tr(
-                                        'Link to this page cleanly from your homepage hub or related high-traffic tools.',
-                                        '从站点首页目录或相关高流量页面补充内链锚文本指向该路径。'
-                                      )}
-                                    </li>
-                                  </ol>
-                                </div>
-                                <button
-                                  type="button"
-                                  onClick={() => copyPrompt(rowKey, buildQueryAiPrompt(host, q))}
-                                  className="btn-primary shrink-0 text-[12px]"
-                                >
-                                  {copiedId === rowKey ? <Check className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
-                                  {copiedId === rowKey ? tr('Copied Prompt ✓', '已复制指令 ✓') : tr('Copy AI Fix Prompt', '复制给 AI 自动优化')}
-                                </button>
-                              </div>
-                            </td>
-                          </tr>
-                        )}
-                      </React.Fragment>
-                    );
-                  })
+                            <div className="text-[11px] text-[var(--ink-muted)]">
+                              {tr('Best rank', '最佳排名')} #{group.bestPosition === 999 ? '—' : group.bestPosition}
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setExpandedRowKey(isOpen ? '' : rowKey)}
+                            className="btn-primary px-3 py-1.5 text-[12px]"
+                          >
+                            {isOpen ? tr('Hide Copy', '收起方案') : tr('How to Fix', '怎么改')}
+                            {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+                          </button>
+                        </div>
+                      </div>
+                      {isOpen && copyPack && (
+                        <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-inset)]/40 p-4">
+                          <ReadyCopyPackCard pack={copyPack} aiPrompt={bundledPrompt} />
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+                {pageOpportunityGroups.length > 10 && (
+                  <div className="flex justify-center pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllOppPages((v) => !v)}
+                      className="btn-secondary text-[12px]"
+                    >
+                      {showAllOppPages
+                        ? tr('Show Top 10 Pages Only', '仅显示前 10 个核心页面')
+                        : tr(`Show All ${pageOpportunityGroups.length} Landing Pages`, `展开全部 ${pageOpportunityGroups.length} 个曝光页面`)}
+                    </button>
+                  </div>
                 )}
-              </tbody>
-            </table>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)]">
+                  <table className="w-full min-w-[680px] text-left text-[13px]">
+                    <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                      <tr>
+                        <th className="px-4 py-2.5">{tr('Real Google Search Query & Page', '真实搜索词与着陆页')}</th>
+                        <th className="px-3 py-2.5">{tr('Opportunity', '机会诊断')}</th>
+                        <th className="px-3 py-2.5 text-right">{tr('Pos', '排名')}</th>
+                        <th className="px-3 py-2.5 text-right">{tr('Impr / Clicks', '曝光 / 点击')}</th>
+                        <th className="px-3 py-2.5 text-right">{tr('Next Action', '下一步怎么干')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--border-hairline)]">
+                      {(showAllOppQueries ? opportunityQueries : opportunityQueries.slice(0, 15)).map((q, idx) => {
+                        const rowKey = `opp:${q.query}:${q.page}:${idx}`;
+                        const isOpen = expandedRowKey === rowKey;
+                        const badge = getTierBadge(q);
+                        const alreadyTracked = trackedKeySet.has(q.query.trim().toLowerCase());
+                        const pagePath = normalizePagePath(q.page || '/');
+                        const copyPack = isOpen
+                          ? buildReadyCopyPack({
+                              siteName: site.name,
+                              host,
+                              path: pagePath,
+                              keyword: q.query,
+                              lang,
+                            })
+                          : null;
+                        return (
+                          <React.Fragment key={rowKey}>
+                            <tr className="hover:bg-[var(--bg-inset)]/50">
+                              <td className="px-4 py-3">
+                                <div className="font-semibold text-[var(--ink-primary)]">{q.query}</div>
+                                <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">{pagePath}</div>
+                              </td>
+                              <td className="px-3 py-3">
+                                <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
+                                  {badge.label}
+                                </span>
+                              </td>
+                              <td className="tabular px-3 py-3 text-right font-mono font-bold text-[var(--ink-primary)]">
+                                #{q.position}
+                              </td>
+                              <td className="tabular px-3 py-3 text-right font-mono">
+                                <span className="font-semibold text-[var(--ink-primary)]">{formatCompact(q.impressions)}</span>
+                                <span className="mx-1 text-[var(--ink-muted)]">/</span>
+                                <span className="text-[var(--spec-human)]">{formatCompact(q.clicks)}</span>
+                                <div className="text-[10.5px] text-[var(--ink-muted)]">{q.ctr_pct}% CTR</div>
+                              </td>
+                              <td className="px-3 py-3 text-right">
+                                <div className="inline-flex items-center gap-1.5">
+                                  {alreadyTracked ? (
+                                    <span className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-[var(--spec-human)]">
+                                      <Check className="h-3 w-3" />
+                                      {tr('Tracked', '已追踪')}
+                                    </span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      onClick={() => trackFromGscQuery(q)}
+                                      className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-1 text-[11.5px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                                    >
+                                      + {tr('Track', '追踪')}
+                                    </button>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => setExpandedRowKey(isOpen ? '' : rowKey)}
+                                    className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--spec-human)] hover:border-[var(--spec-human)]"
+                                  >
+                                    {tr('How to boost', '怎么优化')}
+                                    {isOpen ? <ChevronUp className="h-3 w-3" /> : <ArrowRight className="h-3 w-3" />}
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                            {isOpen && copyPack && (
+                              <tr className="bg-[var(--bg-inset)]/40">
+                                <td colSpan={5} className="px-4 py-3.5">
+                                  <ReadyCopyPackCard pack={copyPack} aiPrompt={buildQueryAiPrompt(host, q)} />
+                                </td>
+                              </tr>
+                            )}
+                          </React.Fragment>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+                {opportunityQueries.length > 15 && (
+                  <div className="flex justify-center">
+                    <button
+                      type="button"
+                      onClick={() => setShowAllOppQueries((v) => !v)}
+                      className="btn-secondary text-[12px]"
+                    >
+                      {showAllOppQueries
+                        ? tr('Show Top 15 Only', '收起仅看前 15 个重点词')
+                        : tr(`Load All ${opportunityQueries.length} Queries`, `展开查看全部 ${opportunityQueries.length} 个词`)}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
 
