@@ -1073,37 +1073,111 @@ def inspect_page_schemas(url: str) -> dict[str, Any]:
     return analyze_html_schemas(resp.text, url=final_url, http_status=int(resp.status_code))
 
 
-def _zone_match(keyword_lower: str, tokens: list[str], text: str) -> bool:
+_DOUBLE_CONSONANT_STRIP_CHARS = set("bdgmnprt")
+
+
+def _token_stem(token: str) -> str:
+    """Safely strip common English inflections while keeping >= 4 char stems."""
+    t = (token or "").strip().lower()
+    if len(t) <= 4:
+        return t
+    stem = t
+    if stem.endswith("ies") and len(stem) > 5:
+        stem = stem[:-3] + "y"
+    elif stem.endswith("ing") and len(stem) > 6:
+        stem = stem[:-3]
+    elif stem.endswith("ers") and len(stem) > 5:
+        stem = stem[:-3]
+    elif stem.endswith("ors") and len(stem) > 5:
+        stem = stem[:-3]
+    elif stem.endswith("er") and len(stem) > 4:
+        stem = stem[:-2]
+    elif stem.endswith("or") and len(stem) > 4:
+        stem = stem[:-2]
+    elif stem.endswith("ed") and len(stem) > 4:
+        stem = stem[:-2]
+    elif stem.endswith("s") and not stem.endswith("ss") and len(stem) > 4:
+        stem = stem[:-1]
+
+    if (
+        len(stem) >= 5
+        and stem[-1] == stem[-2]
+        and stem[-1] in _DOUBLE_CONSONANT_STRIP_CHARS
+    ):
+        stem = stem[:-1]
+
+    return stem if len(stem) >= 4 else t
+
+
+def _token_match_weight(token: str, hay: str) -> float:
+    if not token or not hay:
+        return 0.0
+    if token in hay:
+        return 1.0
+    stem = _token_stem(token)
+    if stem != token and len(stem) >= 4 and re.search(rf"(?<![a-z0-9]){re.escape(stem)}", hay):
+        return 0.85
+    return 0.0
+
+
+def _zone_coverage(keyword_lower: str, tokens: list[str], text: str) -> float:
     hay = (text or "").lower()
     if not hay:
-        return False
-    if keyword_lower in hay:
-        return True
+        return 0.0
+    if keyword_lower and keyword_lower in hay:
+        return 1.0
     if not tokens:
-        return False
-    hits = sum(1 for t in tokens if t in hay)
-    return hits / len(tokens) >= 0.75
+        return 0.0
+    weights = [_token_match_weight(t, hay) for t in tokens]
+    matched_count = sum(1 for w in weights if w > 0.0)
+    ratio = sum(weights) / len(tokens)
+    if ratio >= 0.75:
+        return 1.0
+    if ratio >= 0.50 and matched_count >= 2:
+        return 0.5
+    return 0.0
 
 
 def evaluate_keyword_on_page(keyword: str, parsed_html: dict[str, Any]) -> dict[str, Any]:
     kw_lower = keyword.strip().lower()
     tokens = [t for t in _WORD_RE.findall(kw_lower) if len(t) >= 2]
 
-    in_title = _zone_match(kw_lower, tokens, parsed_html.get("title", ""))
-    in_h1 = _zone_match(kw_lower, tokens, " ".join(parsed_html.get("h1s") or []))
-    in_meta = _zone_match(kw_lower, tokens, parsed_html.get("meta_description", ""))
-    in_headings = _zone_match(kw_lower, tokens, " ".join((parsed_html.get("h2s") or []) + (parsed_html.get("h3s") or [])))
-    in_body = _zone_match(kw_lower, tokens, parsed_html.get("body_text", ""))
-    in_schema = _zone_match(kw_lower, tokens, parsed_html.get("json_ld_raw", ""))
+    title_text = parsed_html.get("title", "") or ""
+    h1_text = " ".join(parsed_html.get("h1s") or [])
+    meta_text = parsed_html.get("meta_description", "") or ""
+    headings_text = " ".join((parsed_html.get("h2s") or []) + (parsed_html.get("h3s") or []))
+    body_text = parsed_html.get("body_text", "") or ""
+    schema_text = parsed_html.get("json_ld_raw", "") or ""
 
-    score = (
-        (30 if in_title else 0)
-        + (25 if in_h1 else 0)
-        + (15 if in_meta else 0)
-        + (15 if in_headings else 0)
-        + (10 if in_body else 0)
-        + (5 if in_schema else 0)
+    title_cov = _zone_coverage(kw_lower, tokens, title_text)
+    h1_cov = _zone_coverage(kw_lower, tokens, h1_text)
+    meta_cov = _zone_coverage(kw_lower, tokens, meta_text)
+    headings_cov = _zone_coverage(kw_lower, tokens, headings_text)
+    body_cov = _zone_coverage(kw_lower, tokens, body_text)
+    schema_cov = _zone_coverage(kw_lower, tokens, schema_text)
+
+    in_title = title_cov >= 1.0
+    in_h1 = h1_cov >= 1.0
+    in_meta = meta_cov >= 1.0
+    in_headings = headings_cov >= 1.0
+    in_body = body_cov >= 1.0
+    in_schema = schema_cov >= 1.0
+
+    score = int(
+        round(
+            30 * title_cov
+            + 25 * h1_cov
+            + 15 * meta_cov
+            + 15 * headings_cov
+            + 10 * body_cov
+            + 5 * schema_cov
+        )
     )
+
+    title_and_h1_hay = f"{title_text} {h1_text}".lower()
+    missing_tokens = [
+        t for t in tokens if _token_match_weight(t, title_and_h1_hay) == 0.0
+    ][:4]
 
     missing: list[str] = []
     if not in_title:
@@ -1121,6 +1195,11 @@ def evaluate_keyword_on_page(keyword: str, parsed_html: dict[str, Any]) -> dict[
         suggestion = "Strong alignment across title, H1, metadata, and structured schema."
     elif score == 0:
         suggestion = f"Keyword not found in SSR HTML; add '{keyword}' cleanly to title, H1, and intro copy."
+    elif score < 70 and missing_tokens:
+        suggestion = (
+            f"Include missing modifier term(s) ({', '.join(missing_tokens)}) alongside '{keyword}' "
+            f"in {', '.join(missing[:3]) or 'title/H1'} to match exact user search intent."
+        )
     else:
         suggestion = f"Add '{keyword}' naturally into {', '.join(missing[:3])} to strengthen ranking & AI relevance."
 
@@ -1132,6 +1211,7 @@ def evaluate_keyword_on_page(keyword: str, parsed_html: dict[str, Any]) -> dict[
         "in_headings": in_headings,
         "in_body": in_body,
         "in_schema": in_schema,
+        "missing_tokens": missing_tokens,
         "suggestion": suggestion,
     }
 

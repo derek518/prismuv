@@ -99,7 +99,9 @@ function buildKeywordAiPrompt(host: string, kw: SiteKeywordRow): string {
   if (!sig.in_meta) miss.push('meta description');
   if (!sig.in_schema) miss.push('JSON-LD schema');
   const missTxt = miss.length ? ` Missing signals: ${miss.join(', ')}.` : '';
-  return `Optimize SSR SEO & GEO copy on ${host}${kw.target_path || '/'} for target keyword "${kw.keyword}" (currently ${kw.last_match_score ?? 'unscored'}/100 fit).${missTxt} Include the exact phrase naturally in <title>, <h1>, opening paragraph, and add 2–3 visible FAQs + matching FAQPage JSON-LD without keyword stuffing.`;
+  const missTokens = Array.isArray(sig.missing_tokens) ? sig.missing_tokens.filter(Boolean) : [];
+  const tokenTxt = missTokens.length ? ` Missing modifier term(s): ${missTokens.join(', ')}.` : '';
+  return `Optimize SSR SEO & GEO copy on ${host}${kw.target_path || '/'} for target keyword "${kw.keyword}" (currently ${kw.last_match_score ?? 'unscored'}/100 fit).${missTxt}${tokenTxt} Include the exact phrase naturally in <title>, <h1>, opening paragraph, and add 2–3 visible FAQs + matching FAQPage JSON-LD without keyword stuffing.`;
 }
 
 function buildQueryAiPrompt(host: string, q: GscQueryRow): string {
@@ -1055,6 +1057,9 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                     const rowKey = `fix:${k.id}`;
                     const isOpen = expandedRowKey === rowKey;
                     const missBadges = missingSignalLabels(k, tr);
+                    const missTokens = Array.isArray(k.last_signals?.missing_tokens)
+                      ? k.last_signals.missing_tokens.filter(Boolean)
+                      : [];
                     return (
                       <React.Fragment key={k.id}>
                         <tr className="hover:bg-[var(--bg-inset)]/50">
@@ -1069,16 +1074,20 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                           </td>
                           <td className="px-3 py-3">
                             <div className="flex flex-wrap gap-1">
-                              {missBadges.length > 0 ? (
-                                missBadges.map((m) => (
-                                  <span
-                                    key={m}
-                                    className="rounded border border-rose-500/30 bg-[var(--spec-bot-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--spec-bot)]"
-                                  >
-                                    {m}
-                                  </span>
-                                ))
-                              ) : (
+                              {missTokens.length > 0 && (
+                                <span className="rounded border border-amber-500/35 bg-[var(--spec-suspect-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--spec-suspect)]">
+                                  {tr(`Missing term: ${missTokens.join(', ')}`, `缺少词：${missTokens.join(' / ')}`)}
+                                </span>
+                              )}
+                              {missBadges.map((m) => (
+                                <span
+                                  key={m}
+                                  className="rounded border border-rose-500/30 bg-[var(--spec-bot-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--spec-bot)]"
+                                >
+                                  {m}
+                                </span>
+                              ))}
+                              {missBadges.length === 0 && missTokens.length === 0 && (
                                 <span className="text-[12px] text-[var(--ink-secondary)]">
                                   {tr('Needs stronger keyword depth in H2/copy', '正文 H2/段落相关性偏弱')}
                                 </span>
@@ -1117,8 +1126,8 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                                   </div>
                                   <p className="m-0">
                                     {tr(
-                                      `Target page ${k.target_path} is missing "${k.keyword}" across: ${missBadges.join(', ') || 'heading & body density'}. If "${k.keyword}" belongs on this page, update its Title/H1; if it is a separate topic, point it to a dedicated sub-page instead.`,
-                                      `当前落地页 ${k.target_path} 在 ${missBadges.join('、') || '正文相关性'} 中没有清晰覆盖「${k.keyword}」。如果这就是该页核心词，请直接按下面指令修正；如果是长尾分支词，建议新建子页或补充 H2 专题。`
+                                      `Target page ${k.target_path} is missing "${k.keyword}"${missTokens.length ? ` (especially modifier term${missTokens.length > 1 ? 's' : ''}: ${missTokens.join(', ')})` : ''} across: ${missBadges.join(', ') || 'heading & body density'}. If "${k.keyword}" belongs on this page, update its Title/H1; if it is a separate topic, point it to a dedicated sub-page instead.`,
+                                      `当前落地页 ${k.target_path} 在 ${missBadges.join('、') || '正文相关性'} 中没有清晰覆盖「${k.keyword}」${missTokens.length ? `（标题/H1 当前缺少限定词：${missTokens.join(' / ')}）` : ''}。如果这就是该页核心词，请直接按下面指令修正；如果是长尾分支词，建议新建子页或补充 H2 专题。`
                                     )}
                                   </p>
                                 </div>

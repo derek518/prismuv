@@ -477,6 +477,7 @@ export interface SiteKeywordRow {
     in_headings?: boolean;
     in_body?: boolean;
     in_schema?: boolean;
+    missing_tokens?: string[];
     suggestion?: string;
   };
   clean_uv: number;

@@ -4491,6 +4491,59 @@ def test_growth_refresh_and_low_fit_rising_opportunities(tmp_path: Path) -> None
         assert "<title>" in low_fit_task["summary"]
 
 
+def test_evaluate_keyword_on_page_stem_and_partial_credit():
+    from prismuv_api.geo_audit import evaluate_keyword_on_page, parse_html_for_geo
+
+    coin_html = """
+    <html><head>
+      <title>Coin Flip &amp; Virtual Coin Toss — 3D Heads/Tails | NoviDraw</title>
+      <meta name="description" content="Flip a fair virtual coin online in 3D with instant heads or tails stats." />
+      <script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"Coin Flip"}</script>
+    </head><body>
+      <h1>Coin Flip &amp; Virtual Coin Toss</h1>
+      <h2>How this virtual coin flip works</h2>
+      <p>Use our coin flip tool for quick fair 50/50 decisions.</p>
+    </body></html>
+    """
+    coin_parsed = parse_html_for_geo(coin_html)
+    exact_res = evaluate_keyword_on_page("coin flip", coin_parsed)
+    assert exact_res["match_score"] == 100
+    assert exact_res["missing_tokens"] == []
+
+    stem_res = evaluate_keyword_on_page("coin flipper", coin_parsed)
+    assert stem_res["match_score"] >= 75
+
+    pdf_html = """
+    <html><head>
+      <title>Compress PDF File Size Offline Without Uploading | LokaDrop</title>
+      <meta name="description" content="Shrink PDF size locally in your browser without server uploads." />
+      <script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Compress PDF"}</script>
+    </head><body>
+      <h1>Compress PDF</h1>
+      <h2>Offline PDF compression guide</h2>
+      <p>Compress PDF documents privately right inside your browser.</p>
+    </body></html>
+    """
+    pdf_parsed = parse_html_for_geo(pdf_html)
+    partial_res = evaluate_keyword_on_page("compress pdf online", pdf_parsed)
+    assert 30 <= partial_res["match_score"] < 65
+    assert "online" in partial_res["missing_tokens"]
+
+    tax_html = """
+    <html><head>
+      <title>Overtime Tax Calculator 2026</title>
+      <meta name="description" content="Calculate overtime pay after tax." />
+    </head><body>
+      <h1>Overtime Tax Calculator</h1>
+      <h2>Hourly overtime breakdown</h2>
+      <p>Estimate overtime withholding and take-home pay.</p>
+    </body></html>
+    """
+    tax_parsed = parse_html_for_geo(tax_html)
+    mismatch_res = evaluate_keyword_on_page("cds calculator", tax_parsed)
+    assert mismatch_res["match_score"] == 0
+
+
 
 
 

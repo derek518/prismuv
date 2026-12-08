@@ -430,7 +430,13 @@ export function AppShell({
                 >
                   <span>{item.label}</span>
                   {item.badge !== undefined && item.badge !== '' && Number(item.badge) !== 0 && (
-                    <span className="rounded-full bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#FB7185]">
+                    <span
+                      className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                        item.active
+                          ? 'bg-[#04110B]/20 text-[#04110B]'
+                          : 'bg-rose-500/20 text-[#FB7185]'
+                      }`}
+                    >
                       {item.badge}
                     </span>
                   )}
