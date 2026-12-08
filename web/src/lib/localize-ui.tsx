@@ -20,12 +20,18 @@ export function renderInlineCode(text: string): React.ReactNode {
 
 export function formatBrandSource(source: string, lang: 'en' | 'zh' = 'en'): string {
   const s = (source || '').trim();
-  const low = s.toLowerCase();
+  const low = s.toLowerCase().replace(/^www\./, '');
   if (low === 'chatgpt' || low === 'chatgpt.com' || low === 'chat.openai.com') return 'ChatGPT';
   if (low === 'perplexity' || low === 'perplexity.ai') return 'Perplexity';
   if (low === 'claude' || low === 'claude.ai') return 'Claude';
   if (low === 'gemini' || low === 'gemini.google.com') return 'Gemini';
   if (low === 'copilot' || low === 'copilot.microsoft.com') return 'Copilot';
+  if (low === 'google' || low === 'google.com' || low.startsWith('google.')) return 'Google';
+  if (low === 'bing' || low === 'bing.com') return 'Bing';
+  if (low === 'producthunt' || low === 'producthunt.com') return 'Product Hunt';
+  if (low === 'reddit' || low === 'reddit.com') return 'Reddit';
+  if (low === 'github' || low === 'github.com') return 'GitHub';
+  if (low === 'youtube' || low === 'youtube.com') return 'YouTube';
   if (low === '(direct)') return lang === 'zh' ? '(直接访问)' : 'Direct';
   return s;
 }
@@ -139,7 +145,9 @@ export function localizeTask(
   if (task.category === 'ai_citation_gap') {
     const rate = ev.citation_rate_pct ?? 0;
     const prompts = Array.isArray(ev.uncited_prompts) ? (ev.uncited_prompts as string[]) : [];
-    const comps = Array.isArray(ev.top_competitors) ? (ev.top_competitors as string[]) : [];
+    const comps = Array.isArray(ev.top_competitors)
+      ? (ev.top_competitors as string[]).filter((d) => !isSearchEngineNoiseDomain(d))
+      : [];
     const tp = Array.isArray(ev.top_third_party_sources) ? (ev.top_third_party_sources as string[]) : [];
     return {
       title: `拿下 ${prompts.length || ''} 个高意图买家提问的 AI 回答引用（当前引用率 ${rate}%）`.replace('  ', ' '),

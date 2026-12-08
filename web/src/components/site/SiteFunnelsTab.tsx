@@ -41,6 +41,7 @@ export function SiteFunnelsTab({ siteId, period, pages = [] }: SiteFunnelsTabPro
   const [gVal, setGVal] = useState('0');
   const [showNewFunnel, setShowNewFunnel] = useState(false);
   const [showNewGoal, setShowNewGoal] = useState(false);
+  const [fallbackPages, setFallbackPages] = useState<SitePageRow[]>([]);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   const loadMeta = async () => {
@@ -67,7 +68,12 @@ export function SiteFunnelsTab({ siteId, period, pages = [] }: SiteFunnelsTabPro
       setOrigin(window.location.origin);
     } catch {}
     loadMeta().catch(() => {});
-  }, [siteId, period]);
+    if (pages.length === 0) {
+      apiFetch<{ pages: SitePageRow[] }>(`/v1/sites/${siteId}/pages?period=${period}&limit=12`)
+        .then((res) => setFallbackPages(res.pages || []))
+        .catch(() => {});
+    }
+  }, [siteId, period, pages.length]);
 
   const copyText = (k: string, val: string) => {
     navigator.clipboard?.writeText(val);
@@ -188,8 +194,15 @@ export function SiteFunnelsTab({ siteId, period, pages = [] }: SiteFunnelsTabPro
   };
 
   const hasRevenue = connectors.length > 0 || (revSummary?.verified_revenue_usd ?? 0) > 0;
-  const dropoffPages = (pages || [])
-    .filter((p) => p.clean_uv >= 2 && p.conversion_rate === 0 && !/^\/(about|contact|privacy|terms|legal|sitemap)/i.test(p.path))
+  const effectivePages = pages.length > 0 ? pages : fallbackPages;
+  const hasNonRootTraffic = effectivePages.some((p) => p.path !== '/' && p.clean_uv >= 2);
+  const dropoffPages = effectivePages
+    .filter((p) => {
+      if (p.clean_uv < 2 || p.conversion_rate !== 0) return false;
+      if (/^\/(about|contact|privacy|terms|legal|reveal|sitemap)/i.test(p.path)) return false;
+      if (hasNonRootTraffic && p.path === '/') return false;
+      return true;
+    })
     .slice(0, 3);
   const revenueTitle = tr(
     'Verified Payment Revenue Attribution & RPV (Creem / Stripe)',

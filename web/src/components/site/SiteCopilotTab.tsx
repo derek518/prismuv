@@ -404,7 +404,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
         </div>
       ) : (
         <div className="space-y-4">
-          {filteredTasks.map((task) => {
+          {filteredTasks.map((task, idx) => {
             const catMeta = CATEGORY_LABEL[task.category] || { en: task.category, zh: task.category };
             const loc = localizeTask(task, lang);
             const snippetOpen = Boolean(expandedSnippets[task.id]);
@@ -461,7 +461,11 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                         onClick={() =>
                           setExpandedSnippets((prev) => ({ ...prev, [`copy:${task.id}`]: !prev[`copy:${task.id}`] }))
                         }
-                        className="btn-primary text-[12px]"
+                        className={
+                          idx === 0
+                            ? 'btn-primary text-[12px]'
+                            : 'inline-flex items-center gap-1.5 rounded-md border border-[var(--spec-human)]/45 bg-[var(--spec-human-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--spec-human)] transition-colors hover:bg-[var(--spec-human-soft)]/80'
+                        }
                       >
                         <Sparkles className="h-3.5 w-3.5" />
                         {copyPackOpen

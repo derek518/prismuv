@@ -549,10 +549,32 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
         if ((q.impressions || 0) > (existing.topQuery.impressions || 0)) existing.topQuery = q;
       }
     }
+    const tierRank: Record<string, number> = {
+      strike_zone: 0,
+      low_ctr: 1,
+      rising: 2,
+      winning: 3,
+      discovery: 4,
+    };
+    const qTier = (q: GscQueryRow) =>
+      q.opportunity_tier || (q.quick_win ? 'strike_zone' : q.position <= 35 && q.impressions >= 3 ? 'rising' : 'discovery');
+    const pickBestQuery = (list: GscQueryRow[]) => {
+      return [...list].sort((a, b) => {
+        const ra = tierRank[qTier(a)] ?? 4;
+        const rb = tierRank[qTier(b)] ?? 4;
+        if (ra !== rb) return ra - rb;
+        return (b.impressions || 0) - (a.impressions || 0);
+      })[0];
+    };
     return Array.from(byPath.values())
       .map((g) => {
         const sortedQ = [...g.queries].sort((a, b) => (b.impressions || 0) - (a.impressions || 0));
-        return { ...g, queries: sortedQ, topQuery: sortedQ[0] || g.topQuery };
+        return {
+          ...g,
+          queries: sortedQ,
+          topQuery: sortedQ[0] || g.topQuery,
+          bestTierQuery: pickBestQuery(sortedQ) || g.topQuery,
+        };
       })
       .sort((a, b) => {
         const ha = a.highPriorityCount > 0 ? 1 : 0;
@@ -1057,7 +1079,7 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                 {(showAllOppPages ? pageOpportunityGroups : pageOpportunityGroups.slice(0, 10)).map((group) => {
                   const rowKey = `page:${group.path}`;
                   const isOpen = expandedRowKey === rowKey;
-                  const badge = getTierBadge(group.topQuery);
+                  const badge = getTierBadge(group.bestTierQuery);
                   const copyPack = isOpen
                     ? buildReadyCopyPack({
                         siteName: site.name,
@@ -1115,7 +1137,7 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                           <button
                             type="button"
                             onClick={() => setExpandedRowKey(isOpen ? '' : rowKey)}
-                            className="btn-primary px-3 py-1.5 text-[12px]"
+                            className="inline-flex items-center gap-1 rounded-md border border-[var(--spec-human)]/45 bg-[var(--spec-human-soft)] px-3 py-1.5 text-[12px] font-semibold text-[var(--spec-human)] transition-colors hover:bg-[var(--spec-human-soft)]/80"
                           >
                             {isOpen ? tr('Hide Copy', '收起方案') : tr('How to Fix', '怎么改')}
                             {isOpen ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
