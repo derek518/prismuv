@@ -846,10 +846,19 @@ def synthesize_growth_recommendations(
         })
 
     # 7. High-traffic, low-conversion page funnel leak
+    # Directory homepages (`/`) naturally route users to sub-pages before `tool_run_success`,
+    # so suppress root `0% conv` false positives whenever site-wide or sub-page conversions occur.
+    site_conv = float(overview.get("conversion_rate") or 0.0)
+    has_subpage_conv = any(
+        str(pg.get("path") or "/") != "/" and float(pg.get("conversion_rate") or 0.0) > 0.0
+        for pg in pages
+    )
     for p in pages[:10]:
         uv = int(p.get("clean_uv") or 0)
         conv = float(p.get("conversion_rate") or 0.0)
         ppath = str(p.get("path") or "/")
+        if ppath == "/" and (site_conv >= 15.0 or has_subpage_conv):
+            continue
         if uv >= 10 and conv < 15.0:
             tasks.append({
                 "fingerprint": _fp("content_gap", f"conv_leak:{ppath}"),

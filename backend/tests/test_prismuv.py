@@ -4544,6 +4544,38 @@ def test_evaluate_keyword_on_page_stem_and_partial_credit():
     assert mismatch_res["match_score"] == 0
 
 
+def test_copilot_skips_directory_homepage_zero_conv_when_subpages_convert() -> None:
+    from prismuv_api.copilot import synthesize_growth_recommendations
+
+    site = {
+        "site_id": "valocalc-ycanjq",
+        "name": "ValoCalc",
+        "domains": ["valocalc.com"],
+        "adguard_mode": "balanced",
+        "primary_goal_event": "tool_run_success",
+    }
+    tasks = synthesize_growth_recommendations(
+        site,
+        overview={"conversion_rate": 94.1, "raw_pv": 100, "clean_pv": 60, "bot_pv": 0, "suspect_pv": 0},
+        pages=[
+            {"path": "/", "clean_uv": 22, "conversion_rate": 0.0},
+            {"path": "/convert/kg-to-lbs", "clean_uv": 18, "conversion_rate": 88.0},
+            {"path": "/tools/foo", "clean_uv": 12, "conversion_rate": 0.0},
+        ],
+        geo_audits=[],
+        keywords=[],
+        gsc_queries=[],
+        errors=[],
+    )
+    conv_targets = [
+        t["target_path"]
+        for t in tasks
+        if t.get("category") == "content_gap" and "Improve primary CTA" in t.get("title", "")
+    ]
+    assert "/" not in conv_targets
+    assert "/tools/foo" in conv_targets
+
+
 
 
 
