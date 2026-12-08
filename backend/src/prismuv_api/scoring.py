@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any
@@ -15,6 +16,7 @@ FLAG_ZERO_INTERACT = 0x0020
 FLAG_HONEYPOT = 0x0040
 FLAG_SCREEN_MISMATCH = 0x0080
 FLAG_CLUSTER_BLOCK = 0x0100
+FLAG_FAKE_CRAWLER = 0x0200
 
 SIGNAL_LABELS: list[tuple[int, str]] = [
     (FLAG_WEBDRIVER, "navigator.webdriver=true"),
@@ -26,6 +28,7 @@ SIGNAL_LABELS: list[tuple[int, str]] = [
     (FLAG_HONEYPOT, "Honeypot trap triggered"),
     (FLAG_SCREEN_MISMATCH, "Screen / viewport contradiction"),
     (FLAG_CLUSTER_BLOCK, "Blocklisted /24 cluster"),
+    (FLAG_FAKE_CRAWLER, "Imposter crawler (fake IP — pretending to be an official AI/search bot)"),
 ]
 
 _DATACENTER_ORG_KEYWORDS = (
@@ -77,10 +80,152 @@ _CRAWLERS: list[tuple[str, str, str]] = [
     ("applebot", "Applebot", "search_engine"),
     ("ahrefsbot", "AhrefsBot", "seo_crawler"),
     ("semrushbot", "SemrushBot", "seo_crawler"),
+    ("profoundbot", "ProfoundBot", "seo_crawler"),
+    ("profoundknowledgebase", "ProfoundBot", "seo_crawler"),
+    ("profoundsheetssitemapimporter", "ProfoundBot", "seo_crawler"),
     ("mj12bot", "MJ12bot", "seo_crawler"),
     ("dotbot", "DotBot", "seo_crawler"),
     ("petalbot", "PetalBot", "search_engine"),
 ]
+
+# Official operator CIDR blocks + ASN allowlists to catch spoofed crawler User-Agents
+def _nets(*cidrs: str) -> tuple[ipaddress.IPv4Network | ipaddress.IPv6Network, ...]:
+    return tuple(ipaddress.ip_network(c, strict=False) for c in cidrs)
+
+
+_OPENAI_RULE = {
+    "cidrs": _nets(
+        "20.15.240.64/28",
+        "20.171.206.0/24",
+        "20.171.207.0/24",
+        "23.98.142.176/28",
+        "40.84.180.224/28",
+        "52.230.152.0/24",
+        "74.7.227.0/24",
+        "132.196.86.0/24",
+        "172.182.202.0/24",
+        "20.42.10.176/28",
+        "4.227.36.0/25",
+        "13.65.240.240/28",
+    ),
+    "asns": frozenset({8075}),
+    "orgs": ("openai", "microsoft"),
+}
+_ANTHROPIC_RULE = {
+    "cidrs": _nets("160.79.104.0/21", "2607:6bc0::/48"),
+    "asns": frozenset({399358, 396982, 15169, 16509, 14618}),
+    "orgs": ("anthropic", "google", "amazon"),
+}
+_PERPLEXITY_RULE = {
+    "cidrs": _nets("18.97.1.0/24", "3.224.62.45/32", "107.20.236.150/32", "44.208.221.197/32"),
+    "asns": frozenset({16509, 14618}),
+    "orgs": ("perplexity", "amazon"),
+}
+_GOOGLE_RULE = {
+    "cidrs": _nets(
+        "66.249.64.0/19",
+        "64.233.160.0/19",
+        "34.100.182.96/28",
+        "35.247.243.240/28",
+        "192.178.4.0/22",
+        "2001:4860:4801::/48",
+    ),
+    "asns": frozenset({15169}),
+    "orgs": ("google",),
+}
+_BING_RULE = {
+    "cidrs": _nets("40.77.167.0/24", "157.55.39.0/24", "207.46.13.0/24", "52.167.144.0/24"),
+    "asns": frozenset({8075}),
+    "orgs": ("microsoft",),
+}
+_APPLE_RULE = {
+    "cidrs": _nets("17.0.0.0/8", "2620:149::/32"),
+    "asns": frozenset({714}),
+    "orgs": ("apple",),
+}
+_META_RULE = {
+    "cidrs": _nets("66.220.144.0/20", "69.63.176.0/20", "173.252.64.0/18", "2a03:2880::/32"),
+    "asns": frozenset({32934}),
+    "orgs": ("meta", "facebook"),
+}
+_AMAZON_RULE = {
+    "cidrs": (),
+    "asns": frozenset({16509, 14618}),
+    "orgs": ("amazon",),
+}
+_DUCKDUCKGO_RULE = {
+    "cidrs": _nets("20.191.45.212/32", "40.88.21.235/32", "52.142.26.175/32"),
+    "asns": frozenset({8075}),
+    "orgs": ("duckduckgo", "microsoft"),
+}
+
+_CRAWLER_VERIFY_RULES: dict[str, dict[str, Any]] = {
+    "OAI-SearchBot": _OPENAI_RULE,
+    "GPTBot": _OPENAI_RULE,
+    "ChatGPT-User": _OPENAI_RULE,
+    "ClaudeBot": _ANTHROPIC_RULE,
+    "Claude-SearchBot": _ANTHROPIC_RULE,
+    "Claude-User": _ANTHROPIC_RULE,
+    "Claude-Web": _ANTHROPIC_RULE,
+    "PerplexityBot": _PERPLEXITY_RULE,
+    "Perplexity-User": _PERPLEXITY_RULE,
+    "Googlebot": _GOOGLE_RULE,
+    "Google-Extended": _GOOGLE_RULE,
+    "GoogleOther": _GOOGLE_RULE,
+    "Bingbot": _BING_RULE,
+    "Applebot": _APPLE_RULE,
+    "Applebot-Extended": _APPLE_RULE,
+    "Meta-ExternalAgent": _META_RULE,
+    "Amazonbot": _AMAZON_RULE,
+    "DuckDuckBot": _DUCKDUCKGO_RULE,
+}
+
+
+def verify_crawler_identity(
+    crawler_name: str,
+    ip: str | None = None,
+    asn: int | None = None,
+    asn_org: str | None = None,
+) -> tuple[bool | None, str]:
+    """Verify whether a claimed official crawler IP/ASN matches its operator's published network.
+
+    Fail-open guarantee: when neither a public IP nor ASN/org metadata is present,
+    returns (None, 'unverified_no_ip') so legitimate callers without network metadata
+    are never falsely flagged as imposter bots.
+    """
+    rule = _CRAWLER_VERIFY_RULES.get(crawler_name)
+    if rule is None:
+        return None, "no_rule"
+
+    public_ip: ipaddress.IPv4Address | ipaddress.IPv6Address | None = None
+    if ip:
+        first_ip = ip.split(",")[0].strip()
+        if first_ip:
+            try:
+                parsed = ipaddress.ip_address(first_ip)
+                if not (parsed.is_private or parsed.is_loopback or parsed.is_link_local or parsed.is_reserved or parsed.is_multicast):
+                    public_ip = parsed
+            except ValueError:
+                public_ip = None
+
+    clean_org = (asn_org or "").strip().lower()
+    if public_ip is None and asn is None and not clean_org:
+        return None, "unverified_no_ip"
+
+    if public_ip is not None:
+        for net in rule["cidrs"]:
+            if public_ip.version == net.version and public_ip in net:
+                return True, "verified_cidr"
+
+    if asn is not None and asn in rule["asns"]:
+        return True, "verified_asn"
+
+    if clean_org:
+        for org_kw in rule["orgs"]:
+            if org_kw in clean_org:
+                return True, "verified_org"
+
+    return False, "spoofed_operator_mismatch"
 
 _GENERIC_BOT_TOKENS = (
     "bot/",
@@ -303,12 +448,29 @@ def score_hit(
     asn: int | None = None,
     asn_org: str | None = None,
     in_cluster_blocklist: bool = False,
+    client_ip: str | None = None,
 ) -> ScoreResult:
     asn_type = classify_asn_type(asn, asn_org)
     crawler = classify_crawler(user_agent)
     sig = signals or {}
     if crawler is not None:
         if crawler.category != "generic_bot":
+            verified, _ = verify_crawler_identity(
+                crawler.name,
+                ip=client_ip,
+                asn=asn,
+                asn_org=asn_org,
+            )
+            if verified is False:
+                fake_flags = FLAG_FAKE_CRAWLER | (FLAG_DATACENTER_ASN if asn_type == "datacenter" else 0)
+                return ScoreResult(
+                    score=100,
+                    verdict="bot",
+                    flags=fake_flags,
+                    crawler_name=f"Fake {crawler.name}",
+                    crawler_category="fake_crawler",
+                    asn_type=asn_type,
+                )
             return ScoreResult(
                 score=0,
                 verdict="crawler",

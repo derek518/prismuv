@@ -103,7 +103,7 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
 
   const activeConn = connectors.find((c) => c.provider === payProvider);
   const webhookUrl = `${origin}/t/pay/${siteId}/${payProvider}`;
-  const checkoutSnippet = `// Pass PrismUV visitor ID into ${payProvider === 'creem' ? 'Creem' : 'Stripe'} Checkout metadata\nmetadata: {\n  prism_vid: window.pvuv?.vid?.() || undefined,\n}`;
+  const checkoutSnippet = `// Pass PrismUV visitor ID into ${payProvider === 'creem' ? 'Creem' : 'Stripe'} Checkout metadata\nmetadata: {\n  prism_vid: window.prismuv?.vid?.() || undefined,\n}`;
 
   useEffect(() => {
     if (!selectedId) return;

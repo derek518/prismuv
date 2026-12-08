@@ -251,7 +251,7 @@ export function VsPlausibleClient({
               <div className="font-mono text-[12px] font-bold text-[#22D3EE]">STEP 02</div>
               <h3 className="mt-1 font-semibold text-white">{tr('Map Conversion Events & Checkout vid()', '对接核心转化事件与支付归因')}</h3>
               <p className="mt-1.5 text-[13px] text-[#9CB7C0]">
-                {tr('Call window.pvuv?.("event", "tool_run_success") and pass window.pvuv?.vid?.() into Creem/Stripe metadata.prism_vid.', '在工具完成或支付回调中关联 window.pvuv?.vid?.()，即可自动算准净 RPV。')}
+                {tr('Call window.prismuv?.("event", "tool_run_success") and pass window.prismuv?.vid?.() into Creem/Stripe metadata.prism_vid.', '在工具完成或支付回调中关联 window.prismuv?.vid?.()，即可自动算准净 RPV。')}
               </p>
             </div>
             <div className="rounded-lg border border-[#172A42] bg-[#081222] p-4">

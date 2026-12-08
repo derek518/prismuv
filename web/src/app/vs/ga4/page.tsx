@@ -39,7 +39,7 @@ const VS_GA4_FAQS: PublicFaqItem[] = [
   {
     qEn: 'Can I keep GA4 for Google Ads while using PrismUV for clean funnels and AdSense safety?',
     qZh: '如果我还投着 Google Ads 需要回传转化，可以同时跑 GA4 和 PrismUV 吗？',
-    aEn: 'Yes. Many teams keep GA4 strictly on ad landing funnels tied to Google Ads ROAS bidding while running PrismUV site-wide (`window.pvuv`) to monitor clean human UV, 300ms Fail-Open AdSense protection, AI crawler hits, and Stripe/Creem net RPV.',
+    aEn: 'Yes. Many teams keep GA4 strictly on ad landing funnels tied to Google Ads ROAS bidding while running PrismUV site-wide (`window.prismuv`) to monitor clean human UV, 300ms Fail-Open AdSense protection, AI crawler hits, and Stripe/Creem net RPV.',
     aZh: '完全可以。两者命名空间完全隔离：你可以只在广告投放页保留 GA4 对接 Google Ads 出价，同时全站挂靠 PrismUV 过滤机房机器人、护航 AdSense、追踪 AI 爬虫与真实 RPV。',
   },
   {
@@ -57,7 +57,7 @@ const VS_GA4_FAQS: PublicFaqItem[] = [
   {
     qEn: 'How does PrismUV replace GA4 purchase events for Stripe and Creem SaaS products?',
     qZh: '替换 GA4 后，SaaS 和工具站的支付收入（Stripe / Creem）如何精准统计？',
-    aEn: 'Instead of fragile thank-you page JS tags, attach window.pvuv?.vid?.() as metadata.prism_vid and send signed webhooks to /t/pay/{site_id}/creem or /t/pay/{site_id}/stripe so refunds are subtracted automatically from Net RPV.',
+    aEn: 'Instead of fragile thank-you page JS tags, attach window.prismuv?.vid?.() as metadata.prism_vid and send signed webhooks to /t/pay/{site_id}/creem or /t/pay/{site_id}/stripe so refunds are subtracted automatically from Net RPV.',
     aZh: '通过后台传参 `metadata.prism_vid` 并接通签名 Webhook 回调（`/t/pay/{site_id}/creem|stripe`），不受广告拦截插件干扰且自动扣减退款。',
   },
   {

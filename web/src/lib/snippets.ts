@@ -68,7 +68,7 @@ export default {
       if (!upstream) {
         if (url.pathname === '/_t/f.js') {
           return new Response(
-            "window.pvuv=window.pvuv||function(){};window.pvuv.isValidTraffic=function(){return true};window.pvuv.track=function(){};window.__prismVerdict={verdict:'clean',allow_ads:true,mode:'fail_open'};",
+            "window.prismuv=window.prismuv||function(){};window.prismuv.isValidTraffic=function(){return true};window.prismuv.track=function(){};window.__prismVerdict={verdict:'clean',allow_ads:true,mode:'fail_open'};",
             { status: 200, headers: { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'public, max-age=300' } }
           );
         }
@@ -111,6 +111,7 @@ export default {
             ua,
             country: request.cf?.country,
             asn: request.cf?.asn,
+            asn_org: request.cf?.asOrganization,
             ip: request.headers.get('cf-connecting-ip') || '',
           }),
         }).catch(() => {})
@@ -128,7 +129,7 @@ export default {
 
 // src/lib/analytics.ts（可选业务事件上报）
 export function trackGoal(name: string, props?: Record<string, unknown>) {
-  (window as unknown as { pvuv?: (...a: unknown[]) => void }).pvuv?.('event', name, props || {});
+  (window as unknown as { prismuv?: (...a: unknown[]) => void }).prismuv?.('event', name, props || {});
 }`;
 
     case 'astro':
@@ -159,12 +160,12 @@ export function buildAiIntegrationPrompt(opts: { siteId: string; origin: string;
     return `只需一行 JS 即可接入 PrismUV（站点 ID: PUBLIC_PRISMUV_SITE_ID=${opts.siteId}；完整文档见 ${base}/docs/prismuv-skill.md）：
 1. 在项目根布局（HTML <head> 或 Next.js RootLayout）中加入这一行单文件脚本：
    <script defer src="${jsUrl}"></script>
-2. 在核心转化成功回调处（如工具执行完成、提交订单）触发 window.pvuv?.('event', 'tool_run_success')；付费事件附带 { revenue }。
+2. 在核心转化成功回调处（如工具执行完成、提交订单）触发 window.prismuv?.('event', 'tool_run_success')；付费事件附带 { revenue }。
 3. 保持所有广告组件 Fail-Open（300ms 超时或 Shadow 策略下默认展示）；若部署服务端 /_t/edge 边缘 AI 爬虫转发，请在服务端环境变量配置 PRISMUV_EDGE_SECRET（从 Install & Export -> 站点凭证 复制）。完成后构建并调用 POST /v1/sites/${opts.siteId}/verify-install 验真。`;
   }
   return `Integrate PrismUV in 1 line (PUBLIC_PRISMUV_SITE_ID=${opts.siteId}; full specification at ${base}/docs/prismuv-skill.md):
 1. Add this single pre-configured script to the root layout (<head> or Next.js RootLayout):
    <script defer src="${jsUrl}"></script>
-2. Fire window.pvuv?.('event', 'tool_run_success') on primary conversion callbacks (include { revenue } in USD for paid actions).
+2. Fire window.prismuv?.('event', 'tool_run_success') on primary conversion callbacks (include { revenue } in USD for paid actions).
 3. Keep any ad slot rendering Fail-Open; if forwarding AI crawlers via server-side /_t/edge, set PRISMUV_EDGE_SECRET in server env using this site's Edge Ingest Secret from Install & Export -> Site Credentials. Run build, then verify live delivery via POST /v1/sites/${opts.siteId}/verify-install.`;
 }

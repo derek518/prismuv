@@ -5,6 +5,9 @@ import json
 import re
 from typing import Any
 
+from prismuv_api.geo_audit import evaluate_keyword_on_page, parse_html_for_geo
+from prismuv_api.security import safe_http_request, validate_public_http_url
+
 
 def _fp(prefix: str, key: str) -> str:
     digest = hashlib.sha256(f"{prefix}:{key}".encode("utf-8")).hexdigest()[:20]
@@ -550,28 +553,52 @@ def synthesize_growth_recommendations(
                     "code_snippet": "",
                 })
 
-    # 3. GSC Quick Wins (#4–#20 positions with impressions)
+    # 3. GSC Quick Wins (#4–#20 positions) + Rising Queries (#20–#35) fallback
     quick_wins = [q for q in gsc_queries if q.get("quick_win")]
     quick_wins.sort(key=lambda q: int(q.get("impressions") or 0), reverse=True)
-    for qw in quick_wins[:3]:
+    selected_gsc: list[dict[str, Any]] = list(quick_wins[:3])
+    if len(selected_gsc) < 3:
+        seen_pairs = {(str(q.get("page") or "/"), str(q.get("query") or "").lower()) for q in selected_gsc}
+        rising = [
+            q
+            for q in gsc_queries
+            if (
+                q.get("opportunity_tier") == "rising"
+                or (20.0 < float(q.get("position") or 0.0) <= 35.0 and int(q.get("impressions") or 0) >= 3)
+            )
+            and (str(q.get("page") or "/"), str(q.get("query") or "").lower()) not in seen_pairs
+        ]
+        rising.sort(key=lambda q: int(q.get("impressions") or 0), reverse=True)
+        selected_gsc.extend(rising[: 3 - len(selected_gsc)])
+
+    for qw in selected_gsc:
         q_text = str(qw.get("query") or "")
         q_path = str(qw.get("page") or "/")
-        pos = qw.get("position")
-        imps = qw.get("impressions")
+        pos = float(qw.get("position") or 0.0)
+        imps = int(qw.get("impressions") or 0)
         ctr = qw.get("ctr_pct")
         conv_rate = qw.get("conversion_rate")
+        is_rising = pos > 20.0
         tasks.append({
             "fingerprint": _fp("seo_quick_win", f"{q_path}:{q_text.lower()}"),
             "category": "seo_quick_win",
-            "priority": "P0" if int(imps or 0) >= 300 else "P1",
+            "priority": "P0" if imps >= 300 else ("P1" if not is_rising else "P2"),
             "status": "open",
             "target_path": q_path,
-            "title": f'Push Quick Win query "{q_text}" from #{pos} into Top 3',
+            "title": (
+                f'Push rising query "{q_text}" (#{pos:.1f}) onto Page 1'
+                if is_rising
+                else f'Push Quick Win query "{q_text}" from #{pos} into Top 3'
+            ),
             "summary": (
                 f'Google Search Console shows "{q_text}" already receives {imps} impressions at position #{pos} '
                 f"({ctr}% CTR) with {conv_rate}% PrismUV conversion rate on `{q_path}`."
             ),
-            "expected_impact": f"Est. 2x–3x clicks on {imps} monthly search impressions",
+            "expected_impact": (
+                f"Est. 2x–3x clicks from {imps} Page 2–3 impressions"
+                if is_rising
+                else f"Est. 2x–3x clicks on {imps} monthly search impressions"
+            ),
             "evidence": {
                 "query": q_text,
                 "position": pos,
@@ -579,20 +606,22 @@ def synthesize_growth_recommendations(
                 "clicks": qw.get("clicks"),
                 "ctr_pct": ctr,
                 "conversion_rate": conv_rate,
+                "opportunity_tier": qw.get("opportunity_tier") or ("rising" if is_rising else "strike_zone"),
             },
             "action_steps": [
                 f'Put the exact phrase "{q_text}" cleanly in `<title>`, `<h1>`/`<h2>`, and opening paragraph of `{q_path}`.',
-                f"Add 2 concise FAQ questions answering common follow-up intents around `{q_text}`.",
-                "Add internal links from the homepage or category page using natural descriptive anchor text.",
+                f"Add 2 concise FAQ questions answering common follow-up intents around `{q_text}` + matching `FAQPage` JSON-LD.",
+                "Add internal links from the homepage or category hub using natural descriptive anchor text.",
             ],
             "ai_prompt": (
-                f'Optimize `{q_path}` on {host} for the Quick Win query "{q_text}" (currently position #{pos} with {imps} impressions): '
-                "refine `<title>`, meta description, H2 structure, and add 2 concise FAQs matching search intent without keyword stuffing."
+                f'Optimize `{q_path}` on {host} for the {"rising" if is_rising else "Quick Win"} query "{q_text}" '
+                f'(currently Google position #{pos} with {imps} impressions): '
+                "refine `<title>`, meta description, H1/H2 structure, add 2 concise FAQs matching search intent without keyword stuffing, and strengthen internal links."
             ),
             "code_snippet": "",
         })
 
-    # 4. Tracked Keyword Coverage Gaps & Google PAA FAQ Opportunity
+    # 4. Tracked Keyword Coverage Gaps (paid-demand OR low on-page fit <60 even before volume enrichment) & Google PAA FAQ Opportunity
     strong_paths: set[str] = {
         str(k.get("target_path") or "/")
         for k in keywords
@@ -600,64 +629,99 @@ def synthesize_growth_recommendations(
     }
     high_val_kws = []
     for k in keywords:
-        if not ((k.get("search_volume") or 0) >= 50 or (k.get("cpc_usd") or 0) >= 1.0):
-            continue
+        vol = int(k.get("search_volume") or 0)
+        cpc_val = float(k.get("cpc_usd") or 0.0)
         raw_score = k.get("last_match_score")
+        has_paid_demand = vol >= 50 or cpc_val >= 1.0
+        is_low_fit = raw_score is not None and int(raw_score) < 60
+        if not (has_paid_demand or is_low_fit):
+            continue
         if raw_score is not None and int(raw_score) >= 75:
             continue
         k_path = str(k.get("target_path") or "/")
-        vol = int(k.get("search_volume") or 0)
-        if k_path in strong_paths and raw_score is not None and int(raw_score) >= 40 and vol < 250:
+        if has_paid_demand and k_path in strong_paths and raw_score is not None and int(raw_score) >= 40 and vol < 250:
             continue
         high_val_kws.append(k)
-    high_val_kws.sort(key=lambda k: (int(k.get("search_volume") or 0), float(k.get("cpc_usd") or 0)), reverse=True)
+
+    high_val_kws.sort(
+        key=lambda k: (
+            1 if ((k.get("search_volume") or 0) >= 50 or (k.get("cpc_usd") or 0) >= 1.0) else 0,
+            int(k.get("search_volume") or 0),
+            float(k.get("cpc_usd") or 0),
+            100 - int(k.get("last_match_score") if k.get("last_match_score") is not None else 50),
+        ),
+        reverse=True,
+    )
     claimed_head_paths: set[str] = set(strong_paths)
     for kw in high_val_kws[:3]:
         kw_str = str(kw.get("keyword") or "")
         kw_path = str(kw.get("target_path") or "/")
-        vol = kw.get("search_volume") or 0
+        vol = int(kw.get("search_volume") or 0)
         cpc = kw.get("cpc_usd")
         score = kw.get("last_match_score")
+        sig = kw.get("last_signals") or {}
+        missing_parts: list[str] = []
+        if score is not None:
+            if not sig.get("in_title"):
+                missing_parts.append("<title>")
+            if not sig.get("in_h1"):
+                missing_parts.append("<h1>")
+            if not sig.get("in_meta"):
+                missing_parts.append("meta description")
+            if not sig.get("in_schema"):
+                missing_parts.append("JSON-LD schema")
+        missing_desc = f" Missing on-page signals: {', '.join(missing_parts)}." if missing_parts else ""
         comps = [str(c.get("domain") or "") for c in (kw.get("top_competitors") or [])[:3] if isinstance(c, dict)]
-        cpc_label = f"${cpc:.2f} CPC" if cpc is not None else "Commercial keyword"
+        cpc_label = f"${cpc:.2f} CPC" if cpc is not None else "On-page alignment"
         is_unmeasured = score is None
         is_comparison = bool(_COMPARISON_KW_RE.search(kw_str))
         is_primary_for_path = (kw_path not in claimed_head_paths) and not (is_comparison and kw_path == "/")
         if is_primary_for_path:
             claimed_head_paths.add(kw_path)
 
+        vol_badge = f"{vol:,}/mo · {cpc_label}" if vol > 0 else f"Page Fit {score}/100"
         if is_unmeasured:
-            title_txt = f'Audit & close content gap for "{kw_str}" ({vol:,}/mo · {cpc_label})'
+            title_txt = f'Audit & close content gap for "{kw_str}" ({vol_badge})'
             summary_lead = f'Target page `{kw_path}` has not been on-page checked yet for "{kw_str}". '
         elif not is_primary_for_path and is_comparison:
-            title_txt = f'Create comparison coverage for "{kw_str}" ({vol:,}/mo · {cpc_label})'
-            summary_lead = f'Target page `{kw_path}` scored {score}/100 for "{kw_str}". '
+            title_txt = f'Create comparison coverage for "{kw_str}" ({vol_badge})'
+            summary_lead = f'Target page `{kw_path}` scored {score}/100 for "{kw_str}".{missing_desc} '
         else:
-            title_txt = f'Close on-page content gap for "{kw_str}" ({vol:,}/mo · {cpc_label})'
-            summary_lead = f'Target page `{kw_path}` scored {score}/100 for "{kw_str}". '
+            title_txt = f'Fix topical alignment for "{kw_str}" ({vol_badge})'
+            summary_lead = f'Target page `{kw_path}` scored {score}/100 for "{kw_str}".{missing_desc} '
 
         if is_primary_for_path:
-            first_step = f'Include "{kw_str}" naturally in the `<title>`, `<h1>`, and opening visible copy on `{kw_path}`.'
+            first_step = (
+                f'Include "{kw_str}" naturally in {", ".join(missing_parts) or "the <title>, <h1>, and opening copy"} on `{kw_path}`.'
+            )
+            fit_note = f"{score}/100 fit" if score is not None else f"{vol}/mo, {cpc_label}"
             ai_prompt_txt = (
-                f'Improve on-page SEO/GEO copy on `{kw_path}` in {host} for target keyword "{kw_str}" ({vol}/mo, {cpc_label}): '
-                "ensure `<title>`, `<h1>`, `<h2>`, proof bullets, and visible FAQ sections cover the intent clearly."
+                f'Improve on-page SEO/GEO copy on `{kw_path}` in {host} for target keyword "{kw_str}" ({fit_note}): '
+                f"{missing_desc + ' ' if missing_desc else ''}Ensure `<title>`, `<h1>`, `<h2>`, proof bullets, and visible FAQ sections cover the intent cleanly."
             )
         elif is_comparison:
             first_step = f'Do NOT overwrite the primary `<title>`/`<h1>` on `{kw_path}`; add a dedicated `<h2>` comparison section + FAQ for "{kw_str}" (or publish a `/vs/` comparison page).'
             ai_prompt_txt = (
-                f'Add comparison coverage on {host} (`{kw_path}` comparison `<h2>` + FAQ or dedicated `/vs/` page) for "{kw_str}" ({vol}/mo, {cpc_label}) '
+                f'Add comparison coverage on {host} (`{kw_path}` comparison `<h2>` + FAQ or dedicated `/vs/` page) for "{kw_str}" '
                 "with an honest side-by-side table without replacing the homepage primary keyword."
             )
         else:
             first_step = f'Keep `<title>`/`<h1>` on `{kw_path}` focused on its primary term and cover "{kw_str}" in a dedicated `<h2>` section, FAQ, or sub-page.'
+            fit_note = f"{score}/100 fit" if score is not None else f"{vol}/mo, {cpc_label}"
             ai_prompt_txt = (
-                f'Expand SSR copy on `{kw_path}` in {host} with a dedicated `<h2>` section and FAQ answering "{kw_str}" ({vol}/mo, {cpc_label}) cleanly.'
+                f'Expand SSR copy on `{kw_path}` in {host} with a dedicated `<h2>` section and FAQ answering "{kw_str}" ({fit_note}) cleanly.'
             )
+
+        expected_imp = (
+            f"Captures {vol:,}/mo high-intent search demand ({cpc_label})"
+            if vol > 0
+            else f"Fixes {score}/100 topical alignment gap to lift Google CTR & AI indexing"
+        )
 
         tasks.append({
             "fingerprint": _fp("content_gap", f"kw:{kw_path}:{kw_str.lower()}"),
             "category": "content_gap",
-            "priority": "P2" if is_unmeasured else "P1",
+            "priority": "P2" if is_unmeasured else ("P0" if (score is not None and int(score) <= 25 and vol >= 50) else "P1"),
             "status": "open",
             "target_path": kw_path,
             "title": title_txt,
@@ -665,20 +729,21 @@ def synthesize_growth_recommendations(
                 summary_lead
                 + (f"Top ranking competitors include {', '.join(comps)}." if comps else "Strengthen SSR structure, headings, and FAQ coverage.")
             ),
-            "expected_impact": f"Captures {vol:,}/mo high-intent search demand ({cpc_label})",
+            "expected_impact": expected_imp,
             "evidence": {
                 "keyword": kw_str,
                 "search_volume": vol,
                 "cpc_usd": cpc,
                 "google_rank": kw.get("google_rank"),
                 "match_score": score,
+                "missing_signals": missing_parts,
                 "competitors": comps,
                 "is_primary_for_path": is_primary_for_path,
             },
             "action_steps": [
                 first_step,
                 "Compare top-ranking SERP pages for structure, comparison tables, and clear proof points in SSR HTML.",
-                "Run Check On-Page in Search & GEO to verify alignment without keyword stuffing.",
+                "Run One-Click Free Refresh in Search & AI to verify alignment improves cleanly.",
             ],
             "ai_prompt": ai_prompt_txt,
             "code_snippet": "",
@@ -798,7 +863,7 @@ def synthesize_growth_recommendations(
                 "evidence": {"clean_uv": uv, "conversion_rate": conv, "avg_duration_ms": p.get("avg_duration_ms")},
                 "action_steps": [
                     f"Add a 1-click sample file or clearer above-the-fold CTA on `{ppath}`.",
-                    "Confirm `window.pvuv?.('event', ...)` fires reliably on tool completion.",
+                    "Confirm `window.prismuv?.('event', ...)` fires reliably on tool completion.",
                 ],
                 "ai_prompt": f"Audit UX conversion friction on `{host}{ppath}` (currently {conv}% conversion across {uv} clean humans): tighten above-the-fold CTA and ensure conversion event fires on success.",
                 "code_snippet": "",
@@ -899,3 +964,69 @@ def synthesize_growth_recommendations(
             })
 
     return tasks
+
+
+def evaluate_site_keywords_on_page(
+    repo: Any,
+    site: dict[str, Any],
+    *,
+    max_paths: int = 12,
+    timeout: float = 5.0,
+) -> int:
+    """Refresh on-page topical fit scores for a site's tracked keywords with path-level deduplication ($0 SERP cost)."""
+    host = _primary_host(site)
+    site_id = site["site_id"]
+    kw_rows = repo.list_site_keywords(site_id, period="30d")
+    if not kw_rows:
+        return 0
+
+    # Prioritize unchecked and lowest-fit paths first so interactive refreshes stay fast and high-impact.
+    ordered_rows = sorted(
+        kw_rows,
+        key=lambda r: (
+            0 if r.get("last_match_score") is None else 1,
+            int(r.get("last_match_score") if r.get("last_match_score") is not None else 0),
+        ),
+    )
+    unique_paths: list[str] = []
+    for row in ordered_rows:
+        p = str(row.get("target_path") or "/")
+        if not p.startswith("/"):
+            p = f"/{p}"
+        if p not in unique_paths:
+            unique_paths.append(p)
+        if len(unique_paths) >= max_paths:
+            break
+
+    parsed_cache: dict[str, dict[str, Any] | None] = {}
+    for p in unique_paths:
+        try:
+            url = validate_public_http_url(f"https://{host}{p}")
+            resp = safe_http_request(
+                "GET",
+                url,
+                headers={"User-Agent": "PrismUV-GEO-Auditor/2.0 (+https://prismuv.com)"},
+                timeout=timeout,
+            )
+            parsed_cache[p] = parse_html_for_geo(resp.text) if resp.status_code < 400 else None
+        except Exception:
+            parsed_cache[p] = None
+
+    checked = 0
+    for row in kw_rows:
+        p = str(row.get("target_path") or "/")
+        if not p.startswith("/"):
+            p = f"/{p}"
+        parsed = parsed_cache.get(p)
+        if not parsed:
+            continue
+        ev = evaluate_keyword_on_page(row["keyword"], parsed)
+        repo.save_keyword_snapshot(
+            row["id"],
+            site_id,
+            match_score=ev["match_score"],
+            signals=ev,
+            metrics=row,
+        )
+        checked += 1
+    return checked

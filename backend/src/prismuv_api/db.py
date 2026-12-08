@@ -1637,19 +1637,29 @@ class PrismRepository:
             ).fetchall()
 
         ai_referrals = self.get_site_breakdown(site_id, period=period, dim="ai_ref", limit=15)
+        edge_rows = [
+            {
+                "crawler": r["crawler_name"],
+                "category": r["crawler_category"],
+                "hits": int(r["hits"]),
+                "unique_paths": int(r["unique_paths"]),
+                "last_seen_at": r["last_seen_at"].isoformat(),
+            }
+            for r in crawlers
+        ]
+        summary = {
+            "ai_search_hits": sum(row["hits"] for row in edge_rows if row["category"] == "ai_search"),
+            "ai_training_hits": sum(row["hits"] for row in edge_rows if row["category"] == "ai_training"),
+            "search_engine_hits": sum(row["hits"] for row in edge_rows if row["category"] == "search_engine"),
+            "seo_crawler_hits": sum(row["hits"] for row in edge_rows if row["category"] == "seo_crawler"),
+            "fake_crawler_hits": sum(row["hits"] for row in edge_rows if row["category"] == "fake_crawler"),
+            "total_hits": sum(row["hits"] for row in edge_rows),
+        }
         return {
             "site_id": site_id,
             "period": period,
-            "edge_crawlers": [
-                {
-                    "crawler": r["crawler_name"],
-                    "category": r["crawler_category"],
-                    "hits": int(r["hits"]),
-                    "unique_paths": int(r["unique_paths"]),
-                    "last_seen_at": r["last_seen_at"].isoformat(),
-                }
-                for r in crawlers
-            ],
+            "summary": summary,
+            "edge_crawlers": edge_rows,
             "crawled_paths": [
                 {
                     "path": r["path"],
@@ -3828,17 +3838,30 @@ class PrismRepository:
             conv_rate = round((convs / clean_uv) * 100.0, 2) if clean_uv > 0 else 0.0
             pos = float(q["position"] or 0.0)
             imps = int(q["impressions"] or 0)
+            clicks = int(q["clicks"] or 0)
+            ctr_val = float(q["ctr"] or 0.0)
+            if 4.0 <= pos <= 20.0 and imps >= 5:
+                opp_tier = "strike_zone"
+            elif pos < 4.0 and imps >= 10 and ctr_val < 0.04:
+                opp_tier = "low_ctr"
+            elif 20.0 < pos <= 35.0 and imps >= 3:
+                opp_tier = "rising"
+            elif pos < 4.0 and clicks > 0:
+                opp_tier = "winning"
+            else:
+                opp_tier = "discovery"
             out.append({
                 "query": q["query"],
                 "page": p,
-                "clicks": int(q["clicks"] or 0),
+                "clicks": clicks,
                 "impressions": imps,
-                "ctr_pct": round(float(q["ctr"] or 0.0) * 100.0, 2),
+                "ctr_pct": round(ctr_val * 100.0, 2),
                 "position": round(pos, 1),
                 "clean_uv": clean_uv,
                 "conversions": convs,
                 "conversion_rate": conv_rate,
-                "quick_win": (4.0 <= pos <= 20.0 and imps >= 30),
+                "quick_win": (4.0 <= pos <= 20.0 and imps >= 5) or (pos < 4.0 and imps >= 10 and ctr_val < 0.03),
+                "opportunity_tier": opp_tier,
             })
         return out
 

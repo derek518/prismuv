@@ -15,21 +15,45 @@ export interface PublicFaqItem {
 
 export function trackPublicEvent(eventName: string, props?: Record<string, unknown>) {
   try {
-    (window as unknown as { pvuv?: (...a: unknown[]) => void }).pvuv?.('event', eventName, props || {});
+    const w = window as unknown as {
+      prismuv?: (...a: unknown[]) => void;
+      pvuv?: (...a: unknown[]) => void;
+    };
+    (w.prismuv || w.pvuv)?.('event', eventName, props || {});
   } catch {}
 }
 
+function renderAtSegments(chunk: string, keyPrefix: string) {
+  if (!chunk.includes('@')) return chunk;
+  const parts = chunk.split('@');
+  return parts.map((part, idx) => (
+    <React.Fragment key={`${keyPrefix}-${idx}`}>
+      {idx > 0 && <span>@</span>}
+      {part}
+    </React.Fragment>
+  ));
+}
+
 export function SafeAtText({ text }: { text: string }) {
-  if (!text.includes('@')) return <>{text}</>;
-  const parts = text.split('@');
+  if (!text.includes('`')) {
+    if (!text.includes('@')) return <>{text}</>;
+    return <>{renderAtSegments(text, 'plain')}</>;
+  }
+  const codeParts = text.split(/`([^`]+)`/g);
   return (
     <>
-      {parts.map((part, idx) => (
-        <React.Fragment key={idx}>
-          {idx > 0 && <span>@</span>}
-          {part}
-        </React.Fragment>
-      ))}
+      {codeParts.map((part, idx) =>
+        idx % 2 === 1 ? (
+          <code
+            key={`code-${idx}`}
+            className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[0.9em] text-[#E6F8F5]"
+          >
+            {renderAtSegments(part, `c-${idx}`)}
+          </code>
+        ) : (
+          <React.Fragment key={`txt-${idx}`}>{renderAtSegments(part, `t-${idx}`)}</React.Fragment>
+        )
+      )}
     </>
   );
 }
@@ -136,6 +160,8 @@ export function PublicDarkShell({
             <Link href="/vs/umami" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Umami</Link>
             <Link href="/vs/fathom" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Fathom</Link>
             <Link href="/vs/posthog" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs PostHog</Link>
+            <Link href="/vs/pvuv-ai" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs PVUV.ai</Link>
+            <Link href="/vs/profound" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Profound</Link>
             <Link href="/vs/ga4" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>
             <Link href="/docs" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Docs', '文档')}</Link>
             <Link href="/press" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Press Kit</Link>

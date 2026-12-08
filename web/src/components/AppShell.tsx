@@ -114,7 +114,7 @@ export function AppShell({
     if (!siteSubNav || siteSubNav.length === 0) return [];
     const hasExplicitGroups = siteSubNav.some((i) => i.group);
     if (!hasExplicitGroups) {
-      return [{ id: 'analytics' as SiteNavGroup, heading: tr('Site Navigation', '站点视图'), items: siteSubNav }];
+      return [{ id: 'analytics' as SiteNavGroup, heading: tr('Observatory Views', '站点工作台'), items: siteSubNav }];
     }
     return GROUP_ORDER.map((g) => ({
       id: g.id,
@@ -239,7 +239,7 @@ export function AppShell({
                           item.onClick();
                           setMobileOpen(false);
                         }}
-                        className={`flex min-h-[31px] w-full items-center justify-between rounded-md px-2.5 py-1 text-left text-[12.5px] transition-colors ${
+                        className={`flex min-h-[36px] w-full items-center justify-between rounded-md px-2.5 py-1.5 text-left text-[13px] transition-colors ${
                           item.active
                             ? 'bg-[var(--rail-active)] font-semibold text-[#34D399]'
                             : 'text-[var(--rail-muted)] hover:bg-white/5 hover:text-white'

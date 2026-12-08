@@ -194,8 +194,8 @@ export function VsGa4Client({
             </h2>
             <p className="mt-1 text-[14px] text-[#9CB7C0]">
               {tr(
-                'PrismUV uses its own window.pvuv namespace — run alongside GA4 for a few days to measure exact bot inflation before removing gtag.js.',
-                'PrismUV 使用独立 window.pvuv 命名空间，过渡期可直接和 GA4 并存，验证完机房水分后再干净下线 gtag。'
+                'PrismUV uses its own window.prismuv namespace — run alongside GA4 for a few days to measure exact bot inflation before removing gtag.js.',
+                'PrismUV 使用独立 window.prismuv 命名空间，过渡期可直接和 GA4 并存，验证完机房水分后再干净下线 gtag。'
               )}
             </p>
           </div>

@@ -4,7 +4,20 @@ import React, { use, useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AlertCircle, ArrowRight, Download, ExternalLink, GitCommitHorizontal, RefreshCw, Search, Share2 } from 'lucide-react';
+import {
+  Activity,
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Download,
+  ExternalLink,
+  GitCommitHorizontal,
+  RefreshCw,
+  Search,
+  Share2,
+  Sparkles,
+} from 'lucide-react';
 import { AppShell, type SiteQuickAction, type SiteSubNavItem } from '@/components/AppShell';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { DualTrackPrismChart } from '@/components/DualTrackPrismChart';
@@ -14,9 +27,12 @@ import { apiFetch, csvExportUrl, formatCompact, formatDuration } from '@/lib/api
 import type {
   AdGuardSimulation,
   BreakdownRow,
+  CopilotTasksResponse,
   CrawlersResponse,
   ErrorsResponse,
   GeoCountryRow,
+  GrowthRefreshResponse,
+  GrowthTaskRow,
   PeriodKey,
   QualityResponse,
   ReleasePin,
@@ -91,30 +107,9 @@ const SiteIntegrateTab = dynamic(
   { loading: () => <TabLoadingSkeleton /> }
 );
 
-type TabKey =
-  | 'overview'
-  | 'live'
-  | 'funnels'
-  | 'ai_visibility'
-  | 'keywords'
-  | 'geo_audit'
-  | 'copilot'
-  | 'ivt'
-  | 'health'
-  | 'integrate';
-
-const ALL_TABS: TabKey[] = [
-  'overview',
-  'live',
-  'funnels',
-  'ai_visibility',
-  'keywords',
-  'geo_audit',
-  'copilot',
-  'ivt',
-  'health',
-  'integrate',
-];
+type PrimaryTabKey = 'overview' | 'actions' | 'search' | 'revenue' | 'ops';
+type SearchSubTab = 'keywords' | 'ai' | 'geo';
+type OpsSubTab = 'ivt' | 'health' | 'integrate';
 
 const PERIODS: PeriodKey[] = ['24h', 'today', '7d', '30d', '90d'];
 
@@ -171,7 +166,10 @@ export default function SiteObservatoryPage({
   const { tr } = useI18n();
 
   const [period, setPeriod] = useState<PeriodKey>('7d');
-  const [tab, setTab] = useState<TabKey>('overview');
+  const [tab, setTab] = useState<PrimaryTabKey>('overview');
+  const [searchSub, setSearchSub] = useState<SearchSubTab>('keywords');
+  const [opsSub, setOpsSub] = useState<OpsSubTab>('ivt');
+  const [liveOpen, setLiveOpen] = useState(false);
   const [dim, setDim] = useState<string>('source');
   const [techDim, setTechDim] = useState<'device' | 'browser' | 'os'>('device');
   const [pageFilter, setPageFilter] = useState('');
@@ -191,6 +189,9 @@ export default function SiteObservatoryPage({
   const [crawlers, setCrawlers] = useState<CrawlersResponse | null>(null);
   const [errors, setErrors] = useState<ErrorsResponse | null>(null);
   const [copilotOpenCount, setCopilotOpenCount] = useState<number>(0);
+  const [topTasks, setTopTasks] = useState<GrowthTaskRow[]>([]);
+  const [refreshingGrowth, setRefreshingGrowth] = useState(false);
+  const [copiedPromptId, setCopiedPromptId] = useState('');
 
   const [loadWarning, setLoadWarning] = useState('');
   const [refreshTick, setRefreshTick] = useState(0);
@@ -200,25 +201,78 @@ export default function SiteObservatoryPage({
 
   useEffect(() => {
     try {
-      const qTab = new URLSearchParams(window.location.search).get('tab');
-      if (qTab === 'dimensions') {
+      const qs = new URLSearchParams(window.location.search);
+      const qTab = qs.get('tab');
+      if (qTab === 'live') {
         setTab('overview');
+        setLiveOpen(true);
+      } else if (qTab === 'actions' || qTab === 'copilot') {
+        setTab('actions');
+        setLiveOpen(false);
+      } else if (qTab === 'search' || qTab === 'keywords') {
+        setTab('search');
+        setSearchSub('keywords');
+        setLiveOpen(false);
+      } else if (qTab === 'ai_visibility') {
+        setTab('search');
+        setSearchSub('ai');
+        setLiveOpen(false);
+      } else if (qTab === 'geo_audit') {
+        setTab('search');
+        setSearchSub('geo');
+        setLiveOpen(false);
       } else if (qTab === 'geo') {
-        setTab('geo_audit');
-      } else if (qTab && ALL_TABS.includes(qTab as TabKey)) {
-        setTab(qTab as TabKey);
+        setTab('search');
+        setSearchSub(qs.get('gsc') || qs.get('gsc_error') ? 'keywords' : 'geo');
+        setLiveOpen(false);
+      } else if (qTab === 'revenue' || qTab === 'funnels') {
+        setTab('revenue');
+        setLiveOpen(false);
+      } else if (qTab === 'ops' || qTab === 'ivt') {
+        setTab('ops');
+        setOpsSub('ivt');
+        setLiveOpen(false);
+      } else if (qTab === 'health') {
+        setTab('ops');
+        setOpsSub('health');
+        setLiveOpen(false);
+      } else if (qTab === 'integrate') {
+        setTab('ops');
+        setOpsSub('integrate');
+        setLiveOpen(false);
+      } else if (qTab === 'overview' || qTab === 'dimensions') {
+        setTab('overview');
+        setLiveOpen(false);
       }
     } catch {}
   }, []);
 
-  const selectTab = useCallback((next: TabKey) => {
-    setTab(next);
+  const syncUrlTab = useCallback((nextQueryTab: string) => {
     try {
       const url = new URL(window.location.href);
-      url.searchParams.set('tab', next);
+      url.searchParams.set('tab', nextQueryTab);
       window.history.replaceState(null, '', url.toString());
     } catch {}
   }, []);
+
+  const selectPrimaryTab = useCallback(
+    (next: PrimaryTabKey, sub?: SearchSubTab | OpsSubTab) => {
+      setLiveOpen(false);
+      setTab(next);
+      if (next === 'search') {
+        const targetSub: SearchSubTab = sub === 'ai' || sub === 'geo' || sub === 'keywords' ? sub : searchSub;
+        if (sub) setSearchSub(targetSub);
+        syncUrlTab(targetSub === 'keywords' ? 'keywords' : targetSub === 'ai' ? 'ai_visibility' : 'geo_audit');
+      } else if (next === 'ops') {
+        const targetSub: OpsSubTab = sub === 'ivt' || sub === 'health' || sub === 'integrate' ? sub : opsSub;
+        if (sub) setOpsSub(targetSub);
+        syncUrlTab(targetSub);
+      } else {
+        syncUrlTab(next);
+      }
+    },
+    [opsSub, searchSub, syncUrlTab]
+  );
 
   // Effect A: Site identity & user metadata — NEVER re-runs on period or tab switches
   useEffect(() => {
@@ -227,7 +281,7 @@ export default function SiteObservatoryPage({
       apiFetch<{ user: UserProfile }>('/auth/me'),
       apiFetch<{ sites: SiteConfig[] }>('/v1/sites'),
       apiFetch<{ site: SiteConfig }>(`/v1/sites/${siteId}`),
-      apiFetch<{ summary?: { open?: number } }>(`/v1/sites/${siteId}/copilot/tasks?status=open`),
+      apiFetch<CopilotTasksResponse>(`/v1/sites/${siteId}/copilot/tasks?status=open`),
     ]).then(([meRes, sitesRes, siteRes, copRes]) => {
       if (!active) return;
       for (const r of [meRes, sitesRes, siteRes]) {
@@ -249,6 +303,7 @@ export default function SiteObservatoryPage({
       }
       if (copRes.status === 'fulfilled') {
         setCopilotOpenCount(Number(copRes.value?.summary?.open || 0));
+        setTopTasks((copRes.value?.tasks || []).slice(0, 3));
       }
     });
     return () => {
@@ -257,7 +312,7 @@ export default function SiteObservatoryPage({
   }, [siteId, router, tr]);
 
   // Effect B: Overview KPIs always refresh on [siteId, period, refreshTick];
-  // tab-specific heavy telemetry ONLY fetches for the currently active tab!
+  // tab-specific heavy telemetry ONLY fetches for the currently active view!
   useEffect(() => {
     let active = true;
     setLoadWarning('');
@@ -272,7 +327,7 @@ export default function SiteObservatoryPage({
       },
     ];
 
-    if (tab === 'overview') {
+    if (tab === 'overview' && !liveOpen) {
       tasks.push(
         {
           label: 'timeseries',
@@ -297,7 +352,14 @@ export default function SiteObservatoryPage({
           }),
         }
       );
-    } else if (tab === 'ivt') {
+    } else if (tab === 'search' && searchSub === 'ai') {
+      tasks.push({
+        label: 'crawlers',
+        p: apiFetch<CrawlersResponse>(`/v1/sites/${siteId}/crawlers?period=${period}`).then((crRes) => {
+          if (active) setCrawlers(crRes);
+        }),
+      });
+    } else if (tab === 'ops' && opsSub === 'ivt') {
       tasks.push(
         {
           label: 'quality',
@@ -312,14 +374,7 @@ export default function SiteObservatoryPage({
           }),
         }
       );
-    } else if (tab === 'ai_visibility') {
-      tasks.push({
-        label: 'crawlers',
-        p: apiFetch<CrawlersResponse>(`/v1/sites/${siteId}/crawlers?period=${period}`).then((crRes) => {
-          if (active) setCrawlers(crRes);
-        }),
-      });
-    } else if (tab === 'health') {
+    } else if (tab === 'ops' && opsSub === 'health') {
       tasks.push({
         label: 'errors',
         p: apiFetch<ErrorsResponse>(`/v1/sites/${siteId}/errors?period=${period}`).then((errRes) => {
@@ -354,10 +409,10 @@ export default function SiteObservatoryPage({
     return () => {
       active = false;
     };
-  }, [siteId, period, tab, refreshTick, router, tr]);
+  }, [siteId, period, tab, searchSub, opsSub, liveOpen, refreshTick, router, tr]);
 
   useEffect(() => {
-    if (tab !== 'overview') return;
+    if (tab !== 'overview' || liveOpen) return;
     let active = true;
     apiFetch<{ items: BreakdownRow[] }>(`/v1/sites/${siteId}/breakdown?period=${period}&dim=${dim}&limit=15`)
       .then((res) => {
@@ -367,10 +422,10 @@ export default function SiteObservatoryPage({
     return () => {
       active = false;
     };
-  }, [siteId, period, dim, tab]);
+  }, [siteId, period, dim, tab, liveOpen]);
 
   useEffect(() => {
-    if (tab !== 'overview') return;
+    if (tab !== 'overview' || liveOpen) return;
     let active = true;
     apiFetch<{ items: BreakdownRow[] }>(`/v1/sites/${siteId}/breakdown?period=${period}&dim=${techDim}&limit=8`)
       .then((res) => {
@@ -380,7 +435,32 @@ export default function SiteObservatoryPage({
     return () => {
       active = false;
     };
-  }, [siteId, period, techDim, tab]);
+  }, [siteId, period, techDim, tab, liveOpen]);
+
+  const handleOneClickGrowthRefresh = async () => {
+    setRefreshingGrowth(true);
+    try {
+      const res = await apiFetch<GrowthRefreshResponse>(`/v1/sites/${siteId}/growth/refresh`, {
+        method: 'POST',
+        body: JSON.stringify({ include_install_check: true }),
+      });
+      const openTasks = (res.tasks || []).filter((t) => t.status === 'open');
+      setCopilotOpenCount(Number(res.summary?.open ?? openTasks.length));
+      setTopTasks(openTasks.slice(0, 3));
+      setRefreshTick((n) => n + 1);
+    } catch (err: unknown) {
+      setLoadWarning(err instanceof Error ? err.message : tr('Refresh failed', '刷新诊断失败'));
+    } finally {
+      setRefreshingGrowth(false);
+    }
+  };
+
+  const syncTasksFromChild = useCallback((openCount: number, latestTasks?: GrowthTaskRow[]) => {
+    setCopilotOpenCount(openCount);
+    if (latestTasks) {
+      setTopTasks(latestTasks.filter((t) => t.status === 'open').slice(0, 3));
+    }
+  }, []);
 
   const filteredPages = useMemo(() => {
     const q = pageFilter.trim().toLowerCase();
@@ -419,34 +499,25 @@ export default function SiteObservatoryPage({
 
   const siteSubNav: SiteSubNavItem[] = useMemo(
     () => [
-      { key: 'overview', group: 'analytics', groupLabel: 'Analytics', label: tr('Overview', '核心总览'), active: tab === 'overview', onClick: () => selectTab('overview') },
-      { key: 'live', group: 'analytics', groupLabel: 'Analytics', label: tr('Live Stream', '30m 实时流'), active: tab === 'live', onClick: () => selectTab('live') },
-      { key: 'funnels', group: 'analytics', groupLabel: 'Analytics', label: tr('Funnels & Revenue', '漏斗与营收归因'), active: tab === 'funnels', onClick: () => selectTab('funnels') },
-      { key: 'ai_visibility', group: 'geo', groupLabel: 'Search & GEO', label: tr('AI Visibility & Crawlers', 'AI 引用与爬虫'), active: tab === 'ai_visibility', onClick: () => selectTab('ai_visibility') },
-      { key: 'keywords', group: 'geo', groupLabel: 'Search & GEO', label: tr('Keywords & GSC', '关键词与 GSC'), active: tab === 'keywords', onClick: () => selectTab('keywords') },
-      { key: 'geo_audit', group: 'geo', groupLabel: 'Search & GEO', label: tr('GEO & Sitemap Audit', 'GEO 与全站体检'), active: tab === 'geo_audit', onClick: () => selectTab('geo_audit') },
+      { key: 'overview', label: tr('Overview', '今日概览'), active: tab === 'overview', onClick: () => selectPrimaryTab('overview') },
       {
-        key: 'copilot',
-        group: 'geo',
-        groupLabel: 'Search & GEO',
-        label: tr('Growth Copilot', '增长副驾'),
-        active: tab === 'copilot',
-        onClick: () => selectTab('copilot'),
+        key: 'actions',
+        label: tr('Growth Plan', '本周增长行动'),
+        active: tab === 'actions',
+        onClick: () => selectPrimaryTab('actions'),
         badge: copilotOpenCount > 0 ? copilotOpenCount : undefined,
       },
-      { key: 'ivt', group: 'ops', groupLabel: 'Defense & Ops', label: tr('AdGuard & IVT', '广告防作弊'), active: tab === 'ivt', onClick: () => selectTab('ivt') },
+      { key: 'search', label: tr('Search & AI', '搜索与 AI 曝光'), active: tab === 'search', onClick: () => selectPrimaryTab('search') },
+      { key: 'revenue', label: tr('Funnels & Revenue', '漏斗与营收'), active: tab === 'revenue', onClick: () => selectPrimaryTab('revenue') },
       {
-        key: 'health',
-        group: 'ops',
-        groupLabel: 'Defense & Ops',
-        label: tr('Errors & Vitals', '报错与性能'),
-        active: tab === 'health',
-        onClick: () => selectTab('health'),
+        key: 'ops',
+        label: tr('Defense & Setup', '防护与配置'),
+        active: tab === 'ops',
+        onClick: () => selectPrimaryTab('ops'),
         badge: overview?.open_js_errors ? overview.open_js_errors : undefined,
       },
-      { key: 'integrate', group: 'ops', groupLabel: 'Defense & Ops', label: tr('Site Settings & Install', '站点配置与接码'), active: tab === 'integrate', onClick: () => selectTab('integrate') },
     ],
-    [tab, copilotOpenCount, overview?.open_js_errors, selectTab, tr]
+    [tab, copilotOpenCount, overview?.open_js_errors, selectPrimaryTab, tr]
   );
 
   const quickActions: SiteQuickAction[] = useMemo(
@@ -462,6 +533,12 @@ export default function SiteObservatoryPage({
         label: tr('Open Optical Proof Card', '打开公开数据证明卡'),
         hint: 'Action',
         run: () => setProofOpen(true),
+      },
+      {
+        id: 'live-stream',
+        label: tr('Toggle 30m Live Pulse', '查看 30 分钟实时流'),
+        hint: 'View',
+        run: () => setLiveOpen((v) => !v),
       },
     ],
     [tr]
@@ -483,6 +560,20 @@ export default function SiteObservatoryPage({
           </button>
         ))}
       </div>
+      <button
+        type="button"
+        onClick={() => {
+          setLiveOpen((v) => !v);
+          if (!liveOpen) syncUrlTab('live');
+          else syncUrlTab(tab);
+        }}
+        className={`btn-secondary shrink-0 whitespace-nowrap text-[12px] ${
+          liveOpen ? 'border-[var(--spec-human)] text-[var(--spec-human)]' : ''
+        }`}
+      >
+        <Activity className={`h-3.5 w-3.5 ${liveOpen ? 'text-[var(--spec-human)]' : 'text-[var(--spec-human)]'}`} />
+        {tr('Live', '实时流')}
+      </button>
       <button
         type="button"
         onClick={() => setPinModalOpen(true)}
@@ -545,10 +636,27 @@ export default function SiteObservatoryPage({
           </div>
         )}
 
+        {/* LIVE STREAM DRAWER VIEW */}
+        {liveOpen && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between">
+              <button
+                type="button"
+                onClick={() => selectPrimaryTab(tab)}
+                className="btn-secondary text-[12px]"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                {tr('Back to Observatory', '返回主视图')}
+              </button>
+            </div>
+            <LiveTrafficMonitor siteId={siteId} onSelectSession={setDrawerSession} />
+          </div>
+        )}
+
         {/* VIEW 1: OVERVIEW */}
-        {tab === 'overview' && (
+        {!liveOpen && tab === 'overview' && (
           <div className="space-y-6">
-            {/* Compact 6-KPI Hairline Strip — Semantically separated (Revenue/RPV & JS Errors split) */}
+            {/* Compact 6-KPI Hairline Strip */}
             <div className="panel grid grid-cols-2 divide-y divide-[var(--border-hairline)] sm:grid-cols-3 lg:grid-cols-6 lg:divide-x lg:divide-y-0">
               <div className="p-3.5">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Verified Human UV', '真实人类 UV')}</div>
@@ -590,7 +698,7 @@ export default function SiteObservatoryPage({
                   ) : (
                     <button
                       type="button"
-                      onClick={() => selectTab('funnels')}
+                      onClick={() => selectPrimaryTab('revenue')}
                       className="font-semibold text-[var(--spec-crawler)] hover:underline"
                     >
                       {tr('Connect Creem/Stripe ->', '接入 Creem/Stripe ->')}
@@ -619,7 +727,7 @@ export default function SiteObservatoryPage({
                   {(overview?.open_js_errors ?? 0) > 0 ? (
                     <button
                       type="button"
-                      onClick={() => selectTab('health')}
+                      onClick={() => selectPrimaryTab('ops', 'health')}
                       className="font-semibold text-[var(--spec-bot)] hover:underline"
                     >
                       {tr('Inspect stacktraces ->', '查看报错堆栈 ->')}
@@ -632,6 +740,104 @@ export default function SiteObservatoryPage({
                 </div>
               </div>
             </div>
+
+            {/* Weekly Growth Focus — Top 3 Prioritized Actions Right Above the Fold */}
+            <section className="panel overflow-hidden border border-[#10F5A0]/25 bg-[#061520]/40 p-4 sm:p-5 space-y-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="h-4 w-4 text-[var(--spec-human)]" />
+                  <h2 className="text-[14.5px] font-semibold text-[var(--ink-primary)]">
+                    {tr('Top Growth Actions This Week', '本周最值得先做的 3 件事')}
+                  </h2>
+                  {copilotOpenCount > 0 && (
+                    <span className="rounded-full bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono text-[11px] font-bold text-[var(--spec-human)]">
+                      {copilotOpenCount} {tr('open', '待办')}
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={refreshingGrowth}
+                    onClick={handleOneClickGrowthRefresh}
+                    className="btn-secondary text-[12px]"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${refreshingGrowth ? 'animate-spin' : ''}`} />
+                    {refreshingGrowth ? tr('Refreshing...', '体检生成中...') : tr('Refresh Plan (Free)', '一键体检刷新（免费）')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => selectPrimaryTab('actions')}
+                    className="inline-flex items-center gap-1 rounded-md px-2.5 py-1.5 text-[12px] font-semibold text-[var(--spec-human)] hover:underline"
+                  >
+                    {tr('Open Growth Plan', '查看全部行动')}
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {topTasks.length === 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-dashed border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-3 text-[13px] text-[var(--ink-secondary)]">
+                  <span>
+                    {tr(
+                      'Run a free scan to surface Google strike-zone keywords, low-fit landing pages, and AI crawler gaps.',
+                      '点击右上角「一键体检刷新（免费）」，系统将自动分析 Google 机会词、页面匹配低分项与 AI 爬虫缺口，直接生成照着改就涨流量的待办。'
+                    )}
+                  </span>
+                </div>
+              ) : (
+                <div className="grid gap-3 md:grid-cols-3">
+                  {topTasks.map((t) => (
+                    <div
+                      key={t.id}
+                      className="flex min-w-0 flex-col justify-between gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="rounded bg-[var(--spec-human-soft)] px-1.5 py-0.5 font-mono font-bold text-[var(--spec-human)]">
+                            {t.priority}
+                          </span>
+                          <span className="truncate font-mono text-[var(--ink-muted)]">{t.target_path}</span>
+                        </div>
+                        <div className="line-clamp-2 text-[13px] font-semibold text-[var(--ink-primary)]">{t.title}</div>
+                        {t.expected_impact && (
+                          <div className="truncate text-[11.5px] text-[var(--spec-crawler)]">{t.expected_impact}</div>
+                        )}
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-1">
+                        {t.ai_prompt ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              navigator.clipboard?.writeText(t.ai_prompt);
+                              setCopiedPromptId(t.id);
+                              setTimeout(() => setCopiedPromptId(''), 1600);
+                            }}
+                            className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--ink-primary)] hover:border-[var(--spec-human)]"
+                          >
+                            {copiedPromptId === t.id ? (
+                              <Check className="h-3 w-3 text-[var(--spec-human)]" />
+                            ) : (
+                              <Sparkles className="h-3 w-3 text-[var(--spec-human)]" />
+                            )}
+                            {copiedPromptId === t.id ? tr('Copied ✓', '已复制 ✓') : tr('Copy AI Fix', '复制给 AI 修')}
+                          </button>
+                        ) : (
+                          <span />
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => selectPrimaryTab('actions')}
+                          className="text-[11.5px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                        >
+                          {tr('Details ->', '详情 ->')}
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
 
             {/* Spectrum Timeseries Chart (with live Suspect curve!) */}
             <div className="panel p-4 sm:p-5">
@@ -830,15 +1036,15 @@ export default function SiteObservatoryPage({
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-inset)] px-5 py-3 text-[12.5px]">
                   <button
                     type="button"
-                    onClick={() => selectTab('ai_visibility')}
+                    onClick={() => selectPrimaryTab('search', 'keywords')}
                     className="inline-flex items-center gap-1.5 font-semibold text-[var(--spec-human)] hover:underline"
                   >
-                    {tr('Open AI Visibility & Crawler Radar', '查看 AI 回答引用与边缘爬虫')}
+                    {tr('Explore Google Search & AI Opportunities', '查看 Google 机会词与 AI 曝光')}
                     <ArrowRight className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"
-                    onClick={() => selectTab('ivt')}
+                    onClick={() => selectPrimaryTab('ops', 'ivt')}
                     className="font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                   >
                     {tr('Inspect AdGuard Rules ->', '查看反爬拦截 ->')}
@@ -849,39 +1055,126 @@ export default function SiteObservatoryPage({
           </div>
         )}
 
-        {tab === 'live' && <LiveTrafficMonitor siteId={siteId} onSelectSession={setDrawerSession} />}
-        {tab === 'funnels' && <SiteFunnelsTab siteId={siteId} period={period} />}
-        {tab === 'ai_visibility' && site && <SiteAiVisibilityTab site={site} period={period} crawlers={crawlers} />}
-        {tab === 'keywords' && site && <SiteKeywordsTab site={site} period={period} />}
-        {tab === 'geo_audit' && site && <SiteGeoAuditTab site={site} />}
-        {tab === 'copilot' && site && <SiteCopilotTab site={site} onTasksChanged={setCopilotOpenCount} />}
-        {tab === 'ivt' && site && (
-          <SiteIvtTab
+        {/* VIEW 2: GROWTH PLAN */}
+        {!liveOpen && tab === 'actions' && site && (
+          <SiteCopilotTab
             site={site}
-            overview={overview}
-            quality={quality}
-            sim={sim}
-            onModeSaved={(mode) => setSite((prev) => (prev ? { ...prev, adguard_mode: mode } : prev))}
-            onSelectSession={setDrawerSession}
+            onTasksChanged={syncTasksFromChild}
           />
         )}
-        {tab === 'health' && (
-          <SiteErrorsTab
-            siteId={siteId}
-            period={period}
-            errors={errors}
-            onPatchErrorStatus={patchErrorStatus}
-            onOpenPinRelease={() => setPinModalOpen(true)}
-          />
+
+        {/* VIEW 3: SEARCH & AI EXPOSURE */}
+        {!liveOpen && tab === 'search' && site && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="inline-flex flex-wrap gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-1 text-[12.5px]">
+                {(
+                  [
+                    ['keywords', tr('Google Search & Opportunities', 'Google 曝光与机会词')],
+                    ['ai', tr('AI Citations & Crawlers', 'AI 回答引用与爬虫')],
+                    ['geo', tr('Site-Wide GEO Audit', '全站 GEO 体检')],
+                  ] as [SearchSubTab, string][]
+                ).map(([k, lbl]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => selectPrimaryTab('search', k)}
+                    className={`min-h-[34px] rounded-md px-3.5 py-1.5 font-medium transition-colors ${
+                      searchSub === k
+                        ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                        : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                    }`}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+              <button
+                type="button"
+                onClick={() => selectPrimaryTab('actions')}
+                className="btn-secondary text-[12px]"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[var(--spec-human)]" />
+                {tr(`View Growth Plan (${copilotOpenCount})`, `查看增长行动 (${copilotOpenCount})`)}
+              </button>
+            </div>
+
+            {searchSub === 'keywords' && (
+              <SiteKeywordsTab
+                site={site}
+                period={period}
+                onTasksUpdated={syncTasksFromChild}
+                onOpenActions={() => selectPrimaryTab('actions')}
+              />
+            )}
+            {searchSub === 'ai' && <SiteAiVisibilityTab site={site} period={period} crawlers={crawlers} />}
+            {searchSub === 'geo' && <SiteGeoAuditTab site={site} />}
+          </div>
         )}
-        {tab === 'integrate' && site && (
-          <SiteIntegrateTab
-            site={site}
-            onSiteUpdated={(updated) => {
-              setSite(updated);
-              setSites((prev) => prev.map((s) => (s.site_id === updated.site_id ? updated : s)));
-            }}
-          />
+
+        {/* VIEW 4: FUNNELS & REVENUE */}
+        {!liveOpen && tab === 'revenue' && <SiteFunnelsTab siteId={siteId} period={period} />}
+
+        {/* VIEW 5: DEFENSE & SETUP */}
+        {!liveOpen && tab === 'ops' && site && (
+          <div className="space-y-5">
+            <div className="inline-flex flex-wrap gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-1 text-[12.5px]">
+              {(
+                [
+                  ['ivt', tr('AdGuard & Bot Shield', 'AdGuard 广告防护')],
+                  [
+                    'health',
+                    overview?.open_js_errors
+                      ? tr(`Errors & Vitals (${overview.open_js_errors})`, `性能与报错 (${overview.open_js_errors})`)
+                      : tr('Errors & Vitals', '性能与报错'),
+                  ],
+                  ['integrate', tr('Install & Site Settings', '安装代码与站点配置')],
+                ] as [OpsSubTab, string][]
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => selectPrimaryTab('ops', k)}
+                  className={`min-h-[34px] rounded-md px-3.5 py-1.5 font-medium transition-colors ${
+                    opsSub === k
+                      ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                      : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+
+            {opsSub === 'ivt' && (
+              <SiteIvtTab
+                site={site}
+                overview={overview}
+                quality={quality}
+                sim={sim}
+                onModeSaved={(mode) => setSite((prev) => (prev ? { ...prev, adguard_mode: mode } : prev))}
+                onSelectSession={setDrawerSession}
+              />
+            )}
+            {opsSub === 'health' && (
+              <SiteErrorsTab
+                siteId={siteId}
+                period={period}
+                errors={errors}
+                onPatchErrorStatus={patchErrorStatus}
+                onOpenPinRelease={() => setPinModalOpen(true)}
+              />
+            )}
+            {opsSub === 'integrate' && (
+              <SiteIntegrateTab
+                site={site}
+                onSiteUpdated={(updated) => {
+                  setSite(updated);
+                  setSites((prev) => prev.map((s) => (s.site_id === updated.site_id ? updated : s)));
+                }}
+              />
+            )}
+          </div>
         )}
       </div>
 

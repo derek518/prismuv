@@ -110,8 +110,8 @@ export function RevenueAttributionClient({
   }, [aiConv, aiRefund, aiUv, aov, dirConv, dirRefund, dirUv, feePct, seoConv, seoRefund, seoUv]);
 
   const webhookSnippets = {
-    creem: `// 1) Attach cookieless visitor ID during Creem checkout creation\nconst prismVid = window.pvuv?.vid?.() || '';\nconst checkout = await creem.checkouts.create({\n  product_id: 'prod_pro_monthly',\n  metadata: { prism_vid: prismVid },\n});\n\n// 2) Point Creem signed webhook -> POST https://prismuv.com/t/pay/YOUR_SITE_ID/creem\n// Automatic refund reconciliation updates clean Net USD RPV per source.`,
-    stripe: `// 1) Attach cookieless visitor ID during Stripe Checkout Session creation\nconst prismVid = window.pvuv?.vid?.() || '';\nconst session = await stripe.checkout.sessions.create({\n  mode: 'subscription',\n  line_items: [{ price: 'price_pro_monthly', quantity: 1 }],\n  metadata: { prism_vid: prismVid },\n});\n\n// 2) Point Stripe webhook (checkout.session.completed + charge.refunded)\n// -> POST https://prismuv.com/t/pay/YOUR_SITE_ID/stripe`,
+    creem: `// 1) Attach cookieless visitor ID during Creem checkout creation\nconst prismVid = window.prismuv?.vid?.() || '';\nconst checkout = await creem.checkouts.create({\n  product_id: 'prod_pro_monthly',\n  metadata: { prism_vid: prismVid },\n});\n\n// 2) Point Creem signed webhook -> POST https://prismuv.com/t/pay/YOUR_SITE_ID/creem\n// Automatic refund reconciliation updates clean Net USD RPV per source.`,
+    stripe: `// 1) Attach cookieless visitor ID during Stripe Checkout Session creation\nconst prismVid = window.prismuv?.vid?.() || '';\nconst session = await stripe.checkout.sessions.create({\n  mode: 'subscription',\n  line_items: [{ price: 'price_pro_monthly', quantity: 1 }],\n  metadata: { prism_vid: prismVid },\n});\n\n// 2) Point Stripe webhook (checkout.session.completed + charge.refunded)\n// -> POST https://prismuv.com/t/pay/YOUR_SITE_ID/stripe`,
   };
 
   const copyWebhookSnippet = () => {
@@ -135,7 +135,7 @@ export function RevenueAttributionClient({
           </h1>
           <p className="max-w-[76ch] text-[15.5px] leading-relaxed text-[#CFE0E5]">
             {tr(
-              'Stop relying on ad-blocker-broken frontend purchase pixels or gross bookings that hide refunds. Simulate refund-adjusted Net RPV comparing ChatGPT AI Search vs. Google Organic SEO below, then wire signed /t/pay webhooks with window.pvuv?.vid?.() in five lines of code.',
+              'Stop relying on ad-blocker-broken frontend purchase pixels or gross bookings that hide refunds. Simulate refund-adjusted Net RPV comparing ChatGPT AI Search vs. Google Organic SEO below, then wire signed /t/pay webhooks with window.prismuv?.vid?.() in five lines of code.',
               '告别被屏蔽的前端付费像素与忽略退款的虚高流水。下方实时对比 ChatGPT AI 搜索与 Google 自然搜索的扣退款净 RPV，并直接复制 Creem / Stripe 签名回调接入代码。'
             )}
           </p>

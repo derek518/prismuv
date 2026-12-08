@@ -376,7 +376,8 @@ def inspect_site_install(site_id: str, raw_url: str) -> dict[str, Any]:
                 sdk_status_code = sdk_resp.status_code
                 sdk_text = sdk_resp.text[:50_000]
                 sdk_fail_open = (
-                    ("window.pvuv.track=function(){}" in sdk_text)
+                    ("window.prismuv.track=function(){}" in sdk_text)
+                    or ("window.pvuv.track=function(){}" in sdk_text)
                     or ("mode:'fail_open'" in sdk_text)
                     or ('mode:"fail_open"' in sdk_text)
                 )

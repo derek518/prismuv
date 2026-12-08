@@ -440,7 +440,7 @@
       });
   };
 
-  // Public command handler: window.prism(...) and window.pvuv(...)
+  // Public command handler: window.prismuv(...) and window.prism(...) (collision-safe window.pvuv alias)
   const cmd = (action: string, arg1?: any, arg2?: any) => {
     if (action === 'event' && typeof arg1 === 'string' && arg1 && arg1 !== 'pageview' && arg1 !== 'page_leave') {
       if (isExcluded(loc.pathname)) return;
@@ -467,12 +467,20 @@
       obj.q.forEach((args: any[]) => cmd.apply(null, args as any));
     }
   };
-  const oldPvuv = w.pvuv;
+  const oldPrismuv = w.prismuv;
   const oldPrism = w.prism;
-  w.pvuv = cmd;
+  const oldPvuv = w.pvuv;
+  w.prismuv = cmd;
   w.prism = cmd;
-  flushQ(oldPvuv);
+  // Bind legacy window.pvuv alias only when unset or a pre-init queue stub (safe alongside third-party window.pvuv)
+  if (typeof oldPvuv === 'undefined' || Array.isArray(oldPvuv?.q)) {
+    w.pvuv = cmd;
+  }
+  flushQ(oldPrismuv);
   flushQ(oldPrism);
+  if (Array.isArray(oldPvuv?.q)) {
+    flushQ(oldPvuv);
+  }
 
   const boot = () => {
     trackPageview();

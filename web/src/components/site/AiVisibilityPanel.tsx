@@ -155,11 +155,10 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
     perplexity_sonar: false,
   };
   const aioProvLabel =
-    engines.google_ai_overview_provider === 'dataforseo'
-      ? 'READY · DataForSEO'
-      : engines.google_ai_overview_provider === 'serper'
-      ? 'READY · Serper'
-      : 'OFF';
+    engines.google_ai_overview_provider === 'dataforseo' ||
+    engines.google_ai_overview_provider === 'serper'
+      ? tr('Active', '已就绪')
+      : tr('Off', '未开启');
   const quotas = summary?.quotas;
   const chatgptLocked = Boolean(quotas && !quotas.is_admin && quotas.chatgpt_limit_month === 0);
 
@@ -173,8 +172,8 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
           </h2>
           <p className="mt-1 text-[13px] text-[var(--ink-secondary)]">
             {tr(
-              'Probes live Google AI Overviews and ChatGPT Web Search (powered directly by your DataForSEO credentials — zero extra API keys required) to track brand citations, competitors, and Reddit/G2/GitHub authority sources.',
-              '直接复用现有 DataForSEO 凭据，实时探测 Google AI Overview 与 ChatGPT 联网搜索中的品牌提及、域名直链引用、竞品分布及 Reddit/G2/GitHub 高权重信源。'
+              'Probes live Google AI Overviews and ChatGPT Web Search to track brand citations, competitors, and Reddit/G2/GitHub authority sources.',
+              '实时探测 Google AI Overview 与 ChatGPT 联网搜索中的品牌提及、域名直链引用、竞品分布及 Reddit/G2/GitHub 高权重信源。'
             )}
           </p>
         </div>
@@ -196,11 +195,11 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
                 : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'
             }`}
           >
-            ChatGPT Web: {engines.chatgpt_web_search ? 'READY' : 'OFF'}
+            ChatGPT Web: {engines.chatgpt_web_search ? tr('Active', '已就绪') : tr('Off', '未开启')}
           </span>
           {engines.perplexity_sonar && (
             <span className="rounded bg-[var(--spec-crawler-soft)] px-2 py-0.5 text-[var(--spec-crawler)]">
-              Perplexity: READY
+              Perplexity: {tr('Active', '已就绪')}
             </span>
           )}
           {quotas && (
@@ -278,21 +277,19 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
           >
             <option value="auto">
               {engines.google_ai_overview_provider === 'dataforseo'
-                ? tr('Auto (Google AI Overview · DataForSEO)', '自动（Google AI Overview · DataForSEO）')
+                ? tr('Auto (Google AI Overview)', '自动（优先 Google AI Overview）')
                 : tr('Auto (Best Active Engine)', '自动（优先可用 AI 引擎）')}
             </option>
             <option value="google_ai_overview">
-              {engines.google_ai_overview_provider === 'dataforseo'
-                ? 'Google AI Overview (DataForSEO)'
-                : 'Google AI Overview'}
+              Google AI Overview
             </option>
             {engines.chatgpt_web_search && (
               <option value="chatgpt_web_search">
-                {chatgptLocked ? 'ChatGPT Web Search (Pro Plan)' : 'ChatGPT Web Search (gpt-4o-mini)'}
+                {chatgptLocked ? 'ChatGPT Web Search (Pro Plan)' : 'ChatGPT Web Search'}
               </option>
             )}
             {engines.serper_serp && (
-              <option value="serper_serp">Google Top-10 Competitor Pool (Serper)</option>
+              <option value="serper_serp">{tr('Google Top-10 Competitor Pool', 'Google 前 10 名竞品池')}</option>
             )}
             {engines.perplexity_sonar && (
               <option value="perplexity_sonar">Perplexity Sonar</option>

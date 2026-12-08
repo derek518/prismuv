@@ -28,8 +28,8 @@ const RPV_FAQS: PublicFaqItem[] = [
   {
     qEn: 'How do you track Stripe and Creem net revenue per visitor by traffic source?',
     qZh: '如何按流量来源与 AI 搜索精准统计 Stripe 和 Creem 的单访客净营收（Net RPV）？',
-    aEn: 'Pass the cookieless visitor ID returned by `window.pvuv?.vid?.()` into checkout `metadata.prism_vid`, then connect Stripe or Creem signed webhooks to `/t/pay/{site_id}/stripe` or `/t/pay/{site_id}/creem`. PrismUV links settled payments and later refunds back to the original clean human session.',
-    aZh: '在创建 Creem 或 Stripe 结账页时把 `window.pvuv?.vid?.()` 写入 `metadata.prism_vid`，并将支付网关的签名 Webhook 指向 `/t/pay/{site_id}/creem|stripe`，系统自动回溯来源并扣除退款得出净 RPV。',
+    aEn: 'Pass the cookieless visitor ID returned by `window.prismuv?.vid?.()` into checkout `metadata.prism_vid`, then connect Stripe or Creem signed webhooks to `/t/pay/{site_id}/stripe` or `/t/pay/{site_id}/creem`. PrismUV links settled payments and later refunds back to the original clean human session.',
+    aZh: '在创建 Creem 或 Stripe 结账页时把 `window.prismuv?.vid?.()` 写入 `metadata.prism_vid`，并将支付网关的签名 Webhook 指向 `/t/pay/{site_id}/creem|stripe`，系统自动回溯来源并扣除退款得出净 RPV。',
   },
   {
     qEn: 'Why is Net Revenue Per Visitor (RPV) better than conversion rate alone?',
@@ -105,7 +105,7 @@ export default function RevenueAttributionPage() {
       {
         '@type': 'HowToStep',
         name: 'Capture cookieless visitor ID at checkout',
-        text: 'Read window.pvuv?.vid?.() on the browser and inject it as metadata.prism_vid when creating Stripe or Creem checkout sessions.',
+        text: 'Read window.prismuv?.vid?.() on the browser and inject it as metadata.prism_vid when creating Stripe or Creem checkout sessions.',
       },
       {
         '@type': 'HowToStep',

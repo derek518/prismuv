@@ -1,13 +1,33 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { Bot, ExternalLink, Globe2, Link2, Plus, RefreshCw, Search, TrendingUp, Unplug } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  Bot,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Flame,
+  Globe2,
+  Link2,
+  MoreHorizontal,
+  Plus,
+  RefreshCw,
+  Search,
+  Sparkles,
+  TrendingUp,
+  Unplug,
+  Wrench,
+} from 'lucide-react';
 import { ConfirmActionButton } from '@/components/ConfirmActionButton';
 import { SearchGeoTrendChart } from '@/components/site/SearchGeoTrendChart';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
 import type {
   GscQueryRow,
+  GrowthRefreshResponse,
+  GrowthTaskRow,
   KeywordHistoryResponse,
   KeywordSuggestion,
   PeriodKey,
@@ -19,7 +39,11 @@ import type {
 interface SiteKeywordsTabProps {
   site: SiteConfig;
   period: PeriodKey;
+  onTasksUpdated?: (openCount: number, tasks?: GrowthTaskRow[]) => void;
+  onOpenActions?: () => void;
 }
+
+type FocusBucket = 'opportunities' | 'low_fit' | 'all';
 
 function scoreTone(score: number): string {
   if (score >= 75) return 'text-[var(--spec-human)]';
@@ -47,42 +71,152 @@ function gscPropertyMatchesDomains(propertyUrl: string, domains: string[]): bool
   });
 }
 
-export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
-  const { lang, tr } = useI18n();
+function normalizePagePath(rawPage: string): string {
+  try {
+    if (rawPage.startsWith('http://') || rawPage.startsWith('https://')) {
+      const u = new URL(rawPage);
+      return u.pathname || '/';
+    }
+  } catch {}
+  return rawPage.startsWith('/') ? rawPage : `/${rawPage}`;
+}
 
-  const [kwView, setKwView] = useState<'tracked' | 'gsc'>('tracked');
+function missingSignalLabels(kw: SiteKeywordRow, tr: (en: string, zh: string) => string): string[] {
+  const sig = kw.last_signals || {};
+  const missing: string[] = [];
+  if (!sig.in_title) missing.push(tr('Missing Title', '缺 Title'));
+  if (!sig.in_h1) missing.push(tr('Missing H1', '缺 H1'));
+  if (!sig.in_meta) missing.push(tr('Missing Meta', '缺摘要'));
+  if (!sig.in_schema) missing.push(tr('Missing Schema', '缺 Schema'));
+  return missing;
+}
+
+function buildKeywordAiPrompt(host: string, kw: SiteKeywordRow): string {
+  const miss = [];
+  const sig = kw.last_signals || {};
+  if (!sig.in_title) miss.push('<title>');
+  if (!sig.in_h1) miss.push('<h1>');
+  if (!sig.in_meta) miss.push('meta description');
+  if (!sig.in_schema) miss.push('JSON-LD schema');
+  const missTxt = miss.length ? ` Missing signals: ${miss.join(', ')}.` : '';
+  return `Optimize SSR SEO & GEO copy on ${host}${kw.target_path || '/'} for target keyword "${kw.keyword}" (currently ${kw.last_match_score ?? 'unscored'}/100 fit).${missTxt} Include the exact phrase naturally in <title>, <h1>, opening paragraph, and add 2–3 visible FAQs + matching FAQPage JSON-LD without keyword stuffing.`;
+}
+
+function buildQueryAiPrompt(host: string, q: GscQueryRow): string {
+  const pagePath = normalizePagePath(q.page || '/');
+  return `Optimize ${host}${pagePath} for Google Search Console query "${q.query}" (currently ranked #${q.position} with ${q.impressions} impressions and ${q.ctr_pct}% CTR): refine <title> for higher CTR, cover "${q.query}" cleanly in H1/H2, add 2 concise FAQs with FAQPage JSON-LD, and link to it from the homepage or parent category page.`;
+}
+
+export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }: SiteKeywordsTabProps) {
+  const { lang, tr } = useI18n();
+  const host = (site.domains?.[0] || site.site_id).replace(/^https?:\/\//, '').split('/')[0];
+
+  const [focusBucket, setFocusBucket] = useState<FocusBucket>('opportunities');
+  const [allSubTab, setAllSubTab] = useState<'tracked' | 'gsc'>('tracked');
+  const [bucketInitialized, setBucketInitialized] = useState(false);
+
   const [intelStatus, setIntelStatus] = useState<SearchIntelStatus | null>(null);
   const [gscQueries, setGscQueries] = useState<GscQueryRow[]>([]);
   const [gscBanner, setGscBanner] = useState<{ kind: 'ok' | 'err'; text: string; enableApi?: boolean } | null>(null);
 
   const [keywords, setKeywords] = useState<SiteKeywordRow[]>([]);
   const [suggestions, setSuggestions] = useState<KeywordSuggestion[]>([]);
+  const [showAddForm, setShowAddForm] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const [searchTerm, setSearchTerm] = useState('');
+
   const [kwInput, setKwInput] = useState('');
   const [kwPath, setKwPath] = useState('/');
   const [kwIntent, setKwIntent] = useState<'commercial' | 'informational' | 'transactional' | 'navigational'>('commercial');
   const [kwNotice, setKwNotice] = useState('');
   const [busyAction, setBusyAction] = useState('');
 
+  const [expandedRowKey, setExpandedRowKey] = useState<string>('');
+  const [copiedId, setCopiedId] = useState<string>('');
   const [selectedKeywordId, setSelectedKeywordId] = useState('');
   const [kwHistory, setKwHistory] = useState<KeywordHistoryResponse | null>(null);
+
+  const moreMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!moreOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (moreMenuRef.current && !moreMenuRef.current.contains(e.target as Node)) {
+        setMoreOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [moreOpen]);
 
   const loadKeywordsState = async () => {
     const [stRes, kRes, gRes] = await Promise.all([
       apiFetch<SearchIntelStatus>(`/v1/sites/${site.site_id}/search-intel/status`),
       apiFetch<{ keywords: SiteKeywordRow[] }>(`/v1/sites/${site.site_id}/keywords?period=${period}`),
-      apiFetch<{ queries: GscQueryRow[] }>(`/v1/sites/${site.site_id}/gsc/queries?limit=100`),
+      apiFetch<{ queries: GscQueryRow[] }>(`/v1/sites/${site.site_id}/gsc/queries?limit=150`),
     ]);
     setIntelStatus(stRes);
     const kwList = kRes.keywords || [];
+    const gscList = gRes.queries || [];
     setKeywords(kwList);
+    setGscQueries(gscList);
+
+    if (!bucketInitialized) {
+      const hasLowFit = kwList.some((k) => k.last_match_score != null && k.last_match_score < 70);
+      if (gscList.length > 0) {
+        setFocusBucket('opportunities');
+      } else if (hasLowFit) {
+        setFocusBucket('low_fit');
+      } else {
+        setFocusBucket('all');
+      }
+      setBucketInitialized(true);
+    }
+
     if (kwList.length > 0) {
       setSelectedKeywordId((prev) => (kwList.some((k) => k.id === prev) ? prev : kwList[0].id));
     } else {
       setSelectedKeywordId('');
       setKwHistory(null);
     }
-    setGscQueries(gRes.queries || []);
   };
+
+  useEffect(() => {
+    setBucketInitialized(false);
+    setExpandedRowKey('');
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const gOk = qs.get('gsc');
+      const gErr = qs.get('gsc_error');
+      if (gOk === 'connected') {
+        setFocusBucket('opportunities');
+        setGscBanner({ kind: 'ok', text: tr('Google Search Console connected & synced.', 'Google Search Console 授权连接并同步成功！') });
+      } else if (gOk === 'no_match') {
+        setGscBanner({
+          kind: 'err',
+          text: tr(
+            'Google account connected, but no verified Search Console property matched this domain yet.',
+            '已连接 Google 账号，但名下暂无与当前站点域名匹配的已验证 GSC 资源；请先在 Search Console 完成验证或手动切换。'
+          ),
+        });
+      } else if (gErr === 'api_not_enabled') {
+        setGscBanner({
+          kind: 'err',
+          enableApi: true,
+          text: tr(
+            'Google Search Console API is not enabled in this Google Cloud project yet. Enable it with 1 click, then refresh.',
+            '当前 Google Cloud 项目尚未开启 Search Console API：点击右侧链接启用后，再点「一键刷新」即可。'
+          ),
+        });
+      } else if (gErr) {
+        setGscBanner({
+          kind: 'err',
+          text: tr(`Google Search Console connection error: ${gErr}`, `Google Search Console 授权未完成: ${gErr}`),
+        });
+      }
+    } catch {}
+    loadKeywordsState().catch(() => {});
+  }, [site.site_id, period]);
 
   useEffect(() => {
     if (!selectedKeywordId) {
@@ -102,70 +236,40 @@ export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
     };
   }, [site.site_id, selectedKeywordId]);
 
-  useEffect(() => {
-    try {
-      const qs = new URLSearchParams(window.location.search);
-      const gOk = qs.get('gsc');
-      const gErr = qs.get('gsc_error');
-      if (gOk === 'connected') {
-        setKwView('gsc');
-        setGscBanner({ kind: 'ok', text: tr('Google Search Console connected & synced.', 'Google Search Console 授权连接并同步成功！') });
-      } else if (gOk === 'no_match') {
-        setGscBanner({
-          kind: 'err',
-          text: tr(
-            'Google account connected, but no verified Search Console property matched this site domain yet.',
-            '已连接 Google 账号，但名下暂无与当前站点域名匹配的已验证 GSC 资源；请先在 Search Console 完成验证，或手动选择资源。'
-          ),
-        });
-      } else if (gErr === 'api_not_enabled') {
-        setGscBanner({
-          kind: 'err',
-          enableApi: true,
-          text: tr(
-            'Google Search Console API is not enabled in this Google Cloud project yet. Enable it with 1 click, then click Sync.',
-            '当前 Google Cloud 项目尚未开启 Search Console API：点击右侧链接启用后，再点「同步进站词」即可。'
-          ),
-        });
-      } else if (gErr) {
-        setGscBanner({
-          kind: 'err',
-          text: tr(`Google Search Console connection error: ${gErr}`, `Google Search Console 授权未完成: ${gErr}`),
-        });
-      }
-    } catch {}
-    loadKeywordsState().catch(() => {});
-  }, [site.site_id, period]);
+  const copyPrompt = (id: string, prompt: string) => {
+    navigator.clipboard?.writeText(prompt);
+    setCopiedId(id);
+    setTimeout(() => setCopiedId(''), 1800);
+  };
 
-  const pullRankedKeywords = async () => {
-    setBusyAction('pull');
+  // Primary zero-cost one-click refresh
+  const runFreeRefresh = async () => {
+    setBusyAction('refresh');
     setKwNotice('');
+    setGscBanner(null);
     try {
-      const res = await apiFetch<{ domain: string; fetched: number; cost_usd: number; keywords: SiteKeywordRow[] }>(
-        `/v1/sites/${site.site_id}/keywords/pull-ranked`,
-        { method: 'POST', body: JSON.stringify({ limit: 30, country: 'US' }) }
-      );
-      setKeywords(res.keywords || []);
+      const res = await apiFetch<GrowthRefreshResponse>(`/v1/sites/${site.site_id}/growth/refresh`, {
+        method: 'POST',
+        body: JSON.stringify({ include_install_check: true, max_paths: 12 }),
+      });
       await loadKeywordsState();
+      onTasksUpdated?.(Number(res.summary?.open ?? 0), res.tasks);
       setKwNotice(
-        res.fetched > 0
-          ? tr(
-              `Pulled ${res.fetched} Google ranked keywords for ${res.domain} via DataForSEO ($${res.cost_usd.toFixed(4)}).`,
-              `已通过 DataForSEO 拉取 ${res.domain} 当前在 Google 有排名的 ${res.fetched} 个词（本次成本 $${res.cost_usd.toFixed(4)}）。`
-            )
-          : tr(
-              `DataForSEO has 0 indexed Top-100 keywords for ${res.domain} yet. Add seed keywords below or connect GSC.`,
-              `DataForSEO 暂未收录 ${res.domain} 的 Google 前 100 名词，可下方点击「提取页面核心词」或连接 GSC 查看真实曝光词。`
-            )
+        tr(
+          `Synced ${res.gsc_synced_rows} GSC queries, audited ${res.keywords_checked} keyword matches, and refreshed ${res.generated_count} action items ($0 quota used).`,
+          `已自动刷新 ${res.gsc_synced_rows} 条 Google 真实搜索词、体检 ${res.keywords_checked} 个页面匹配度，并更新 ${res.generated_count} 条优先优化行动（本次消耗 0 搜索额度）。`
+        )
       );
     } catch (err: unknown) {
-      setKwNotice(err instanceof Error ? err.message : tr('DataForSEO pull failed', '拉取排名词失败'));
+      setKwNotice(err instanceof Error ? err.message : tr('Refresh failed', '刷新失败'));
     } finally {
       setBusyAction('');
     }
   };
 
+  // Advanced / paid-quota actions neatly tucked in More menu
   const enrichKeywords = async () => {
+    setMoreOpen(false);
     setBusyAction('enrich');
     setKwNotice('');
     try {
@@ -177,31 +281,76 @@ export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
       await loadKeywordsState();
       setKwNotice(
         tr(
-          `Updated ${res.volume_enriched} search volumes/CPC & ${res.serp_checked} live Google SERP ranks.`,
-          `已刷新 ${res.volume_enriched} 个词的月搜索量与 CPC 单价，并实时检测 ${res.serp_checked} 个 Google 当前排名。`
+          `Updated ${res.volume_enriched} search volumes & ${res.serp_checked} live Google ranks.`,
+          `已查询并补全 ${res.volume_enriched} 个词的月搜索量与单价，并检测 ${res.serp_checked} 个 Google 当前排名。`
         )
       );
     } catch (err: unknown) {
-      setKwNotice(err instanceof Error ? err.message : tr('Enrichment failed', '查询搜索量与排名失败'));
+      setKwNotice(err instanceof Error ? err.message : tr('Search lookup failed', '查询搜索量与排名失败'));
     } finally {
       setBusyAction('');
     }
   };
 
-  const syncGscNow = async () => {
+  const pullRankedKeywords = async () => {
+    setMoreOpen(false);
+    setBusyAction('pull');
+    setKwNotice('');
+    try {
+      const res = await apiFetch<{ domain: string; fetched: number; cost_usd: number; keywords: SiteKeywordRow[] }>(
+        `/v1/sites/${site.site_id}/keywords/pull-ranked`,
+        { method: 'POST', body: JSON.stringify({ limit: 30, country: 'US' }) }
+      );
+      setKeywords(res.keywords || []);
+      await loadKeywordsState();
+      setKwNotice(
+        res.fetched > 0
+          ? tr(`Imported ${res.fetched} currently ranked keywords for ${res.domain}.`, `已扫描并导入 ${res.domain} 当前在 Google 有排名的 ${res.fetched} 个关键词。`)
+          : tr(
+              `No Top-100 ranked terms in market database for ${res.domain} yet; rely on your Google Search Console opportunities or Extract Terms.`,
+              `${res.domain} 暂未进入第三方前 100 收录库；请直接基于上方真实 Google 曝光词与低分待修页开展优化。`
+            )
+      );
+    } catch (err: unknown) {
+      setKwNotice(err instanceof Error ? err.message : tr('Domain scan failed', '扫描域名排名词失败'));
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const discoverKeywords = async () => {
+    setMoreOpen(false);
+    setBusyAction('discover');
+    setKwNotice('');
+    try {
+      const res = await apiFetch<{ suggestions: KeywordSuggestion[] }>(`/v1/sites/${site.site_id}/keywords/discover`, {
+        method: 'POST',
+      });
+      setSuggestions(res.suggestions || []);
+      if ((res.suggestions || []).length === 0) {
+        setKwNotice(tr('No new candidate terms extracted from page HTML.', '当前页面未发现额外新词。'));
+      }
+    } catch (err: unknown) {
+      setKwNotice(err instanceof Error ? err.message : tr('Discover failed', '提取失败'));
+    } finally {
+      setBusyAction('');
+    }
+  };
+
+  const syncGscOnly = async () => {
+    setMoreOpen(false);
     setBusyAction('gsc-sync');
     setGscBanner(null);
     try {
-      const res = await apiFetch<{ synced_rows: number; queries: GscQueryRow[] }>(
-        `/v1/sites/${site.site_id}/gsc/sync`,
-        { method: 'POST' }
-      );
+      const res = await apiFetch<{ synced_rows: number; queries: GscQueryRow[] }>(`/v1/sites/${site.site_id}/gsc/sync`, {
+        method: 'POST',
+      });
       setGscQueries(res.queries || []);
       await loadKeywordsState();
-      setKwView('gsc');
+      setFocusBucket('opportunities');
       setGscBanner({
         kind: 'ok',
-        text: tr(`Synced ${res.synced_rows} real Google search queries (28d).`, `已同步最近 28 天 ${res.synced_rows} 条 Google 真实进站搜索词。`),
+        text: tr(`Synced ${res.synced_rows} real Google queries (28d).`, `已同步最近 28 天 ${res.synced_rows} 条 Google 真实搜索词。`),
       });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : tr('GSC sync failed', '同步失败');
@@ -233,6 +382,7 @@ export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
   };
 
   const disconnectGsc = async () => {
+    setMoreOpen(false);
     setBusyAction('gsc-del');
     try {
       await apiFetch(`/v1/sites/${site.site_id}/gsc`, { method: 'DELETE' });
@@ -257,10 +407,29 @@ export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
         }),
       });
       setKwInput('');
+      setShowAddForm(false);
       await loadKeywordsState();
-      setKwNotice(tr('Keyword added. Click "Check Vol / CPC / Rank" to populate live Google metrics.', '关键词已添加，点击「查搜索量 / CPC / 实时排名」即可拉取真实数据。'));
+      setKwNotice(tr('Added to tracked keywords. Click Free Refresh to evaluate page alignment.', '已加入关注词库，点「一键刷新」可立即核验页面匹配度。'));
     } catch (err: unknown) {
       setKwNotice(err instanceof Error ? err.message : tr('Add failed', '添加失败'));
+    }
+  };
+
+  const trackFromGscQuery = async (q: GscQueryRow) => {
+    const targetPath = normalizePagePath(q.page || '/');
+    try {
+      await apiFetch(`/v1/sites/${site.site_id}/keywords`, {
+        method: 'POST',
+        body: JSON.stringify({
+          keyword: q.query,
+          target_path: targetPath,
+          intent: 'commercial',
+        }),
+      });
+      await loadKeywordsState();
+      setKwNotice(tr(`Added "${q.query}" -> ${targetPath} to tracked focus list.`, `已将「${q.query}」绑定页面 ${targetPath} 加入追踪优化。`));
+    } catch (err: unknown) {
+      setKwNotice(err instanceof Error ? err.message : tr('Track failed', '添加失败'));
     }
   };
 
@@ -277,41 +446,6 @@ export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
     }
   };
 
-  const discoverKeywords = async () => {
-    setBusyAction('discover');
-    setKwNotice('');
-    try {
-      const res = await apiFetch<{ suggestions: KeywordSuggestion[] }>(`/v1/sites/${site.site_id}/keywords/discover`, {
-        method: 'POST',
-      });
-      setSuggestions(res.suggestions || []);
-      if ((res.suggestions || []).length === 0) {
-        setKwNotice(tr('No new candidate terms extracted from page HTML.', '当前页面未发现额外新词。'));
-      }
-    } catch (err: unknown) {
-      setKwNotice(err instanceof Error ? err.message : tr('Discover failed', '提取失败'));
-    } finally {
-      setBusyAction('');
-    }
-  };
-
-  const checkAllKeywords = async () => {
-    setBusyAction('check-page');
-    setKwNotice('');
-    try {
-      const res = await apiFetch<{ checked: number; keywords: SiteKeywordRow[] }>(
-        `/v1/sites/${site.site_id}/keywords/check`,
-        { method: 'POST' }
-      );
-      setKeywords(res.keywords || []);
-      setKwNotice(tr(`Evaluated on-page alignment across ${res.checked} keywords.`, `已完成 ${res.checked} 个词的页面标题/H1/Schema 匹配度检查。`));
-    } catch (err: unknown) {
-      setKwNotice(err instanceof Error ? err.message : tr('Check failed', '页面体检失败'));
-    } finally {
-      setBusyAction('');
-    }
-  };
-
   const removeKeyword = async (id: string) => {
     try {
       await apiFetch(`/v1/sites/${site.site_id}/keywords/${id}`, { method: 'DELETE' });
@@ -325,118 +459,274 @@ export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
     }
   };
 
-  const paaPool = keywords
-    .flatMap((k) => (k.paa_questions || []).map((q) => ({ keyword: k.keyword, ...q })))
-    .slice(0, 6);
+  const trackedKeySet = useMemo(
+    () => new Set(keywords.map((k) => k.keyword.trim().toLowerCase())),
+    [keywords]
+  );
+
+  // Prioritized Search Opportunities: strike_zone -> low_ctr -> rising -> remaining by impressions
+  const opportunityQueries = useMemo(() => {
+    const tierOrder: Record<string, number> = {
+      strike_zone: 0,
+      low_ctr: 1,
+      rising: 2,
+      winning: 3,
+      discovery: 4,
+    };
+    const qLower = searchTerm.trim().toLowerCase();
+    return [...gscQueries]
+      .filter((q) => !qLower || q.query.toLowerCase().includes(qLower) || q.page.toLowerCase().includes(qLower))
+      .sort((a, b) => {
+        const ta = tierOrder[a.opportunity_tier || (a.quick_win ? 'strike_zone' : 'discovery')] ?? 4;
+        const tb = tierOrder[b.opportunity_tier || (b.quick_win ? 'strike_zone' : 'discovery')] ?? 4;
+        if (ta !== tb) return ta - tb;
+        if (b.impressions !== a.impressions) return b.impressions - a.impressions;
+        return a.position - b.position;
+      });
+  }, [gscQueries, searchTerm]);
+
+  const highPriorityGscCount = useMemo(
+    () =>
+      gscQueries.filter(
+        (q) =>
+          q.quick_win ||
+          q.opportunity_tier === 'strike_zone' ||
+          q.opportunity_tier === 'low_ctr' ||
+          q.opportunity_tier === 'rising' ||
+          (q.position > 0 && q.position <= 35 && q.impressions >= 3)
+      ).length,
+    [gscQueries]
+  );
+
+  // Low-fit pages requiring topical Title/H1/Schema alignment (<70 match score), worst first
+  const lowFitKeywords = useMemo(() => {
+    const qLower = searchTerm.trim().toLowerCase();
+    return keywords
+      .filter((k) => k.last_match_score != null && k.last_match_score < 70)
+      .filter((k) => !qLower || k.keyword.toLowerCase().includes(qLower) || k.target_path.toLowerCase().includes(qLower))
+      .sort((a, b) => (a.last_match_score ?? 100) - (b.last_match_score ?? 100));
+  }, [keywords, searchTerm]);
+
+  const filteredTracked = useMemo(() => {
+    const qLower = searchTerm.trim().toLowerCase();
+    return keywords.filter(
+      (k) => !qLower || k.keyword.toLowerCase().includes(qLower) || k.target_path.toLowerCase().includes(qLower)
+    );
+  }, [keywords, searchTerm]);
+
+  const paaPool = useMemo(
+    () => keywords.flatMap((k) => (k.paa_questions || []).map((q) => ({ keyword: k.keyword, ...q }))).slice(0, 6),
+    [keywords]
+  );
+
   const gscPropertyMatchesSite = intelStatus?.gsc.connected
     ? gscPropertyMatchesDomains(intelStatus.gsc.property_url, site.domains)
     : true;
 
+  const getTierBadge = (q: GscQueryRow) => {
+    const tier = q.opportunity_tier || (q.quick_win ? 'strike_zone' : q.position <= 35 ? 'rising' : 'discovery');
+    switch (tier) {
+      case 'strike_zone':
+        return {
+          label: tr('Strike Zone · #4-#20', '🔥 差一点进首页前3'),
+          cls: 'bg-[var(--spec-human-soft)] text-[var(--spec-human)] border-emerald-500/30',
+        };
+      case 'low_ctr':
+        return {
+          label: tr('Boost Title CTR', '🎯 高曝光低点击'),
+          cls: 'bg-[var(--spec-suspect-soft)] text-[var(--spec-suspect)] border-amber-500/30',
+        };
+      case 'rising':
+        return {
+          label: tr('Rising Page 2–3', '📈 第 2-3 页可冲刺'),
+          cls: 'bg-[var(--spec-crawler-soft)] text-[var(--spec-crawler)] border-cyan-500/30',
+        };
+      case 'winning':
+        return {
+          label: tr('Top 3 Winner', '✅ 首页前 3 赢家'),
+          cls: 'bg-[var(--spec-human-soft)] text-[var(--spec-human)] border-emerald-500/20',
+        };
+      default:
+        return {
+          label: tr('Has Impressions', '🌱 已有真实曝光'),
+          cls: 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--border-hairline)]',
+        };
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      <section className="panel space-y-5 overflow-hidden p-5 sm:p-6">
+    <div className="space-y-5">
+      <section className="panel space-y-5 p-5 sm:p-6">
+        {/* Clean Customer-Centric Header (Zero Internal Vendor Badges) */}
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
-          <div>
-            <h2 className="flex items-center gap-2 text-[16px] font-semibold">
-              <TrendingUp className="h-4 w-4 text-[var(--spec-human)]" />
-              {tr('Google Search Intelligence, Keyword Volume & Incoming Queries', 'Google 真实进站关键词 · 搜索量 / CPC / 实时排名')}
-            </h2>
-            <p className="mt-1 text-[13px] text-[var(--ink-secondary)]">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="flex items-center gap-2 text-[16px] font-semibold text-[var(--ink-primary)]">
+                <TrendingUp className="h-4 w-4 text-[var(--spec-human)]" />
+                {tr('Google Search Exposure & Growth Opportunities', 'Google 曝光与关键词增长机会')}
+              </h2>
+              {intelStatus?.gsc.connected ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-[var(--spec-human-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--spec-human)]">
+                  {tr('Google Search Console Connected', 'GSC 已连接 · 自动同步')}
+                  {intelStatus.gsc.last_synced_at
+                    ? ` · ${formatRelativeTime(intelStatus.gsc.last_synced_at, lang)}`
+                    : ''}
+                </span>
+              ) : (
+                <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--ink-muted)]">
+                  {tr('GSC Not Connected Yet', '尚未连接 GSC')}
+                </span>
+              )}
+            </div>
+            <p className="text-[13px] text-[var(--ink-secondary)]">
               {tr(
-                'Zero-auth DataForSEO + Serper metrics (monthly searches, $ CPC, live Google rank, competitors) plus optional Google Search Console incoming queries.',
-                '免客户授权直出 DataForSEO 月搜索量与广告单价 CPC + Serper 实时 Google 排名，也可连接 Google Search Console 拉取真实进站搜索词。'
+                'Surfaces real Google queries closest to Page 1 and flags landing pages with missing Titles, H1s, or FAQ Schema—plus ready-to-paste AI fix instructions.',
+                '自动聚合 Google 真实曝光词与页面匹配度体检，直接告诉你改哪些页面的 Title / H1 / FAQ 最容易涨访问量。'
               )}
             </p>
           </div>
-          {intelStatus && (
-            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[11px]">
-              <span className={`rounded px-2 py-0.5 ${intelStatus.dataforseo_enabled ? 'bg-[var(--spec-human-soft)] text-[var(--spec-human)]' : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'}`}>
-                DataForSEO: {intelStatus.dataforseo_enabled ? 'READY' : 'OFF'}
-              </span>
-              <span className={`rounded px-2 py-0.5 ${intelStatus.serper_enabled ? 'bg-[var(--spec-human-soft)] text-[var(--spec-human)]' : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'}`}>
-                Serper: {intelStatus.serper_enabled ? 'READY' : 'OFF'}
-              </span>
-              <span className={`rounded px-2 py-0.5 ${intelStatus.gsc.connected ? 'bg-[var(--spec-crawler-soft)] text-[var(--spec-crawler)]' : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'}`}>
-                GSC: {intelStatus.gsc.connected ? 'CONNECTED' : 'OPTIONAL'}
-              </span>
-              <span className="rounded bg-[var(--bg-inset)] px-2 py-0.5 text-[var(--ink-secondary)]">
-                Quota: {intelStatus.serp_checks_today}/{intelStatus.serp_checks_limit}
-              </span>
-            </div>
-          )}
-        </div>
 
-        {/* Action Toolbar */}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={!!busyAction} onClick={pullRankedKeywords} className="btn-primary text-[12px]">
-              <Globe2 className="h-3.5 w-3.5" />
-              {busyAction === 'pull'
-                ? tr('Pulling Domain Ranks...', '正在拉取域名排名词...')
-                : tr('Pull Ranked Keywords (DataForSEO)', '拉取域名已排名词 (DataForSEO)')}
-            </button>
-            <button type="button" disabled={!!busyAction || keywords.length === 0} onClick={enrichKeywords} className="btn-secondary text-[12px]">
-              <Search className="h-3.5 w-3.5" />
-              {busyAction === 'enrich' ? tr('Querying Vol/CPC/SERP...', '查询搜索量与排名...') : tr('Check Vol / CPC / Rank', '查搜索量 / CPC / 实时排名')}
-            </button>
-            <button type="button" disabled={!!busyAction || keywords.length === 0} onClick={checkAllKeywords} className="btn-secondary text-[12px]">
-              <RefreshCw className={`h-3.5 w-3.5 ${busyAction === 'check-page' ? 'animate-spin' : ''}`} />
-              {tr('Check On-Page', '页面标题体检')}
-            </button>
-            <button type="button" disabled={!!busyAction} onClick={discoverKeywords} className="btn-secondary text-[12px]">
-              <Bot className="h-3.5 w-3.5" />
-              {busyAction === 'discover' ? tr('Scanning...', '扫描中...') : tr('Extract Page Terms', '提取页面核心词')}
-            </button>
-          </div>
-
+          {/* Minimal Action Bar: 1 Primary Action + Compact Add + Overflow More Menu */}
           <div className="flex flex-wrap items-center gap-2">
             {!intelStatus?.gsc.connected ? (
               <a
                 href={`/v1/sites/${encodeURIComponent(site.site_id)}/gsc/start`}
-                className="btn-secondary border-[var(--spec-crawler)] text-[12px] text-[var(--spec-crawler)]"
+                className="btn-primary text-[12px]"
               >
                 <Link2 className="h-3.5 w-3.5" />
                 {tr('Connect Google Search Console', '连接 Google Search Console')}
               </a>
             ) : (
-              <>
-                {(intelStatus.gsc.available_properties || []).length > 0 && (
-                  <select
-                    aria-label={tr('Select Search Console property', '选择 GSC 资源域名')}
-                    value={intelStatus.gsc.property_url}
-                    onChange={(e) => changeGscProperty(e.target.value)}
-                    className="min-h-[36px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 font-mono text-[11.5px]"
-                  >
-                    {!intelStatus.gsc.property_url && (
-                      <option value="" disabled>
-                        {tr('-- Select matching GSC property --', '-- 请选择匹配的 GSC 资源 --')}
-                      </option>
-                    )}
-                    {intelStatus.gsc.available_properties.map((p) => (
-                      <option key={p.site_url} value={p.site_url}>
-                        {p.site_url}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <button type="button" disabled={!!busyAction} onClick={syncGscNow} className="btn-secondary text-[12px]">
-                  <RefreshCw className={`h-3.5 w-3.5 ${busyAction === 'gsc-sync' ? 'animate-spin' : ''}`} />
-                  {tr('Sync GSC Queries', '同步进站词')}
-                </button>
-                <ConfirmActionButton
-                  compact
-                  disabled={!!busyAction}
-                  onConfirm={disconnectGsc}
-                  icon={<Unplug className="h-3.5 w-3.5 shrink-0" />}
-                  ariaLabel={tr('Disconnect GSC', '断开 GSC 授权')}
-                  title={tr('Disconnect GSC', '断开 GSC 授权')}
-                  confirmLabel={tr('Disconnect?', '确认断开?')}
-                />
-              </>
+              <button
+                type="button"
+                disabled={!!busyAction}
+                onClick={runFreeRefresh}
+                className="btn-primary text-[12px]"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${busyAction === 'refresh' ? 'animate-spin' : ''}`} />
+                {busyAction === 'refresh'
+                  ? tr('Refreshing & Checking...', '体检刷新中...')
+                  : tr('Free One-Click Refresh', '一键刷新曝光与体检（免费）')}
+              </button>
             )}
+
+            <button
+              type="button"
+              onClick={() => setShowAddForm((v) => !v)}
+              className="btn-secondary text-[12px]"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              {tr('Add Keyword', '添加关注词')}
+            </button>
+
+            <div className="relative" ref={moreMenuRef}>
+              <button
+                type="button"
+                aria-expanded={moreOpen}
+                onClick={() => setMoreOpen((v) => !v)}
+                className="btn-secondary px-2.5 text-[12px]"
+              >
+                <MoreHorizontal className="h-4 w-4" />
+                <span>{tr('More', '更多操作')}</span>
+              </button>
+
+              {moreOpen && (
+                <div className="absolute right-0 z-30 mt-2 w-72 space-y-1 rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2 shadow-xl">
+                  <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                    {tr('On-Demand Search Tools', '按需深度扫描工具')}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!!busyAction || keywords.length === 0}
+                    onClick={enrichKeywords}
+                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-[var(--bg-inset)] disabled:opacity-45"
+                  >
+                    <span className="flex items-center gap-2 font-medium text-[var(--ink-primary)]">
+                      <Search className="h-3.5 w-3.5 text-[var(--spec-crawler)]" />
+                      {tr('Fetch Vol, CPC & Live Rank', '查搜索量、单价与实时排名')}
+                    </span>
+                    {intelStatus && (
+                      <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">
+                        {intelStatus.serp_checks_today}/{intelStatus.serp_checks_limit}
+                      </span>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!busyAction}
+                    onClick={pullRankedKeywords}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-45"
+                  >
+                    <Globe2 className="h-3.5 w-3.5 text-[var(--spec-human)]" />
+                    {tr('Import Ranked Domain Terms', '扫描全站已进入前100词')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!!busyAction}
+                    onClick={discoverKeywords}
+                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-45"
+                  >
+                    <Bot className="h-3.5 w-3.5 text-[var(--spec-crawler)]" />
+                    {tr('Extract Keywords From Pages', '从网页 HTML 提取候选词')}
+                  </button>
+
+                  {intelStatus?.gsc.connected && (
+                    <>
+                      <div className="my-1 border-t border-[var(--border-hairline)]" />
+                      <div className="px-2.5 py-1 text-[10.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                        Google Search Console
+                      </div>
+                      {(intelStatus.gsc.available_properties || []).length > 0 && (
+                        <div className="px-2 py-1">
+                          <select
+                            aria-label={tr('Select Search Console property', '选择 GSC 资源域名')}
+                            value={intelStatus.gsc.property_url}
+                            onChange={(e) => changeGscProperty(e.target.value)}
+                            className="w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-1.5 font-mono text-[11px]"
+                          >
+                            {!intelStatus.gsc.property_url && (
+                              <option value="" disabled>
+                                {tr('-- Select property --', '-- 请选择 GSC 资源 --')}
+                              </option>
+                            )}
+                            {intelStatus.gsc.available_properties.map((p) => (
+                              <option key={p.site_url} value={p.site_url}>
+                                {p.site_url}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        disabled={!!busyAction}
+                        onClick={syncGscOnly}
+                        className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-inset)]"
+                      >
+                        <RefreshCw className="h-3.5 w-3.5" />
+                        {tr('Sync GSC Queries Only', '仅手动同步 GSC')}
+                      </button>
+                      <div className="flex items-center justify-between px-2.5 py-1 text-[11px] text-[var(--ink-muted)]">
+                        <span className="truncate">{intelStatus.gsc.google_email || 'GSC'}</span>
+                        <ConfirmActionButton
+                          compact
+                          disabled={!!busyAction}
+                          onConfirm={disconnectGsc}
+                          icon={<Unplug className="h-3.5 w-3.5 shrink-0" />}
+                          ariaLabel={tr('Disconnect GSC', '断开 GSC 授权')}
+                          title={tr('Disconnect GSC', '断开 GSC 授权')}
+                          confirmLabel={tr('Disconnect?', '确认断开?')}
+                        />
+                      </div>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
+        {/* Status / Alert Banners */}
         {gscBanner && (
           <div
             className={`flex flex-wrap items-center justify-between gap-2 rounded-md border px-3.5 py-2.5 text-[12.5px] ${
@@ -453,7 +743,7 @@ export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 font-semibold underline"
               >
-                {tr('Open Google Cloud API Console', '前往 Google Cloud 一键开启 Search Console API')}
+                {tr('Enable Google Search Console API', '前往 Google Cloud 开启 Search Console API')}
                 <ExternalLink className="h-3.5 w-3.5" />
               </a>
             )}
@@ -465,12 +755,12 @@ export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
             <span>
               {!intelStatus.gsc.property_url
                 ? tr(
-                    `No verified GSC property matches ${site.domains[0] || site.site_id} yet.`,
-                    `当前 Google 账号下尚未验证 ${site.domains[0] || site.site_id} 对应的 GSC 资源，系统已阻止自动绑定其他域名。`
+                    `No verified GSC property matches ${host} yet.`,
+                    `当前 Google 账号下尚未验证 ${host} 对应的 GSC 资源，请从「更多操作」选择或前往 GSC 验证。`
                   )
                 : tr(
-                    `Selected GSC property (${intelStatus.gsc.property_url}) does not match ${site.domains[0] || site.site_id}.`,
-                    `当前选中的 GSC 资源（${intelStatus.gsc.property_url}）与站点域名 ${site.domains[0] || site.site_id} 不匹配。`
+                    `Selected GSC property (${intelStatus.gsc.property_url}) does not match ${host}.`,
+                    `当前选中的 GSC 资源（${intelStatus.gsc.property_url}）与站点域名 ${host} 不匹配。`
                   )}
             </span>
             <a
@@ -479,226 +769,516 @@ export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1 font-semibold underline"
             >
-              {tr('Open Google Search Console', '前往 Google Search Console 验证')}
+              {tr('Open Search Console', '前往 Search Console')}
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </div>
         )}
 
-        {kwNotice && <div className="text-[12.5px] font-medium text-[var(--spec-human)]">{kwNotice}</div>}
+        {kwNotice && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-emerald-500/30 bg-[var(--spec-human-soft)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--spec-human)]">
+            <span>{kwNotice}</span>
+            {onOpenActions && (
+              <button type="button" onClick={onOpenActions} className="inline-flex items-center gap-1 font-semibold underline">
+                {tr('Open Growth Plan ->', '查看行动清单 ->')}
+              </button>
+            )}
+          </div>
+        )}
 
+        {/* Collapsible Add Keyword Drawer */}
+        {showAddForm && (
+          <form onSubmit={addKeyword} className="grid gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5 sm:grid-cols-12">
+            <input
+              value={kwInput}
+              onChange={(e) => setKwInput(e.target.value)}
+              placeholder={tr('Target keyword e.g. online bingo cards', '输入关注关键词，例如 online bingo cards')}
+              aria-label={tr('Keyword phrase', '关键词短语')}
+              className="min-h-[38px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 text-[13px] sm:col-span-5"
+            />
+            <input
+              value={kwPath}
+              onChange={(e) => setKwPath(e.target.value)}
+              placeholder="/landing-page"
+              aria-label={tr('Target page path', '目标着陆页路径')}
+              className="min-h-[38px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1.5 font-mono text-[12.5px] sm:col-span-3"
+            />
+            <select
+              value={kwIntent}
+              onChange={(e) => setKwIntent(e.target.value as typeof kwIntent)}
+              aria-label={tr('Keyword intent', '搜索意图')}
+              className="min-h-[38px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1.5 text-[12.5px] sm:col-span-2"
+            >
+              <option value="commercial">commercial</option>
+              <option value="informational">informational</option>
+              <option value="transactional">transactional</option>
+              <option value="navigational">navigational</option>
+            </select>
+            <button type="submit" className="btn-primary min-h-[38px] sm:col-span-2">
+              <Plus className="h-3.5 w-3.5" />
+              {tr('Track', '添加')}
+            </button>
+          </form>
+        )}
+
+        {suggestions.length > 0 && (
+          <div className="space-y-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3">
+            <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+              {tr('Extracted from your site HTML (click to track):', '从网站页面自动识别的核心词（点击加入追踪）：')}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {suggestions.map((s) => (
+                <button
+                  key={`${s.keyword}-${s.target_path}`}
+                  type="button"
+                  onClick={() => acceptSuggestion(s)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1 text-[12px] hover:border-[var(--spec-human)]"
+                >
+                  <Plus className="h-3 w-3 text-[var(--spec-human)]" />
+                  <span>{s.keyword}</span>
+                  <span className="font-mono text-[11px] text-[var(--ink-muted)]">{s.target_path}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Decision Bucket Selector + Quick Search */}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
+          <div className="flex flex-wrap gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-1 text-[12px]">
             <button
               type="button"
-              onClick={() => setKwView('tracked')}
-              className={`rounded px-3 py-1.5 font-medium ${
-                kwView === 'tracked' ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+              onClick={() => setFocusBucket('opportunities')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${
+                focusBucket === 'opportunities'
+                  ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >
-              {tr(`Market Keywords · Vol / CPC / Rank (${keywords.length})`, `追踪词库 · 搜索量 / 单价 / 排名 (${keywords.length})`)}
+              <Flame className="h-3.5 w-3.5" />
+              {tr(
+                `Page-1 Opportunities (${highPriorityGscCount || gscQueries.length})`,
+                `冲首页与上升机会 (${highPriorityGscCount || gscQueries.length})`
+              )}
             </button>
             <button
               type="button"
-              onClick={() => setKwView('gsc')}
-              className={`rounded px-3 py-1.5 font-medium ${
-                kwView === 'gsc' ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+              onClick={() => setFocusBucket('low_fit')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${
+                focusBucket === 'low_fit'
+                  ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
               }`}
             >
-              {tr(`GSC Real Search Queries (${gscQueries.length})`, `Google 真实进站词 (${gscQueries.length})`)}
+              <Wrench className="h-3.5 w-3.5" />
+              {tr(`Low-Fit Pages to Fix (${lowFitKeywords.length})`, `主题跑偏待修复 (${lowFitKeywords.length})`)}
+            </button>
+            <button
+              type="button"
+              onClick={() => setFocusBucket('all')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 font-medium transition-colors ${
+                focusBucket === 'all'
+                  ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
+                  : 'text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]'
+              }`}
+            >
+              {tr(`All Keywords & Trends (${keywords.length})`, `全部词库与 90 天走势 (${keywords.length})`)}
             </button>
           </div>
-          {intelStatus?.gsc.last_synced_at && (
-            <span className="font-mono text-[11.5px] text-[var(--ink-muted)]">
-              GSC {tr('synced', '上次同步')}: {formatRelativeTime(intelStatus.gsc.last_synced_at, lang)}
-              {intelStatus.gsc.google_email ? ` · ${intelStatus.gsc.google_email}` : ''}
-            </span>
-          )}
+
+          <div className="flex items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-[12px]">
+            <Search className="h-3.5 w-3.5 text-[var(--ink-muted)]" />
+            <input
+              aria-label={tr('Filter keywords or paths', '筛选关键词或着陆页')}
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              placeholder={tr('Filter keyword or URL...', '搜关键词或路径...')}
+              className="w-40 bg-transparent text-[12.5px] outline-none"
+            />
+          </div>
         </div>
 
-        {kwView === 'tracked' ? (
-          <div className="space-y-4">
-            <form onSubmit={addKeyword} className="grid gap-2.5 sm:grid-cols-12">
-              <input
-                value={kwInput}
-                onChange={(e) => setKwInput(e.target.value)}
-                placeholder={tr('Add target keyword e.g. online pdf compressor', '输入想查搜索量或排名的词，如 online pdf compressor')}
-                aria-label={tr('Keyword phrase', '关键词短语')}
-                className="min-h-[40px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 text-[13px] sm:col-span-5"
-              />
-              <input
-                value={kwPath}
-                onChange={(e) => setKwPath(e.target.value)}
-                placeholder="/"
-                aria-label={tr('Target page path', '目标落地页路径')}
-                className="min-h-[40px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-[12.5px] sm:col-span-3"
-              />
-              <select
-                value={kwIntent}
-                onChange={(e) => setKwIntent(e.target.value as 'commercial' | 'informational' | 'transactional' | 'navigational')}
-                aria-label={tr('Keyword intent', '搜索意图')}
-                className="min-h-[40px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 text-[13px] sm:col-span-2"
-              >
-                <option value="commercial">commercial</option>
-                <option value="informational">informational</option>
-                <option value="transactional">transactional</option>
-                <option value="navigational">navigational</option>
-              </select>
-              <button type="submit" className="btn-secondary min-h-[40px] sm:col-span-2">
-                <Plus className="h-3.5 w-3.5" />
-                {tr('Track', '添加追踪')}
-              </button>
-            </form>
-
-            {suggestions.length > 0 && (
-              <div className="space-y-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3">
-                <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  {tr('Extracted from site pages (click to track):', '从网站页面提取的候选词（点击加入追踪）：')}
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {suggestions.map((s) => (
-                    <button
-                      key={`${s.keyword}-${s.target_path}`}
-                      type="button"
-                      onClick={() => acceptSuggestion(s)}
-                      className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-1 text-[12px] hover:border-[var(--spec-human)]"
-                    >
-                      <Plus className="h-3 w-3 text-[var(--spec-human)]" />
-                      <span>{s.keyword}</span>
-                      <span className="font-mono text-[11px] text-[var(--ink-muted)]">{s.target_path}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div className="overflow-x-auto rounded-md border border-[var(--border-hairline)]">
-              <table className="w-full text-left text-[13px]">
-                <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+        {/* BUCKET 1: GSC PAGE-1 OPPORTUNITIES */}
+        {focusBucket === 'opportunities' && (
+          <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)]">
+            <table className="w-full min-w-[680px] text-left text-[13px]">
+              <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                <tr>
+                  <th className="px-4 py-2.5">{tr('Real Google Search Query & Page', '真实搜索词与着陆页')}</th>
+                  <th className="px-3 py-2.5">{tr('Opportunity', '机会诊断')}</th>
+                  <th className="px-3 py-2.5 text-right">{tr('Pos', '排名')}</th>
+                  <th className="px-3 py-2.5 text-right">{tr('Impr / Clicks', '曝光 / 点击')}</th>
+                  <th className="px-3 py-2.5 text-right">{tr('Next Action', '下一步怎么干')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-hairline)]">
+                {opportunityQueries.length === 0 ? (
                   <tr>
-                    <th className="px-4 py-2.5">{tr('Keyword & Landing Page', '关键词与着陆页')}</th>
-                    <th className="px-3 py-2.5 text-right">{tr('Google Rank', 'Google 排名')}</th>
-                    <th className="px-3 py-2.5 text-right">{tr('Monthly Vol & CPC', '月搜索量 & 单价')}</th>
-                    <th className="px-3 py-2.5">{tr('Page Fit', '页面匹配度')}</th>
-                    <th className="px-3 py-2.5 text-right">{tr('UV & Conv', '人类 UV / 转化')}</th>
-                    <th className="px-3 py-2.5 text-right">{tr('AI Crawls', 'AI 抓取')}</th>
-                    <th className="px-3 py-2.5 text-right">{tr('Del', '删除')}</th>
+                    <td colSpan={5} className="px-4 py-8 text-center text-[var(--ink-muted)]">
+                      {intelStatus?.gsc.connected
+                        ? tr(
+                            'No Search Console impressions synced yet. Click "Free One-Click Refresh" above or give Google a few days after indexing.',
+                            '暂未拉取到 Google 曝光词。点击上方「一键刷新曝光与体检」，或等待新页面被 Google 收录曝光。'
+                          )
+                        : tr(
+                            'Connect Google Search Console above to unlock real Google queries sorted by closest Page-1 opportunities.',
+                            '先点击右上角「连接 Google Search Console」，系统会自动按「最容易冲首页/高曝光低点击」排序展示真实增长机会。'
+                          )}
+                    </td>
                   </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--border-hairline)]">
-                  {keywords.length === 0 ? (
-                    <tr>
-                      <td colSpan={7} className="px-4 py-6 text-center text-[var(--ink-muted)]">
-                        {tr(
-                          'No keywords yet. Click "Pull Ranked Keywords (DataForSEO)" or add terms above.',
-                          '暂无关键词数据。点击「拉取域名已排名词 (DataForSEO)」或手动添加关键词即可查搜索量、CPC 与排名。'
+                ) : (
+                  opportunityQueries.slice(0, 60).map((q, idx) => {
+                    const rowKey = `opp:${q.query}:${q.page}:${idx}`;
+                    const isOpen = expandedRowKey === rowKey;
+                    const badge = getTierBadge(q);
+                    const alreadyTracked = trackedKeySet.has(q.query.trim().toLowerCase());
+                    const pagePath = normalizePagePath(q.page || '/');
+                    return (
+                      <React.Fragment key={rowKey}>
+                        <tr className="hover:bg-[var(--bg-inset)]/50">
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-[var(--ink-primary)]">{q.query}</div>
+                            <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">{pagePath}</div>
+                          </td>
+                          <td className="px-3 py-3">
+                            <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${badge.cls}`}>
+                              {badge.label}
+                            </span>
+                          </td>
+                          <td className="tabular px-3 py-3 text-right font-mono font-bold text-[var(--ink-primary)]">
+                            #{q.position}
+                          </td>
+                          <td className="tabular px-3 py-3 text-right font-mono">
+                            <span className="font-semibold text-[var(--ink-primary)]">{formatCompact(q.impressions)}</span>
+                            <span className="mx-1 text-[var(--ink-muted)]">/</span>
+                            <span className="text-[var(--spec-human)]">{formatCompact(q.clicks)}</span>
+                            <div className="text-[10.5px] text-[var(--ink-muted)]">{q.ctr_pct}% CTR</div>
+                          </td>
+                          <td className="px-3 py-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              {!alreadyTracked && (
+                                <button
+                                  type="button"
+                                  onClick={() => trackFromGscQuery(q)}
+                                  className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-1 text-[11.5px] font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                                >
+                                  + {tr('Track', '追踪')}
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setExpandedRowKey(isOpen ? '' : rowKey)}
+                                className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--spec-human)] hover:border-[var(--spec-human)]"
+                              >
+                                {tr('How to boost', '怎么优化')}
+                                {isOpen ? <ChevronUp className="h-3 w-3" /> : <ArrowRight className="h-3 w-3" />}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                        {isOpen && (
+                          <tr className="bg-[var(--bg-inset)]/70">
+                            <td colSpan={5} className="px-4 py-3.5">
+                              <div className="flex flex-wrap items-start justify-between gap-4">
+                                <div className="max-w-2xl space-y-1.5 text-[12.5px] text-[var(--ink-secondary)]">
+                                  <div className="font-semibold text-[var(--ink-primary)]">
+                                    {tr(
+                                      `Action plan to push "${q.query}" on ${pagePath} (now #${q.position}, ${q.impressions} impr):`,
+                                      `「${q.query}」页面（${pagePath}）冲刺首页具体改法：`
+                                    )}
+                                  </div>
+                                  <ol className="list-decimal space-y-1 pl-4">
+                                    <li>
+                                      {tr(
+                                        `Make sure "${q.query}" appears naturally near the front of <title>, <h1>, and opening copy.`,
+                                        `检查该页面的 <title> 与 <h1> 首屏文案，确保自然包含「${q.query}」直白表达。`
+                                      )}
+                                    </li>
+                                    <li>
+                                      {tr(
+                                        'Add 2–3 concise FAQs solving real follow-up questions + standalone FAQPage JSON-LD.',
+                                        '正文底部增加 2–3 个针对真实用户追问的 FAQ 折叠项，并同步写入 FAQPage JSON-LD。'
+                                      )}
+                                    </li>
+                                    <li>
+                                      {tr(
+                                        'Link to this page cleanly from your homepage hub or related high-traffic tools.',
+                                        '从站点首页目录或相关高流量页面补充内链锚文本指向该路径。'
+                                      )}
+                                    </li>
+                                  </ol>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => copyPrompt(rowKey, buildQueryAiPrompt(host, q))}
+                                  className="btn-primary shrink-0 text-[12px]"
+                                >
+                                  {copiedId === rowKey ? <Check className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+                                  {copiedId === rowKey ? tr('Copied Prompt ✓', '已复制指令 ✓') : tr('Copy AI Fix Prompt', '复制给 AI 自动优化')}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
                         )}
-                      </td>
-                    </tr>
-                  ) : (
-                    keywords.map((k) => (
-                      <tr
-                        key={k.id}
-                        tabIndex={0}
-                        onClick={() => setSelectedKeywordId(k.id)}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            setSelectedKeywordId(k.id);
-                          }
-                        }}
-                        className={`cursor-pointer transition-colors hover:bg-[var(--bg-inset)] ${
-                          selectedKeywordId === k.id ? 'bg-[var(--bg-inset)]/80' : ''
-                        }`}
-                      >
-                        <td className="px-4 py-2.5">
-                          <div className="flex flex-wrap items-center gap-1.5 font-semibold text-[var(--ink-primary)]">
-                            <span>{k.keyword}</span>
-                            {k.source && k.source !== 'manual' && (
-                              <span className="rounded bg-[var(--bg-inset)] px-1.5 py-0.5 font-mono text-[10px] font-normal text-[var(--spec-crawler)]">
-                                {k.source === 'dataforseo_ranked' ? 'ranked' : k.source}
-                              </span>
-                            )}
-                          </div>
-                          <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">
-                            {k.target_path}
-                            {(k.top_competitors || []).length > 0 && (
-                              <> · vs {k.top_competitors!.slice(0, 2).map((c) => `#${c.position} ${c.domain}`).join(', ')}</>
-                            )}
-                          </div>
-                        </td>
-                        <td className="tabular px-3 py-2.5 text-right font-mono">
-                          {k.google_rank != null ? (
-                            <span className={k.google_rank <= 3 ? 'font-bold text-[var(--spec-human)]' : k.google_rank <= 10 ? 'font-semibold text-[var(--spec-crawler)]' : 'font-semibold text-[var(--spec-suspect)]'}>
-                              #{k.google_rank}
-                              {k.rank_delta != null && k.rank_delta !== 0 && (
-                                <span className={`ml-1 text-[10.5px] ${k.rank_delta > 0 ? 'text-[var(--spec-human)]' : 'text-[var(--spec-bot)]'}`}>
-                                  {k.rank_delta > 0 ? `+${k.rank_delta}` : k.rank_delta}
+                      </React.Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* BUCKET 2: LOW-FIT TRACKED PAGES WITH INLINE FIX GUIDES */}
+        {focusBucket === 'low_fit' && (
+          <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)]">
+            <table className="w-full min-w-[680px] text-left text-[13px]">
+              <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                <tr>
+                  <th className="px-4 py-2.5">{tr('Target Keyword & Landing Page', '目标关键词与着陆页')}</th>
+                  <th className="px-3 py-2.5">{tr('Fit Score', '页面匹配分')}</th>
+                  <th className="px-3 py-2.5">{tr('What Is Missing (Plain Diagnosis)', '到底缺了什么')}</th>
+                  <th className="px-3 py-2.5 text-right">{tr('Fix & Clean Up', '怎么改 / 删除')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-hairline)]">
+                {lowFitKeywords.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="px-4 py-8 text-center text-[var(--ink-muted)]">
+                      {keywords.length === 0
+                        ? tr('No tracked keywords yet. Track a keyword above or from Google Search Opportunities.', '暂无追踪词库；可从上方「冲首页与上升机会」一键追踪。')
+                        : tr('Great news — none of your checked landing pages scored below 70/100!', '太棒了！当前已体检页面的关键词匹配度均已达到 70/100 以上。')}
+                    </td>
+                  </tr>
+                ) : (
+                  lowFitKeywords.map((k) => {
+                    const rowKey = `fix:${k.id}`;
+                    const isOpen = expandedRowKey === rowKey;
+                    const missBadges = missingSignalLabels(k, tr);
+                    return (
+                      <React.Fragment key={k.id}>
+                        <tr className="hover:bg-[var(--bg-inset)]/50">
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-[var(--ink-primary)]">{k.keyword}</div>
+                            <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">{k.target_path}</div>
+                          </td>
+                          <td className="px-3 py-3">
+                            <span className={`tabular font-mono text-[14px] font-bold ${scoreTone(k.last_match_score ?? 0)}`}>
+                              {k.last_match_score}/100
+                            </span>
+                          </td>
+                          <td className="px-3 py-3">
+                            <div className="flex flex-wrap gap-1">
+                              {missBadges.length > 0 ? (
+                                missBadges.map((m) => (
+                                  <span
+                                    key={m}
+                                    className="rounded border border-rose-500/30 bg-[var(--spec-bot-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--spec-bot)]"
+                                  >
+                                    {m}
+                                  </span>
+                                ))
+                              ) : (
+                                <span className="text-[12px] text-[var(--ink-secondary)]">
+                                  {tr('Needs stronger keyword depth in H2/copy', '正文 H2/段落相关性偏弱')}
                                 </span>
                               )}
-                            </span>
-                          ) : k.serp_checked_at ? (
-                            <span className="text-[11.5px] text-[var(--ink-muted)]">{tr('>20', '前20外')}</span>
-                          ) : (
-                            <span className="text-[12px] text-[var(--ink-muted)]">—</span>
-                          )}
-                        </td>
-                        <td className="tabular px-3 py-2.5 text-right">
-                          {k.search_volume != null ? (
-                            <div>
-                              <div className="font-mono font-semibold text-[var(--ink-primary)]">
-                                {formatCompact(k.search_volume)}/mo
-                              </div>
-                              <div className="font-mono text-[11px] text-[var(--spec-human)]">
-                                {k.cpc_usd != null ? `$${k.cpc_usd.toFixed(2)} CPC` : ''}
-                                {k.keyword_difficulty != null ? ` · KD ${k.keyword_difficulty}` : ''}
-                              </div>
                             </div>
-                          ) : (
-                            <span className="font-mono text-[12px] text-[var(--ink-muted)]">—</span>
-                          )}
+                          </td>
+                          <td className="px-3 py-3 text-right">
+                            <div className="inline-flex items-center gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setExpandedRowKey(isOpen ? '' : rowKey)}
+                                className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--spec-human)] hover:border-[var(--spec-human)]"
+                              >
+                                {tr('See how to fix', '查看怎么改')}
+                                {isOpen ? <ChevronUp className="h-3 w-3" /> : <ArrowRight className="h-3 w-3" />}
+                              </button>
+                              <ConfirmActionButton
+                                compact
+                                ariaLabel={tr(`Delete keyword ${k.keyword}`, `删除关键词 ${k.keyword}`)}
+                                confirmLabel={tr('Confirm?', '确认?')}
+                                onConfirm={() => removeKeyword(k.id)}
+                              />
+                            </div>
+                          </td>
+                        </tr>
+                        {isOpen && (
+                          <tr className="bg-[var(--bg-inset)]/70">
+                            <td colSpan={4} className="px-4 py-3.5">
+                              <div className="flex flex-wrap items-start justify-between gap-4">
+                                <div className="max-w-2xl space-y-1.5 text-[12.5px] text-[var(--ink-secondary)]">
+                                  <div className="font-semibold text-[var(--ink-primary)]">
+                                    {tr(
+                                      `Why ${k.target_path} scored ${k.last_match_score}/100 for "${k.keyword}":`,
+                                      `为什么「${k.target_path}」仅匹配 ${k.last_match_score}/100：`
+                                    )}
+                                  </div>
+                                  <p className="m-0">
+                                    {tr(
+                                      `Target page ${k.target_path} is missing "${k.keyword}" across: ${missBadges.join(', ') || 'heading & body density'}. If "${k.keyword}" belongs on this page, update its Title/H1; if it is a separate topic, point it to a dedicated sub-page instead.`,
+                                      `当前落地页 ${k.target_path} 在 ${missBadges.join('、') || '正文相关性'} 中没有清晰覆盖「${k.keyword}」。如果这就是该页核心词，请直接按下面指令修正；如果是长尾分支词，建议新建子页或补充 H2 专题。`
+                                    )}
+                                  </p>
+                                </div>
+                                <button
+                                  type="button"
+                                  onClick={() => copyPrompt(rowKey, buildKeywordAiPrompt(host, k))}
+                                  className="btn-primary shrink-0 text-[12px]"
+                                >
+                                  {copiedId === rowKey ? <Check className="h-3.5 w-3.5" /> : <Sparkles className="h-3.5 w-3.5" />}
+                                  {copiedId === rowKey ? tr('Copied Prompt ✓', '已复制指令 ✓') : tr('Copy AI Fix Prompt', '复制给 AI 自动修')}
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
+                    );
+                  })
+                )}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* BUCKET 3: ALL TRACKED KEYWORDS, TREND CHART & ALL GSC QUERIES */}
+        {focusBucket === 'all' && (
+          <div className="space-y-4">
+            <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
+              <button
+                type="button"
+                onClick={() => setAllSubTab('tracked')}
+                className={`rounded px-3 py-1 font-medium ${
+                  allSubTab === 'tracked' ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+                }`}
+              >
+                {tr(`Tracked Focus List (${filteredTracked.length})`, `追踪词库 (${filteredTracked.length})`)}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAllSubTab('gsc')}
+                className={`rounded px-3 py-1 font-medium ${
+                  allSubTab === 'gsc' ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+                }`}
+              >
+                {tr(`All GSC Queries (${opportunityQueries.length})`, `全部 GSC 进站词 (${opportunityQueries.length})`)}
+              </button>
+            </div>
+
+            {allSubTab === 'tracked' ? (
+              <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)]">
+                <table className="w-full min-w-[680px] text-left text-[13px]">
+                  <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                    <tr>
+                      <th className="px-4 py-2.5">{tr('Keyword & Landing Page', '关键词与着陆页')}</th>
+                      <th className="px-3 py-2.5 text-right">{tr('Google Rank', 'Google 排名')}</th>
+                      <th className="px-3 py-2.5 text-right">{tr('Vol & CPC', '月搜索量 / 单价')}</th>
+                      <th className="px-3 py-2.5">{tr('Page Fit', '页面匹配度')}</th>
+                      <th className="px-3 py-2.5 text-right">{tr('UV & Conv', '人类 UV / 转化')}</th>
+                      <th className="px-3 py-2.5 text-right">{tr('AI Crawls', 'AI 抓取')}</th>
+                      <th className="px-3 py-2.5 text-right">{tr('Del', '删除')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-hairline)]">
+                    {filteredTracked.length === 0 ? (
+                      <tr>
+                        <td colSpan={7} className="px-4 py-6 text-center text-[var(--ink-muted)]">
+                          {tr('No tracked keywords match this filter.', '当前筛选暂无追踪词。')}
                         </td>
-                        <td className="px-3 py-2.5">
-                          {k.last_match_score != null ? (
-                            <div className="space-y-0.5">
+                      </tr>
+                    ) : (
+                      filteredTracked.map((k) => (
+                        <tr
+                          key={k.id}
+                          onClick={() => setSelectedKeywordId(k.id)}
+                          className={`cursor-pointer transition-colors hover:bg-[var(--bg-inset)] ${
+                            selectedKeywordId === k.id ? 'bg-[var(--bg-inset)]/80' : ''
+                          }`}
+                        >
+                          <td className="px-4 py-2.5">
+                            <div className="font-semibold text-[var(--ink-primary)]">{k.keyword}</div>
+                            <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">{k.target_path}</div>
+                          </td>
+                          <td className="tabular px-3 py-2.5 text-right font-mono">
+                            {k.google_rank != null ? `#${k.google_rank}` : '—'}
+                          </td>
+                          <td className="tabular px-3 py-2.5 text-right font-mono">
+                            {k.search_volume != null ? (
+                              <span>
+                                {formatCompact(k.search_volume)}/mo
+                                {k.cpc_usd != null ? ` · $${k.cpc_usd.toFixed(2)}` : ''}
+                              </span>
+                            ) : (
+                              <span className="text-[var(--ink-muted)]">—</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2.5">
+                            {k.last_match_score != null ? (
                               <span className={`tabular font-mono font-bold ${scoreTone(k.last_match_score)}`}>
                                 {k.last_match_score}/100
                               </span>
-                              <div className="flex flex-wrap gap-1 font-mono text-[10px]">
-                                <span className={k.last_signals?.in_title ? 'text-[var(--spec-human)]' : 'text-[var(--ink-muted)]'}>Title</span>
-                                <span className={k.last_signals?.in_h1 ? 'text-[var(--spec-human)]' : 'text-[var(--ink-muted)]'}>H1</span>
-                                <span className={k.last_signals?.in_meta ? 'text-[var(--spec-human)]' : 'text-[var(--ink-muted)]'}>Meta</span>
-                                <span className={k.last_signals?.in_schema ? 'text-[var(--spec-human)]' : 'text-[var(--ink-muted)]'}>LD</span>
-                              </div>
-                            </div>
-                          ) : (
-                            <span className="text-[12px] text-[var(--ink-muted)]">—</span>
-                          )}
+                            ) : (
+                              '—'
+                            )}
+                          </td>
+                          <td className="tabular px-3 py-2.5 text-right">
+                            {formatCompact(k.clean_uv)} <span className="text-[11px] text-[var(--spec-human)]">({k.conversion_rate}%)</span>
+                          </td>
+                          <td className="tabular px-3 py-2.5 text-right font-mono">{k.ai_crawl_hits}</td>
+                          <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
+                            <ConfirmActionButton
+                              compact
+                              ariaLabel={tr(`Delete keyword ${k.keyword}`, `删除关键词 ${k.keyword}`)}
+                              confirmLabel={tr('Confirm?', '确认?')}
+                              onConfirm={() => removeKeyword(k.id)}
+                            />
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="overflow-x-auto rounded-lg border border-[var(--border-hairline)]">
+                <table className="w-full min-w-[640px] text-left text-[13px]">
+                  <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
+                    <tr>
+                      <th className="px-4 py-2.5">{tr('Incoming Search Query', '真实 Google 进站词')}</th>
+                      <th className="px-3 py-2.5 text-right">{tr('Pos', '平均排名')}</th>
+                      <th className="px-3 py-2.5 text-right">{tr('Clicks', '点击数')}</th>
+                      <th className="px-3 py-2.5 text-right">{tr('Impressions', '曝光数')}</th>
+                      <th className="px-3 py-2.5 text-right">CTR</th>
+                      <th className="px-3 py-2.5 text-right">{tr('Clean UV & Conv', '人类 UV / 转化')}</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--border-hairline)]">
+                    {opportunityQueries.map((q, idx) => (
+                      <tr key={`${q.query}-${q.page}-${idx}`}>
+                        <td className="px-4 py-2.5">
+                          <div className="font-semibold text-[var(--ink-primary)]">{q.query}</div>
+                          <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">{q.page}</div>
                         </td>
+                        <td className="tabular px-3 py-2.5 text-right font-mono font-semibold">#{q.position}</td>
+                        <td className="tabular px-3 py-2.5 text-right font-semibold text-[var(--spec-crawler)]">{formatCompact(q.clicks)}</td>
+                        <td className="tabular px-3 py-2.5 text-right font-mono">{formatCompact(q.impressions)}</td>
+                        <td className="tabular px-3 py-2.5 text-right font-mono">{q.ctr_pct}%</td>
                         <td className="tabular px-3 py-2.5 text-right">
-                          <span className="font-semibold">{formatCompact(k.clean_uv)}</span>
-                          <span className="ml-1 font-mono text-[11px] text-[var(--spec-human)]">({k.conversion_rate}%)</span>
-                        </td>
-                        <td className="tabular px-3 py-2.5 text-right font-mono">{k.ai_crawl_hits}</td>
-                        <td className="px-3 py-2.5 text-right" onClick={(e) => e.stopPropagation()}>
-                          <ConfirmActionButton
-                            compact
-                            ariaLabel={tr(`Delete keyword ${k.keyword}`, `删除关键词 ${k.keyword}`)}
-                            confirmLabel={tr('Confirm?', '确认?')}
-                            onConfirm={() => removeKeyword(k.id)}
-                          />
+                          {formatCompact(q.clean_uv)} <span className="text-[11px] text-[var(--spec-human)]">({q.conversion_rate}%)</span>
                         </td>
                       </tr>
-                    ))
-                  )}
-                </tbody>
-              </table>
-            </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
 
             {paaPool.length > 0 && (
               <div className="space-y-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5 text-[12.5px]">
                 <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  {tr('Google "People Also Ask" Questions to Answer for AI Citations & SEO:', 'Google 真实用户高频追问（可直接补充到页面 H2 / FAQ 抢占 AI 回答引用）：')}
+                  {tr('Real User Follow-Up Questions to Answer in FAQs:', 'Google 高频真实追问（直接加进正文 FAQ 有助抢占 AI 引用与精选摘要）：')}
                 </div>
                 <div className="grid gap-2 md:grid-cols-2">
                   {paaPool.map((q, idx) => (
@@ -715,61 +1295,11 @@ export function SiteKeywordsTab({ site, period }: SiteKeywordsTabProps) {
               <SearchGeoTrendChart
                 mode="keyword"
                 title={tr(`90d Rank & Fit Trend · "${kwHistory.keyword}"`, `90 天排名与页面匹配走势 · 「${kwHistory.keyword}」`)}
-                subtitle={tr('Click any keyword row above to inspect its multi-day trend and release pins', '点击上方任意关键词行即可切换查看该词历史排名与发版对比')}
+                subtitle={tr('Click any keyword row above to inspect its multi-day trend and release pins', '点击上方任意追踪词即可切换历史曲线与发版节点对比')}
                 keywordPoints={kwHistory.points}
                 releases={kwHistory.releases}
               />
             )}
-          </div>
-        ) : (
-          <div className="overflow-x-auto rounded-md border border-[var(--border-hairline)]">
-            <table className="w-full text-left text-[13px]">
-              <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
-                <tr>
-                  <th className="px-4 py-2.5">{tr('Incoming Search Query', '真实 Google 进站搜索词')}</th>
-                  <th className="px-3 py-2.5 text-right">{tr('Position', '平均排名')}</th>
-                  <th className="px-3 py-2.5 text-right">{tr('Clicks', '点击数')}</th>
-                  <th className="px-3 py-2.5 text-right">{tr('Impressions', '曝光数')}</th>
-                  <th className="px-3 py-2.5 text-right">CTR</th>
-                  <th className="px-3 py-2.5 text-right">{tr('Clean UV & Conv', '人类 UV / 转化')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border-hairline)]">
-                {gscQueries.length === 0 ? (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-6 text-center text-[var(--ink-muted)]">
-                      {intelStatus?.gsc.connected
-                        ? tr('No Search Console queries synced for this property yet. Click "Sync GSC Queries".', '当前资源暂未拉取到搜索词数据，可点击右上角「同步进站词」。')
-                        : tr('Click "Connect Google Search Console" above to import real Google queries, clicks, impressions, and CTR.', '点击右上角「连接 Google Search Console」授权站点后即可同步真实进站查询词。')}
-                    </td>
-                  </tr>
-                ) : (
-                  gscQueries.map((q, idx) => (
-                    <tr key={`${q.query}-${q.page}-${idx}`}>
-                      <td className="px-4 py-2.5">
-                        <div className="flex flex-wrap items-center gap-2 font-semibold text-[var(--ink-primary)]">
-                          <span>{q.query}</span>
-                          {q.quick_win && (
-                            <span className="rounded bg-[var(--spec-human-soft)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--spec-human)]">
-                              Quick Win · #4-#20
-                            </span>
-                          )}
-                        </div>
-                        <div className="font-mono text-[11.5px] text-[var(--ink-muted)]">{q.page}</div>
-                      </td>
-                      <td className="tabular px-3 py-2.5 text-right font-mono font-semibold">#{q.position}</td>
-                      <td className="tabular px-3 py-2.5 text-right font-semibold text-[var(--spec-crawler)]">{formatCompact(q.clicks)}</td>
-                      <td className="tabular px-3 py-2.5 text-right font-mono">{formatCompact(q.impressions)}</td>
-                      <td className="tabular px-3 py-2.5 text-right font-mono">{q.ctr_pct}%</td>
-                      <td className="tabular px-3 py-2.5 text-right">
-                        <span className="font-semibold">{formatCompact(q.clean_uv)}</span>
-                        <span className="ml-1 font-mono text-[11px] text-[var(--spec-human)]">({q.conversion_rate}%)</span>
-                      </td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
           </div>
         )}
       </section>

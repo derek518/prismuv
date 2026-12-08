@@ -3,16 +3,32 @@ from __future__ import annotations
 from typing import Any, Literal
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from prismuv_api.config import Settings
-from prismuv_api.copilot import generate_geo_assets, synthesize_growth_recommendations
+from prismuv_api.copilot import (
+    evaluate_site_keywords_on_page,
+    generate_geo_assets,
+    synthesize_growth_recommendations,
+)
 from prismuv_api.db import PrismRepository
+from prismuv_api.plans import decrypt_secret
 from prismuv_api.routes.sites import inspect_site_install
+from prismuv_api.search_providers import (
+    exchange_gsc_refresh_token,
+    fetch_gsc_search_analytics,
+    list_gsc_properties,
+    match_gsc_property,
+)
 
 
 class GeneratePlanRequest(BaseModel):
     include_install_check: bool = False
+
+
+class GrowthRefreshRequest(BaseModel):
+    include_install_check: bool = True
+    max_paths: int = Field(default=12, ge=1, le=25)
 
 
 class UpdateTaskRequest(BaseModel):
@@ -138,6 +154,80 @@ def create_copilot_router(
             "site_id": site_id,
             "generated_count": generated_count,
             "install_check": install_check,
+            "tasks": _attach_impact(all_tasks, current),
+            "summary": _summarize_tasks(all_tasks),
+            "current_metrics": current,
+        }
+
+    @router.post("/sites/{site_id}/growth/refresh")
+    def refresh_site_growth_loop(
+        site_id: str,
+        body: GrowthRefreshRequest | None = Body(default=None),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        """Zero-paid-quota one-click refresh: syncs GSC (if connected), checks on-page keyword fit, and updates Growth Actions."""
+        site = require_site_access(site_id, user, write=True)
+        warnings: list[str] = []
+        gsc_synced_rows = 0
+
+        if settings.google_oauth_enabled:
+            conn = repo.get_gsc_connection(site_id)
+            if conn and conn.get("refresh_token_enc"):
+                try:
+                    rt = decrypt_secret(conn["refresh_token_enc"], settings.session_secret)
+                    at = exchange_gsc_refresh_token(rt, settings)
+                    props = list_gsc_properties(at)
+                    prop_url = (conn.get("property_url") or "").strip() or match_gsc_property(props, site.get("domains") or [])
+                    if prop_url:
+                        rows = fetch_gsc_search_analytics(at, prop_url, days=28, row_limit=500)
+                        gsc_synced_rows = repo.replace_gsc_query_metrics(site_id, rows, window_days=28)
+                        repo.upsert_gsc_connection(
+                            site_id,
+                            user_id=conn["user_id"],
+                            google_email=conn.get("google_email", ""),
+                            property_url=prop_url,
+                            available_properties=props,
+                            refresh_token_enc=None,
+                            last_error="",
+                        )
+                except Exception as exc:
+                    warnings.append(f"GSC sync skipped: {exc}")
+
+        keywords_checked = 0
+        try:
+            max_paths = body.max_paths if body else 12
+            keywords_checked = evaluate_site_keywords_on_page(repo, site, max_paths=max_paths)
+        except Exception as exc:
+            warnings.append(f"On-page fit check partial: {exc}")
+
+        install_check: dict[str, Any] | None = None
+        if (body is None or body.include_install_check) and (site.get("domains") or []):
+            try:
+                install_check = inspect_site_install(site_id, f"https://{site['domains'][0]}/")
+            except Exception:
+                install_check = None
+
+        items = synthesize_growth_recommendations(
+            site,
+            overview=repo.get_site_overview(site_id, period="30d"),
+            pages=repo.get_site_pages(site_id, period="30d", limit=30),
+            geo_audits=repo.list_geo_audits(site_id, limit=5),
+            keywords=repo.list_site_keywords(site_id, period="30d"),
+            gsc_queries=repo.list_gsc_queries(site_id, limit=100),
+            errors=repo.get_site_errors(site_id, period="30d").get("errors") or [],
+            install_check=install_check,
+            sitemap_run=(repo.list_sitemap_geo_runs(site_id, limit=1) or [None])[0],
+            ai_visibility=repo.get_ai_visibility_summary(site_id, days=30),
+        )
+        generated_count = repo.upsert_growth_recommendations(site_id, items, prune_stale_open=True)
+        all_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
+        current = _current_snapshot(repo, site_id)
+        return {
+            "site_id": site_id,
+            "gsc_synced_rows": gsc_synced_rows,
+            "keywords_checked": keywords_checked,
+            "generated_count": generated_count,
+            "warnings": warnings,
             "tasks": _attach_impact(all_tasks, current),
             "summary": _summarize_tasks(all_tasks),
             "current_metrics": current,

@@ -22,6 +22,7 @@ from prismuv_api.scoring import (
     hash_ip_daily,
     parse_user_agent,
     score_hit,
+    verify_crawler_identity,
 )
 from prismuv_api.webhooks import dispatch_webhooks_for_event
 
@@ -184,6 +185,7 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
             asn=asn,
             asn_org=asn_org,
             in_cluster_blocklist=in_cluster,
+            client_ip=client_ip,
         )
 
         url_str = str(data.get("url") or "/")[:512]
@@ -291,6 +293,7 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
             asn=asn,
             asn_org=asn_org,
             in_cluster_blocklist=in_cluster,
+            client_ip=client_ip,
         )
         mode = site.get("adguard_mode") or "shadow"
         allow_ads, is_shadow = evaluate_adguard_decision(scored.score, scored.verdict, mode)
@@ -373,7 +376,24 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
         match = classify_crawler(ua)
         crawler_name = str(data.get("crawler_name") or (match.name if match else "Unknown Bot"))
         crawler_category = str(data.get("crawler_category") or (match.category if match else "generic_bot"))
-        _, ip24_hash = hash_ip_daily(data.get("ip"), settings.ip_salt_secret)
+
+        # Inspect only payload ip/asn/asn_org on /t/edge because HTTP request.client is the edge Worker proxy, not the crawler.
+        raw_ip = str(data.get("ip") or "").strip() or None
+        raw_asn = data.get("asn")
+        crawler_asn = int(raw_asn) if isinstance(raw_asn, int) else (int(raw_asn) if isinstance(raw_asn, str) and raw_asn.strip().isdigit() else None)
+        crawler_asn_org = str(data.get("asn_org") or "").strip() or None
+
+        verified, verify_reason = verify_crawler_identity(
+            crawler_name,
+            ip=raw_ip,
+            asn=crawler_asn,
+            asn_org=crawler_asn_org,
+        )
+        if verified is False:
+            crawler_name = crawler_name if crawler_name.startswith("Fake ") else f"Fake {crawler_name}"
+            crawler_category = "fake_crawler"
+
+        _, ip24_hash = hash_ip_daily(raw_ip, settings.ip_salt_secret)
 
         repo.record_edge_crawl(
             site_id=site_id,
@@ -383,9 +403,17 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
             crawler_category=crawler_category[:32],
             user_agent=ua[:300],
             country=str(data.get("country") or "")[:8] or None,
-            asn=int(data["asn"]) if isinstance(data.get("asn"), int) else None,
+            asn=crawler_asn,
             ip24_hash=ip24_hash,
         )
-        return Response(status_code=204)
+        return Response(
+            status_code=204,
+            headers={
+                "X-Prism-Crawler": crawler_name[:64],
+                "X-Prism-Crawler-Category": crawler_category[:32],
+                "X-Prism-Crawler-Verified": "true" if verified is True else ("false" if verified is False else "unverified"),
+                "X-Prism-Verify-Reason": verify_reason,
+            },
+        )
 
     return router

@@ -1151,6 +1151,8 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <Link href="/vs/fathom" className="inline-flex min-h-[36px] items-center hover:text-white">vs Fathom</Link>
             <Link href="/vs/posthog" className="inline-flex min-h-[36px] items-center hover:text-white">vs PostHog</Link>
             <Link href="/vs/cloudflare-web-analytics" className="inline-flex min-h-[36px] items-center hover:text-white">vs Cloudflare</Link>
+            <Link href="/vs/pvuv-ai" className="inline-flex min-h-[36px] items-center hover:text-white">vs PVUV.ai</Link>
+            <Link href="/vs/profound" className="inline-flex min-h-[36px] items-center hover:text-white">vs Profound</Link>
             <Link href="/vs/ga4" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>
             <Link href="/docs" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Docs Portal', '用户文档')}</Link>
             <a href="/llms.txt" className="inline-flex min-h-[36px] items-center hover:text-white">/llms.txt</a>

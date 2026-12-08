@@ -357,6 +357,14 @@ export interface QualityResponse {
 export interface CrawlersResponse {
   site_id: string;
   period: string;
+  summary?: {
+    ai_search_hits: number;
+    ai_training_hits: number;
+    search_engine_hits: number;
+    seo_crawler_hits: number;
+    fake_crawler_hits: number;
+    total_hits: number;
+  };
   edge_crawlers: { crawler: string; category: string; hits: number; unique_paths: number; last_seen_at: string }[];
   crawled_paths: { path: string; hits: number; crawlers: string[] }[];
   ai_referrals: { source: string; clean_uv: number; conversions: number; conversion_rate: number }[];
@@ -504,6 +512,8 @@ export interface SearchIntelStatus {
   gsc_queries_count: number;
 }
 
+export type GscOpportunityTier = 'strike_zone' | 'low_ctr' | 'rising' | 'winning' | 'discovery';
+
 export interface GscQueryRow {
   query: string;
   page: string;
@@ -515,6 +525,7 @@ export interface GscQueryRow {
   conversions: number;
   conversion_rate: number;
   quick_win: boolean;
+  opportunity_tier?: GscOpportunityTier;
 }
 
 export interface KeywordSuggestion {
@@ -821,4 +832,15 @@ export interface AiVisibilitySummaryResponse {
   top_competitors: AiCitationDomainStat[];
   top_third_party_sources: AiCitationDomainStat[];
   prompts: AiPromptMonitorRow[];
+}
+
+export interface GrowthRefreshResponse {
+  site_id: string;
+  gsc_synced_rows: number;
+  keywords_checked: number;
+  generated_count: number;
+  warnings: string[];
+  tasks: GrowthTaskRow[];
+  summary: CopilotTasksResponse['summary'];
+  current_metrics: CopilotCurrentMetrics;
 }

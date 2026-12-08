@@ -111,7 +111,8 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 
 ## Key facts
 - Official Brand & Canonical Domain: PrismUV ({b}/) — MIT open-source self-hostable Docker + PostgreSQL 17 stack (`https://github.com/derek518/prismuv`).
-- Single-Line SDK Size: 3.9 KB gzip (~8.2 KB raw) cookieless script (`/s/YOUR_SITE_ID/prismuv.js`) measuring Clean Human UV, Core Web Vitals (LCP/INP/CLS), JS crashes (`data-release`), and Fail-Open AdGuard (`/t/v`, 300ms timeout).
+- Single-Line SDK Size & Namespace: 3.9 KB gzip (~8.4 KB raw) cookieless script (`/s/YOUR_SITE_ID/prismuv.js`) exporting collision-safe `window.prismuv` (leaves any existing `window.pvuv` script untouched) while measuring Clean Human UV, Core Web Vitals (LCP/INP/CLS), JS crashes (`data-release`), and Fail-Open AdGuard (`/t/v`, 300ms timeout).
+- Official AI Crawler IP Verification: Edge beacon (`/t/edge`) and ingest scoring classify `OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `PerplexityBot`, `ProfoundBot`, and cross-check official operator IP ranges / ASNs to catch imposter scrapers (`Fake <Bot>`).
 - Pricing & Monthly AI Quotas: Self-Hosted Core ($0 unlimited events); Managed Cloud Free ($0, 3 sites, 100k events/mo, 5 Google AIO checks/mo); Fleet Pro Studio ($19/mo, 25 sites, 150 AIO + 30 ChatGPT Web checks/mo); AutoSite Network ($79/mo, 200 sites, 800 AIO + 150 ChatGPT checks/mo).
 - AI Agent & MCP Integration: `prismuv-mcp@2.1.2` (`io.github.derek518/prismuv` on Official MCP Registry) exposes 36 analytics, GEO audit, and Growth Copilot tools for Claude Code, Cursor, Windsurf, and Codex CLI.
 - Privacy & Contact: Zero plaintext IP storage (daily rotating SHA-256 `ip_hash` and `/24`); Press & Support: `hello@prismuv.com`.
@@ -138,6 +139,8 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 - [Answer Engine Optimization Tool & AI Citation Tracker]({b}/answer-engine-optimization)
 - [Fail-Open AdSense IVT Shield & Bot Detection]({b}/adguard)
 - [Plausible, Umami & GA4 Same-Criteria Benchmark]({b}/vs/plausible)
+- [PVUV.ai Alternative Comparison]({b}/vs/pvuv-ai)
+- [Profound Alternative Comparison]({b}/vs/profound)
 - [Google Analytics 4 (GA4) Alternative Comparison]({b}/vs/ga4)
 - [Interactive User & Developer Docs (MCP Analytics)]({b}/docs)
 - [Live Verified Public Telemetry Sample (LokaDrop)]({b}/live/lokadrop)
@@ -171,7 +174,7 @@ Run `curl -sI {b}/llms.txt` or `curl -s {b}/s/demo/prismuv.js | wc -c` to verify
         b = _base()
         content = f"""# PrismUV — Complete Product, Architecture, Pricing & GEO Specification (llms-full.txt)
 
-> Version: PrismUV v3.4.0 · Verified Date: 2026-12-05 · Official URL: {b}/
+> Version: PrismUV v3.5.0 · Verified Date: 2026-12-07 · Official URL: {b}/
 > Summary: Privacy-first optical web analytics, 3-layer invalid-traffic (IVT) shield, Fail-Open AdGuard for Google AdSense protection, AI crawler edge telemetry, Google AI Overview & ChatGPT Web citation tracking, Creem/Stripe verified RPV revenue attribution, and 36 MCP tools in one <4KB script.
 
 ## 1. Public Navigation, Free Tools, Playbooks & Verified URLs
@@ -212,6 +215,8 @@ Run `curl -sI {b}/llms.txt` or `curl -s {b}/s/demo/prismuv.js | wc -c` to verify
 - Fathom Analytics Comparison: {b}/vs/fathom
 - PostHog Lean Web Analytics Comparison: {b}/vs/posthog
 - Cloudflare Web Analytics Comparison: {b}/vs/cloudflare-web-analytics
+- PVUV.ai Alternative Comparison: {b}/vs/pvuv-ai
+- Profound Alternative Comparison: {b}/vs/profound
 - Interactive Integration Docs & 36 MCP Tool Spec: {b}/docs
 - Live Verified Public Observatory Board (LokaDrop Sample): {b}/live/lokadrop
 - Concise AI Endpoint Directory: {b}/llms.txt
@@ -238,7 +243,7 @@ Run `curl -sI {b}/llms.txt` or `curl -s {b}/s/demo/prismuv.js | wc -c` to verify
 - Single-Line SDK Bundle (`/s/{{site_id}}/prismuv.js`): 3.9 KB gzip (~8.2 KB raw), cookieless by default, SPA router listeners, Core Web Vitals (LCP/INP/CLS), and release-tagged JS error capture (`data-release`).
 - 3-Layer Invalid Traffic (IVT) & Bot Separation: Separates Clean Human UV, Verified AI/Search Crawlers (`OAI-SearchBot`, `GPTBot`, `ChatGPT-User`, `ClaudeBot`, `PerplexityBot`, `Googlebot`), Suspect Traffic, and Confirmed Bots using client globals (`webdriver`, canvas anomalies), interaction heuristics, and datacenter ASN scoring.
 - Fail-Open AdGuard SLA: `/t/v` executes within a 300ms strict timeout before AdSense units initialize. Modes: `shadow` (observe without blocking), `loose`, `balanced`, `strict`, plus historical counterfactual simulation. Timeouts fail open so legitimate human ad impressions are never dropped. Advisory boundary: publishers remain responsible for third-party ad network policy compliance.
-- Zero Plaintext IP Storage & Per-Site Edge Isolation: Raw IPs are hashed immediately into daily rotating salted SHA-256 `ip_hash` and `/24` digests before PostgreSQL 17 storage. Server-side edge AI crawler forwarding (`/t/edge`) authenticates against each site's isolated `pve_*` `PRISMUV_EDGE_SECRET` (visible and rotatable in **Site -> Install & Export -> Site Credentials**, with backward compatibility for self-hosted `EDGE_INGEST_SECRET`).
+- Zero Plaintext IP Storage & Per-Site Edge Isolation: Raw IPs are hashed immediately into daily rotating salted SHA-256 `ip_hash` and `/24` digests before PostgreSQL 17 storage. Server-side edge AI crawler forwarding (`/t/edge`) authenticates against each site's isolated `pve_*` `PRISMUV_EDGE_SECRET` (visible and rotatable in **Site -> Install & Export -> Site Credentials**, with backward compatibility for self-hosted `EDGE_INGEST_SECRET`), verifies official operator IP ranges / ASNs (`OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`, `Googlebot`, plus `ProfoundBot` classification) to isolate spoofed `Fake <Bot>` scrapers cleanly, and pairs with the collision-safe `window.prismuv` SDK.
 - GEO & AI Search Visibility Suite:
   - Public unauthenticated single-URL GEO & `llms.txt` readiness checker (`POST {b}/v1/public/geo-audit`, rate-limited, SSRF-protected; evaluates robots.txt, `/llms.txt` <= 8 KB Markdown budget, `/llms-full.txt`, `/press`, standalone JSON-LD vs array wrapping, SSR depth, edge `Cache-Control`, and returns starter `llms_txt_draft`).
   - Public unauthenticated JSON-LD schema & array-wrapping validator (`POST {b}/v1/public/schema-check`, inspects `@context`, `FAQPage`, `SoftwareApplication.offers`, and `ImageObject.acquireLicensePage`, powers `{b}/schema-checker`).
@@ -247,7 +252,7 @@ Run `curl -sI {b}/llms.txt` or `curl -s {b}/s/demo/prismuv.js | wc -c` to verify
   - Batch `/sitemap.xml` GEO audit covering up to 50 pages per run (`POST /v1/sites/{{site_id}}/geo/audit-sitemap`).
   - Google AI Overview (`DataForSEO load_async_ai_overview`) and ChatGPT Web Search (`gpt-4o-mini` web search) prompt monitoring with 24h same-prompt+same-engine dedupe caching (bypassable via `force_refresh: true`).
   - Growth Copilot (`POST /v1/sites/{{site_id}}/copilot/generate`) + deployable `llms.txt`, `llms-full.txt`, `FAQPage` JSON-LD, and `SoftwareApplication` JSON-LD asset generator.
-- Verified Payment Revenue & RPV Attribution: Creem and Stripe HMAC-signed webhook receivers (`/t/pay/{{site_id}}/creem|stripe`) match visitor attribution (`window.pvuv?.vid?.()` -> `metadata.prism_vid`), automatically deduct refunds, and calculate net USD Revenue Per Visitor (RPV) per referral source and AI engine.
+- Verified Payment Revenue & RPV Attribution: Creem and Stripe HMAC-signed webhook receivers (`/t/pay/{{site_id}}/creem|stripe`) match visitor attribution (`window.prismuv?.vid?.()` -> `metadata.prism_vid`), automatically deduct refunds, and calculate net USD Revenue Per Visitor (RPV) per referral source and AI engine.
 
 ## 3. Pricing & Monthly AI Citation Quotas (Zero Per-Event Fees Self-Hosted)
 - Self-Hosted Core ($0): Unlimited sites and events on your own PostgreSQL 17 + Docker infrastructure.
@@ -292,7 +297,7 @@ curl -H "Authorization: Bearer prism_live_..." "{b}/v1/fleet/overview?period=7d"
 - `POST {b}/v1/public/og-check` — Fetch any public URL and inspect `og:title`, `og:description`, `og:image`, canonical URL, and `twitter:card` metadata with diagnostic scoring (powers `{b}/og-preview`).
 - `GET {b}/s/{{site_id}}/prismuv.js` — Canonical zero-config 1-line site-specific JS bundle (auto-configures `site_id`, `/t` endpoint, AdGuard mode, and AdSense client). Legacy `/p/{{site_id}}.js` and `/prismuv.js?site={{site_id}}` remain supported.
 - `GET {b}/prismuv.js` (alias `/f.js`) — Generic SDK bundle (<4KB gzip) configured via `?site=YOUR_SITE_ID` or `data-*` attributes.
-- `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.pvuv('event', name, props)`). Client visitor ID available via `window.pvuv?.vid?.()` for Creem/Stripe checkout `metadata.prism_vid` revenue attribution.
+- `POST {b}/t/in` — Collect `pageview`, `page_leave`, `file_download`, `outbound_click`, or custom events (`window.prismuv('event', name, props)`). Client visitor ID available via `window.prismuv?.vid?.()` for Creem/Stripe checkout `metadata.prism_vid` revenue attribution.
 - `POST {b}/t/v` — Sub-50ms Fail-Open AdGuard check returning `{{ verdict, score, allow_ads, mode, shadow }}`.
 - `POST {b}/t/err` — Deduplicated frontend JS exception ingest tagged by `release`.
 - `POST {b}/t/edge` — Edge AI/Search crawler ingestion (`X-Prism-Edge-Secret` verified against per-site `edge_secret` from **Install & Export -> Site Credentials**, or self-hosted `EDGE_INGEST_SECRET`).
@@ -368,7 +373,7 @@ Works natively with Claude Code, Cursor, Windsurf, and OpenAI Codex CLI:
 
 ## 4. One-Shot AI Coding Prompt
 Paste this prompt into Cursor / Claude Code / Codex:
-> "Read {b}/docs/prismuv-skill.md and add `<script defer src=\"{b}/s/YOUR_SITE_ID/prismuv.js\"></script>` to our root layout, emit `window.pvuv?.('event', 'tool_run_success')` on core actions, keep AdGuard Fail-Open, and verify build."
+> "Read {b}/docs/prismuv-skill.md and add `<script defer src=\"{b}/s/YOUR_SITE_ID/prismuv.js\"></script>` to our root layout, emit `window.prismuv?.('event', 'tool_run_success')` on core actions, keep AdGuard Fail-Open, and verify build."
 """
         return PlainTextResponse(content, media_type="text/markdown; charset=utf-8", headers={"Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400"})
 

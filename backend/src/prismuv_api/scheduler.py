@@ -8,12 +8,14 @@ from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
 from prismuv_api.config import Settings
-from prismuv_api.copilot import build_sdk_health_task
+from prismuv_api.copilot import (
+    build_sdk_health_task,
+    evaluate_site_keywords_on_page,
+    synthesize_growth_recommendations,
+)
 from prismuv_api.db import PrismRepository
-from prismuv_api.geo_audit import evaluate_keyword_on_page, parse_html_for_geo
 from prismuv_api.plans import decrypt_secret
 from prismuv_api.search_providers import exchange_gsc_refresh_token, fetch_gsc_search_analytics
-from prismuv_api.security import safe_http_request, validate_public_http_url
 from prismuv_api.webhooks import dispatch_webhooks_for_event
 
 logger = logging.getLogger(__name__)
@@ -50,47 +52,38 @@ def refresh_daily_keyword_snapshots(repo: PrismRepository) -> int:
         return 0
     total_checked = 0
     for site in list_fn():
-        site_id = site["site_id"]
-        domains = site.get("domains") or []
-        if not domains:
-            continue
-        raw_host = str(domains[0]).strip().removeprefix("https://").removeprefix("http://").split("/")[0]
-        if not raw_host:
-            continue
         try:
-            rows = repo.list_site_keywords(site_id, period="30d")
-            parsed_cache: dict[str, dict | None] = {}
-            for row in rows[:50]:
-                p = row.get("target_path") or "/"
-                if not p.startswith("/"):
-                    p = f"/{p}"
-                if p not in parsed_cache:
-                    try:
-                        url = validate_public_http_url(f"https://{raw_host}{p}")
-                        resp = safe_http_request(
-                            "GET",
-                            url,
-                            headers={"User-Agent": "PrismUV-GEO-Auditor/2.0 (+https://prismuv.com)"},
-                            timeout=6.0,
-                        )
-                        parsed_cache[p] = parse_html_for_geo(resp.text) if resp.status_code < 400 else None
-                    except Exception:
-                        parsed_cache[p] = None
-                parsed = parsed_cache.get(p)
-                if not parsed:
-                    continue
-                ev = evaluate_keyword_on_page(row["keyword"], parsed)
-                repo.save_keyword_snapshot(
-                    row["id"],
-                    site_id,
-                    match_score=ev["match_score"],
-                    signals=ev,
-                    metrics=row,
-                )
-                total_checked += 1
+            total_checked += evaluate_site_keywords_on_page(repo, site, max_paths=25, timeout=6.0)
         except Exception:
-            logger.exception("Daily keyword check failed for site=%s", site_id)
+            logger.exception("Daily keyword check failed for site=%s", site.get("site_id"))
     return total_checked
+
+
+def refresh_daily_copilot_plans(repo: PrismRepository) -> int:
+    list_fn = getattr(repo, "list_all_active_sites", None)
+    if not list_fn:
+        return 0
+    updated_sites = 0
+    for site in list_fn()[:50]:
+        site_id = site["site_id"]
+        try:
+            items = synthesize_growth_recommendations(
+                site,
+                overview=repo.get_site_overview(site_id, period="30d"),
+                pages=repo.get_site_pages(site_id, period="30d", limit=30),
+                geo_audits=repo.list_geo_audits(site_id, limit=5),
+                keywords=repo.list_site_keywords(site_id, period="30d"),
+                gsc_queries=repo.list_gsc_queries(site_id, limit=100),
+                errors=repo.get_site_errors(site_id, period="30d").get("errors") or [],
+                install_check=None,
+                sitemap_run=(repo.list_sitemap_geo_runs(site_id, limit=1) or [None])[0],
+                ai_visibility=repo.get_ai_visibility_summary(site_id, days=30),
+            )
+            repo.upsert_growth_recommendations(site_id, items, prune_stale_open=True)
+            updated_sites += 1
+        except Exception:
+            logger.warning("Daily copilot plan synthesis failed for site=%s", site_id)
+    return updated_sites
 
 
 def sync_telemetry_to_autosite_hub(
@@ -187,6 +180,7 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
         kw_checked = refresh_daily_keyword_snapshots(repo)
         gsc_synced = sync_all_gsc_connections(repo, settings)
         sdk_alerts = check_active_sites_sdk_health(repo)
+        plans_refreshed = refresh_daily_copilot_plans(repo)
         for item in repo.get_daily_digest_summaries():
             dispatch_webhooks_for_event(
                 repo,
@@ -200,12 +194,13 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
                 extra=item,
             )
         logger.info(
-            "Daily maintenance completed: clusters=%s autosite_synced=%s keywords=%s gsc=%s sdk_alerts=%s",
+            "Daily maintenance completed: clusters=%s autosite_synced=%s keywords=%s gsc=%s sdk_alerts=%s plans=%s",
             clusters,
             synced,
             kw_checked,
             gsc_synced,
             sdk_alerts,
+            plans_refreshed,
         )
     except Exception:
         logger.exception("Daily maintenance failed")

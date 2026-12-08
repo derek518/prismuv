@@ -211,7 +211,7 @@ export const FLAGSHIP_GUIDES: Record<FlagshipGuideSlug, FlagshipGuideContent> = 
         heading: 'Why browser-only purchase tags distort RPV by 12% to 28%',
         paragraphs: [
           'Most privacy analytics tools track SaaS revenue by firing a client-side JavaScript goal when a user lands on /checkout/success. In real production traffic across developer tools, SaaS apps, and overseas utilities, that client-only method leaks in two opposite directions simultaneously. First, privacy extensions and Brave shields drop client pixels on 12% to 25% of developer buyers, hiding organic and ChatGPT Search conversions entirely. Second, browser tab restores re-fire thank-you page beacons, while later Stripe or Creem refunds, partial discounts, and payment disputes never flow backward into frontend analytics tables.',
-          'PrismUV eliminates frontend guesswork with webhook-verified Revenue Per Visitor (RPV). The 3.9 KB cookieless SDK exposes window.pvuv?.vid?.() on the buyer session without tracking cookies. When creating a Creem or Stripe checkout session, your backend passes prism_vid cleanly inside checkout metadata. Once payment settles (or later refunds via charge.refunded / checkout completion hooks), signed HMAC webhooks post directly to /t/pay/{site_id}/creem or /t/pay/{site_id}/stripe.',
+          'PrismUV eliminates frontend guesswork with webhook-verified Revenue Per Visitor (RPV). The 3.9 KB cookieless SDK exposes window.prismuv?.vid?.() on the buyer session without tracking cookies. When creating a Creem or Stripe checkout session, your backend passes prism_vid cleanly inside checkout metadata. Once payment settles (or later refunds via charge.refunded / checkout completion hooks), signed HMAC webhooks post directly to /t/pay/{site_id}/creem or /t/pay/{site_id}/stripe.',
           'Because /t/pay matches verified settlement dollars against the originating landing channel and divides strictly by Clean Human UV (excluding datacenter bots, headless scrapers, and duplicate sessions), every marketing team gets an exact USD yield per visitor for Google SEO vs. ChatGPT vs. Product Hunt.',
         ],
         bullets: [
@@ -261,14 +261,14 @@ export const FLAGSHIP_GUIDES: Record<FlagshipGuideSlug, FlagshipGuideContent> = 
       heading: 'Honest cookieless attribution boundaries',
       items: [
         'Because PrismUV avoids invasive cross-domain third-party cookies, if a visitor browses on Safari iOS on Tuesday and completes Creem or Stripe checkout from a different corporate laptop on Friday with no login link, attribution falls back to direct settlement without stitching across unrelated devices.',
-        'Ensure your checkout route reads window.pvuv?.vid?.() gracefully with an optional fallback so checkout never blocks if an extreme strict firewall blocks first-party script execution.',
+        'Ensure your checkout route reads window.prismuv?.vid?.() gracefully with an optional fallback so checkout never blocks if an extreme strict firewall blocks first-party script execution.',
         'Multi-currency invoices are normalized conservatively to USD using webhook settlement metadata so mixed EUR/GBP/USD carts stay comparable.',
       ],
     },
     selfVerifyTip: {
       heading: '5-second DevTools visitor ID handshake test',
       body: 'Open Chrome DevTools Console on any page running your 1-line PrismUV snippet and confirm a valid cookieless vid token is ready for Creem or Stripe metadata:',
-      command: 'console.log({ vid: window.pvuv?.vid?.(), verdict: window.__prismVerdict })',
+      command: 'console.log({ vid: window.prismuv?.vid?.(), verdict: window.__prismVerdict })',
     },
     nextSteps: [
       { label: 'Explore 36 MCP Analytics Tools', href: '/mcp' },
@@ -503,7 +503,7 @@ export const FLAGSHIP_GUIDES: Record<FlagshipGuideSlug, FlagshipGuideContent> = 
       summary:
         'Follow this safe parallel audit sequence before decommissioning any legacy analytics script:',
       steps: [
-        '1. Drop `<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js"></script>` inside your shared <head> alongside existing Plausible tags (distinct window.pvuv namespace guarantees zero global collision).',
+        '1. Drop `<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js"></script>` inside your shared <head> alongside existing Plausible tags (distinct window.prismuv namespace guarantees zero global collision).',
         '2. Keep AdGuard in Shadow Mode for 7 days -> compare Clean Human UV vs legacy total UV to measure exact datacenter bot & headless WebDriver noise (commonly 12%-30% on tool hubs).',
         '3. Enable optional /_t/* first-party Cloudflare Worker routing + edge crawler logging, verify install via POST /v1/sites/{site_id}/verify-install (confirming sdk_live=true and zero fail_open stub), and retire legacy tags once RPV and funnel numbers align.',
       ],
@@ -551,7 +551,7 @@ export const FLAGSHIP_GUIDES: Record<FlagshipGuideSlug, FlagshipGuideContent> = 
           rows: [
             ['gtag.js + GTM (~90 KB) + Cookie Banner', '1-line 3.9 KB cookieless `/s/{site_id}/prismuv.js`', 'Faster LCP/INP & GDPR-ready zero-IP storage without banners'],
             ['GA4 Realtime & Acquisition Reports', 'Instant 30m pulse, Clean Human UV vs Bot Purity %, /breakdown', 'Zero 24h reporting lag; instant release verification'],
-            ['Enhanced Measurement / Custom Events', 'Auto outbound/downloads + window.pvuv(\'event\', name, props)', 'Clean SQL-backed step funnels without GTM variable sprawl'],
+            ['Enhanced Measurement / Custom Events', 'Auto outbound/downloads + window.prismuv(\'event\', name, props)', 'Clean SQL-backed step funnels without GTM variable sprawl'],
             ['Ecommerce Purchase Tagging', 'HMAC-verified Creem & Stripe webhooks (`/t/pay/...`)', 'Automatic refund subtraction + ad-blocker-proof Net RPV'],
             ['Search Console Integration', 'Native GSC query sync + live SERP rank + AI Overview / ChatGPT tracker', 'Bridges blue-link quick wins directly to AI citation share'],
             ['BigQuery Export -> LLM Analysis', 'Native 36-tool `prismuv-mcp@2.1.2` stdio server', 'Cursor & Claude Code inspect metrics directly without SQL ETL'],
@@ -573,7 +573,7 @@ export const FLAGSHIP_GUIDES: Record<FlagshipGuideSlug, FlagshipGuideContent> = 
       heading: 'When you should still keep GA4 alongside PrismUV',
       items: [
         'If your growth team buys paid search or YouTube campaigns on Google Ads requiring native Smart Bidding / ROAS conversion import, keep GA4 conversion tags strictly on paid landing flows.',
-        'You can run both scripts cleanly side-by-side: window.pvuv never mutates dataLayer or gtag.',
+        'You can run both scripts cleanly side-by-side: window.prismuv never mutates dataLayer or gtag.',
         'Cross-app Firebase mobile SDK stitching (iOS/Android unified user properties) belongs in GA4/Firebase rather than PrismUV web analytics.',
       ],
     },

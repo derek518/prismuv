@@ -20,13 +20,14 @@ import type {
   CopilotAssetsResponse,
   CopilotCurrentMetrics,
   CopilotTasksResponse,
+  GrowthRefreshResponse,
   GrowthTaskRow,
   SiteConfig,
 } from '@/lib/types';
 
 interface SiteCopilotTabProps {
   site: SiteConfig;
-  onTasksChanged?: (openCount: number) => void;
+  onTasksChanged?: (openCount: number, tasks?: GrowthTaskRow[]) => void;
 }
 
 type StatusFilter = 'all' | 'open' | 'applied' | 'dismissed';
@@ -73,9 +74,9 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
   const [releaseTagInput, setReleaseTagInput] = useState('');
 
   const syncSummary = useCallback(
-    (nextSummary: CopilotTasksResponse['summary']) => {
+    (nextSummary: CopilotTasksResponse['summary'], latestTasks?: GrowthTaskRow[]) => {
       setSummary(nextSummary);
-      onTasksChanged?.(nextSummary.open);
+      onTasksChanged?.(nextSummary.open, latestTasks);
     },
     [onTasksChanged]
   );
@@ -86,7 +87,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
     try {
       const res = await apiFetch<CopilotTasksResponse>(`/v1/sites/${site.site_id}/copilot/tasks`);
       setTasks(res.tasks || []);
-      syncSummary(res.summary);
+      syncSummary(res.summary, res.tasks || []);
       setMetrics(res.current_metrics);
     } catch (e: unknown) {
       setErrorMsg(e instanceof Error ? e.message : tr('Failed to load Copilot tasks', '加载增长任务失败'));
@@ -110,20 +111,20 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
     setNotice('');
     setErrorMsg('');
     try {
-      const res = await apiFetch<CopilotTasksResponse & { generated_count: number }>(
-        `/v1/sites/${site.site_id}/copilot/generate`,
+      const res = await apiFetch<GrowthRefreshResponse>(
+        `/v1/sites/${site.site_id}/growth/refresh`,
         {
           method: 'POST',
-          body: JSON.stringify({ include_install_check: true }),
+          body: JSON.stringify({ include_install_check: true, max_paths: 12 }),
         }
       );
       setTasks(res.tasks || []);
-      syncSummary(res.summary);
+      syncSummary(res.summary, res.tasks || []);
       setMetrics(res.current_metrics);
       setNotice(
         tr(
-          `Synthesized ${res.generated_count} actionable recommendations across telemetry, GEO & SEO.`,
-          `已综合真实流量、GEO 体检、搜索词与报错扫描，生成并刷新 ${res.generated_count} 条可执行增长工单。`
+          `Synced ${res.gsc_synced_rows} GSC queries, audited ${res.keywords_checked} keyword matches & refreshed ${res.generated_count} actionable recommendations.`,
+          `已自动刷新 ${res.gsc_synced_rows} 条 GSC 词、核验 ${res.keywords_checked} 个页面匹配，并更新 ${res.generated_count} 条可执行增长工单。`
         )
       );
     } catch (e: unknown) {
@@ -165,13 +166,16 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
       const nextTasks = tasks.map((t) => (t.id === task.id ? res.task : t));
       setTasks(nextTasks);
       setMetrics(res.current_metrics);
-      syncSummary({
-        total: nextTasks.length,
-        open: nextTasks.filter((t) => t.status === 'open').length,
-        p0_open: nextTasks.filter((t) => t.status === 'open' && t.priority === 'P0').length,
-        applied: nextTasks.filter((t) => t.status === 'applied').length,
-        dismissed: nextTasks.filter((t) => t.status === 'dismissed').length,
-      });
+      syncSummary(
+        {
+          total: nextTasks.length,
+          open: nextTasks.filter((t) => t.status === 'open').length,
+          p0_open: nextTasks.filter((t) => t.status === 'open' && t.priority === 'P0').length,
+          applied: nextTasks.filter((t) => t.status === 'applied').length,
+          dismissed: nextTasks.filter((t) => t.status === 'dismissed').length,
+        },
+        nextTasks
+      );
     } catch (e: unknown) {
       setErrorMsg(e instanceof Error ? e.message : tr('Failed to update task', '状态更新失败'));
     }
@@ -183,13 +187,16 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
       await apiFetch(`/v1/sites/${site.site_id}/copilot/tasks/${taskId}`, { method: 'DELETE' });
       const nextTasks = tasks.filter((t) => t.id !== taskId);
       setTasks(nextTasks);
-      syncSummary({
-        total: nextTasks.length,
-        open: nextTasks.filter((t) => t.status === 'open').length,
-        p0_open: nextTasks.filter((t) => t.status === 'open' && t.priority === 'P0').length,
-        applied: nextTasks.filter((t) => t.status === 'applied').length,
-        dismissed: nextTasks.filter((t) => t.status === 'dismissed').length,
-      });
+      syncSummary(
+        {
+          total: nextTasks.length,
+          open: nextTasks.filter((t) => t.status === 'open').length,
+          p0_open: nextTasks.filter((t) => t.status === 'open' && t.priority === 'P0').length,
+          applied: nextTasks.filter((t) => t.status === 'applied').length,
+          dismissed: nextTasks.filter((t) => t.status === 'dismissed').length,
+        },
+        nextTasks
+      );
     } catch (e: unknown) {
       setErrorMsg(e instanceof Error ? e.message : tr('Failed to delete task', '删除工单失败'));
     }

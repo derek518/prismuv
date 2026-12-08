@@ -803,7 +803,23 @@ class FakeRepo:
                 "clean_uv": 18,
                 "conversions": 5,
                 "conversion_rate": 27.8,
-                "quick_win": 4.0 <= float(r.get("position") or 0.0) <= 20.0 and int(r.get("impressions") or 0) >= 30,
+                "quick_win": (
+                    (4.0 <= float(r.get("position") or 0.0) <= 20.0 and int(r.get("impressions") or 0) >= 5)
+                    or (float(r.get("position") or 0.0) < 4.0 and int(r.get("impressions") or 0) >= 10 and float(r.get("ctr") or 0.0) < 0.03)
+                ),
+                "opportunity_tier": (
+                    "strike_zone"
+                    if (4.0 <= float(r.get("position") or 0.0) <= 20.0 and int(r.get("impressions") or 0) >= 5)
+                    else (
+                        "low_ctr"
+                        if (float(r.get("position") or 0.0) < 4.0 and int(r.get("impressions") or 0) >= 10 and float(r.get("ctr") or 0.0) < 0.04)
+                        else (
+                            "rising"
+                            if (20.0 < float(r.get("position") or 0.0) <= 35.0 and int(r.get("impressions") or 0) >= 3)
+                            else ("winning" if (float(r.get("position") or 0.0) < 4.0 and int(r.get("clicks") or 0) > 0) else "discovery")
+                        )
+                    )
+                ),
             }
             for r in rows
         ]
@@ -4206,6 +4222,275 @@ def test_public_og_check_and_ssrf_guard(tmp_path: Path) -> None:
                 assert data["canonical"] == "https://example.org/post"
     finally:
         reset_public_audit_state()
+
+
+def test_crawler_ip_asn_verification_fake_bot_and_profoundbot(tmp_path: Path) -> None:
+    from prismuv_api.db import PrismRepository
+    from prismuv_api.scoring import (
+        FLAG_FAKE_CRAWLER,
+        classify_crawler,
+        verify_crawler_identity,
+    )
+
+    # 1. ProfoundBot classified cleanly as seo_crawler
+    prof = classify_crawler("Mozilla/5.0 (compatible; ProfoundBot/1.0)")
+    assert prof is not None
+    assert prof.name == "ProfoundBot"
+    assert prof.category == "seo_crawler"
+
+    # 2. Official operator CIDR & ASN verification passes
+    assert verify_crawler_identity("Googlebot", ip="66.249.64.12") == (True, "verified_cidr")
+    assert verify_crawler_identity("OAI-SearchBot", ip="20.171.206.5") == (True, "verified_cidr")
+    assert verify_crawler_identity("OAI-SearchBot", asn=8075) == (True, "verified_asn")
+    assert verify_crawler_identity("ClaudeBot", ip="160.79.104.25") == (True, "verified_cidr")
+    assert verify_crawler_identity("Applebot", ip="17.58.10.2") == (True, "verified_cidr")
+
+    # 3. Fail-open when neither public IP nor ASN/org metadata is present
+    assert verify_crawler_identity("OAI-SearchBot") == (None, "unverified_no_ip")
+    assert verify_crawler_identity("Googlebot", ip="127.0.0.1") == (None, "unverified_no_ip")
+    assert verify_crawler_identity("ClaudeBot", ip="10.0.0.5") == (None, "unverified_no_ip")
+
+    # 4. Spoofed public IP / unrelated ASN detected cleanly
+    assert verify_crawler_identity(
+        "OAI-SearchBot", ip="198.51.100.42", asn=14061, asn_org="DigitalOcean, LLC"
+    ) == (False, "spoofed_operator_mismatch")
+    assert verify_crawler_identity("Googlebot", ip="198.51.100.99", asn=7018) == (
+        False,
+        "spoofed_operator_mismatch",
+    )
+
+    # 5. score_hit rejects spoofed crawlers as verdict="bot" with FLAG_FAKE_CRAWLER
+    spoof_score = score_hit(
+        user_agent="Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)",
+        sec_fetch_site=None,
+        signals=None,
+        had_interaction=False,
+        asn=14061,
+        asn_org="DigitalOcean, LLC",
+        client_ip="198.51.100.42",
+    )
+    assert spoof_score.verdict == "bot"
+    assert spoof_score.score == 100
+    assert spoof_score.flags & FLAG_FAKE_CRAWLER
+    assert spoof_score.crawler_name == "Fake Googlebot"
+    assert spoof_score.crawler_category == "fake_crawler"
+
+    # 6. /t/edge + /t/in integration verification
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prismuv');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        edge_ingest_secret="edge-verify-secret",
+        prismuv_sdk_path=sdk_file,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    with TestClient(app) as client:
+        # Official OpenAI IP -> verified ai_search
+        r_ok = client.post(
+            "/t/edge",
+            headers={"X-Prism-Edge-Secret": "edge-verify-secret"},
+            json={
+                "site_id": "lokadrop",
+                "path": "/pricing",
+                "ua": "OAI-SearchBot/1.0",
+                "ip": "20.171.206.5",
+                "asn": 8075,
+            },
+        )
+        assert r_ok.status_code == 204
+        assert r_ok.headers["X-Prism-Crawler"] == "OAI-SearchBot"
+        assert r_ok.headers["X-Prism-Crawler-Category"] == "ai_search"
+        assert r_ok.headers["X-Prism-Crawler-Verified"] == "true"
+
+        # Spoofed OAI-SearchBot from unrelated IP -> downgraded to Fake OAI-SearchBot
+        r_fake = client.post(
+            "/t/edge",
+            headers={"X-Prism-Edge-Secret": "edge-verify-secret"},
+            json={
+                "site_id": "lokadrop",
+                "path": "/pricing",
+                "ua": "OAI-SearchBot/1.0",
+                "ip": "198.51.100.77",
+                "asn": 14061,
+                "asn_org": "DigitalOcean, LLC",
+            },
+        )
+        assert r_fake.status_code == 204
+        assert r_fake.headers["X-Prism-Crawler"] == "Fake OAI-SearchBot"
+        assert r_fake.headers["X-Prism-Crawler-Category"] == "fake_crawler"
+        assert r_fake.headers["X-Prism-Crawler-Verified"] == "false"
+
+        # Omitted IP/ASN -> fail-open (never falsely flagged)
+        r_fail_open = client.post(
+            "/t/edge",
+            headers={"X-Prism-Edge-Secret": "edge-verify-secret"},
+            json={"site_id": "lokadrop", "path": "/llms.txt", "ua": "ClaudeBot/1.0"},
+        )
+        assert r_fail_open.status_code == 204
+        assert r_fail_open.headers["X-Prism-Crawler"] == "ClaudeBot"
+        assert r_fail_open.headers["X-Prism-Crawler-Category"] == "ai_search"
+        assert r_fail_open.headers["X-Prism-Crawler-Verified"] == "unverified"
+
+        # /t/in with spoofed Googlebot header -> classified as bot + Fake Googlebot
+        r_in = client.post(
+            "/t/in",
+            headers={
+                "User-Agent": "Googlebot/2.1 (+http://www.google.com/bot.html)",
+                "X-Prism-Client-IP": "198.51.100.42",
+                "X-Prism-ASN": "14061",
+                "X-Prism-ASN-Org": "DigitalOcean, LLC",
+            },
+            json={"s": "lokadrop", "e": "pageview", "url": "https://lokadrop.com/"},
+        )
+        assert r_in.status_code == 204
+
+    assert repo.edge_crawls[-2]["crawler_name"] == "Fake OAI-SearchBot"
+    assert repo.edge_crawls[-2]["crawler_category"] == "fake_crawler"
+    assert repo.edge_crawls[-1]["crawler_name"] == "ClaudeBot"
+    assert repo.edge_crawls[-1]["crawler_category"] == "ai_search"
+
+    import asyncio
+
+    asyncio.run(app.state.batcher.flush())
+    queued = repo.events[-1]
+    assert queued["verdict"] == "bot"
+    assert queued["bot_score"] == 100
+    assert queued["crawler_name"] == "Fake Googlebot"
+    assert queued["crawler_category"] == "fake_crawler"
+
+    # 7. PrismRepository.get_site_crawlers summary excludes fake_crawler from ai_search_hits
+    class _Cursor:
+        def __init__(self, rows):
+            self._rows = rows
+
+        def fetchall(self):
+            return self._rows
+
+    class _Conn:
+        def __init__(self):
+            self.calls = 0
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def execute(self, *_args, **_kwargs):
+            self.calls += 1
+            if self.calls == 1:
+                return _Cursor(
+                    [
+                        {
+                            "crawler_name": "OAI-SearchBot",
+                            "crawler_category": "ai_search",
+                            "hits": 9,
+                            "unique_paths": 3,
+                            "last_seen_at": datetime(2026, 12, 6, 12, 0, tzinfo=timezone.utc),
+                        },
+                        {
+                            "crawler_name": "Fake OAI-SearchBot",
+                            "crawler_category": "fake_crawler",
+                            "hits": 4,
+                            "unique_paths": 2,
+                            "last_seen_at": datetime(2026, 12, 6, 12, 5, tzinfo=timezone.utc),
+                        },
+                        {
+                            "crawler_name": "ProfoundBot",
+                            "crawler_category": "seo_crawler",
+                            "hits": 2,
+                            "unique_paths": 1,
+                            "last_seen_at": datetime(2026, 12, 6, 12, 6, tzinfo=timezone.utc),
+                        },
+                    ]
+                )
+            return _Cursor([])
+
+    class _Pool:
+        def connection(self):
+            return _Conn()
+
+    dummy_repo = object.__new__(PrismRepository)
+    dummy_repo.pool = _Pool()
+    dummy_repo.get_site_breakdown = lambda *_a, **_kw: []
+    res = dummy_repo.get_site_crawlers("lokadrop", "7d")
+    assert res["summary"]["ai_search_hits"] == 9
+    assert res["summary"]["fake_crawler_hits"] == 4
+    assert res["summary"]["seo_crawler_hits"] == 2
+    assert res["summary"]["total_hits"] == 15
+
+
+def test_growth_refresh_and_low_fit_rising_opportunities(tmp_path: Path) -> None:
+    from unittest.mock import patch
+    import httpx
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prism');", encoding="utf-8")
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        scheduler_enabled=False,
+        prismuv_sdk_path=sdk_file,
+    )
+    repo = FakeRepo()
+    # Un-enriched tracked keyword whose landing page lacks the keyword in title/h1/meta
+    kw_list = repo.upsert_site_keywords("lokadrop", [{"keyword": "bingo game cards", "target_path": "/bingo-cards"}])
+    kw_res = kw_list[0]
+    repo.save_keyword_snapshot(
+        kw_res["id"],
+        "lokadrop",
+        match_score=10,
+        signals={"match_score": 10, "in_title": False, "in_h1": False, "in_meta": False, "in_schema": True},
+        metrics=kw_res,
+    )
+    # Rising GSC query on Page 2–3 (position 22.5, 8 impressions)
+    repo.replace_gsc_query_metrics(
+        "lokadrop",
+        [{"query": "online bingo cards", "page": "/bingo-cards", "clicks": 0, "impressions": 8, "ctr": 0.0, "position": 22.5}],
+    )
+
+    sample_html = (
+        "<html><head><title>LokaDrop Card Studio</title></head>"
+        "<body><h1>Printable 1-75 Grid</h1>"
+        '<script defer src="https://prismuv.com/s/lokadrop/prismuv.js"></script></body></html>'
+    )
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+    with TestClient(app) as client:
+        login = client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"})
+        assert login.status_code == 200
+        with (
+            patch("prismuv_api.copilot.validate_public_http_url", side_effect=lambda u, **_kw: u),
+            patch(
+                "prismuv_api.copilot.safe_http_request",
+                return_value=httpx.Response(200, text=sample_html, request=httpx.Request("GET", "https://lokadrop.com/bingo-cards")),
+            ),
+            patch(
+                "prismuv_api.routes.copilot.inspect_site_install",
+                return_value={"verified": True, "sdk_live": True, "has_script": True, "has_site_attr": True},
+            ),
+        ):
+            r = client.post("/v1/sites/lokadrop/growth/refresh", json={"include_install_check": True})
+        assert r.status_code == 200
+        body = r.json()
+        assert body["keywords_checked"] >= 1
+        assert body["generated_count"] >= 2
+        titles = " | ".join(t["title"] for t in body["tasks"])
+        assert 'Push rising query "online bingo cards"' in titles
+        assert 'Fix topical alignment for "bingo game cards"' in titles
+        low_fit_task = next(t for t in body["tasks"] if "bingo game cards" in t["title"])
+        assert "<title>" in low_fit_task["summary"]
+
+
 
 
 

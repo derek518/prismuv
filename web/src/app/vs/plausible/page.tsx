@@ -26,8 +26,8 @@ const VS_FAQS: VsFaqItem[] = [
   {
     qEn: 'Can PrismUV run alongside Plausible, Umami, or Google Analytics during migration?',
     qZh: '迁移测试期间，PrismUV 可以和 Plausible、Umami 或 GA4 同时运行吗？',
-    aEn: 'Yes. Dropping `<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js"></script>` uses its own `window.pvuv` namespace and never conflicts with Plausible, Umami, or `gtag`. Teams commonly run both in parallel for 3–7 days to audit how much automated bot noise inflated legacy numbers before switching cleanly.',
-    aZh: '可以。`/s/{site_id}/prismuv.js` 使用独立的 `window.pvuv` 命名空间，不会与 Plausible、Umami 或 GA4 冲突。你可以并行挂靠 3–7 天，对比去噪前后的数据差异后再安全下线旧统计。',
+    aEn: 'Yes. Dropping `<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js"></script>` uses its own `window.prismuv` namespace and never conflicts with Plausible, Umami, or `gtag`. Teams commonly run both in parallel for 3–7 days to audit how much automated bot noise inflated legacy numbers before switching cleanly.',
+    aZh: '可以。`/s/{site_id}/prismuv.js` 使用独立的 `window.prismuv` 命名空间，不会与 Plausible、Umami 或 GA4 冲突。你可以并行挂靠 3–7 天，对比去噪前后的数据差异后再安全下线旧统计。',
   },
   {
     qEn: 'Why does PrismUV measure bot filtering and AdGuard while Plausible and Umami do not?',
@@ -38,8 +38,8 @@ const VS_FAQS: VsFaqItem[] = [
   {
     qEn: 'How does Creem and Stripe revenue attribution differ from manual Plausible revenue goals?',
     qZh: 'PrismUV 的 Creem / Stripe 真实营收归因与传统手工事件金额有什么不同？',
-    aEn: 'Manual frontend purchase events fire inside the browser, where ad blockers drop signals and refunds/chargebacks are never subtracted. PrismUV pairs `window.pvuv?.vid?.()` with HMAC-signed Creem and Stripe server webhooks (`/t/pay/{site_id}/creem|stripe`) to compute verified net USD Revenue Per Visitor (RPV) down to search keywords and ChatGPT referrals.',
-    aZh: '纯前端付费埋点容易被拦截且无法自动同步退款。PrismUV 通过 `window.pvuv?.vid?.()` 与后台签名 Webhook 回调（`/t/pay/{site_id}/creem|stripe`）核对账单，自动扣除退款后再除以干净人类 UV，得出真实的渠道与 AI 引流净 RPV。',
+    aEn: 'Manual frontend purchase events fire inside the browser, where ad blockers drop signals and refunds/chargebacks are never subtracted. PrismUV pairs `window.prismuv?.vid?.()` with HMAC-signed Creem and Stripe server webhooks (`/t/pay/{site_id}/creem|stripe`) to compute verified net USD Revenue Per Visitor (RPV) down to search keywords and ChatGPT referrals.',
+    aZh: '纯前端付费埋点容易被拦截且无法自动同步退款。PrismUV 通过 `window.prismuv?.vid?.()` 与后台签名 Webhook 回调（`/t/pay/{site_id}/creem|stripe`）核对账单，自动扣除退款后再除以干净人类 UV，得出真实的渠道与 AI 引流净 RPV。',
   },
   {
     qEn: 'Does PrismUV support self-hosting with zero per-event limits like Umami or Plausible CE?',

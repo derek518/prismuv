@@ -90,6 +90,7 @@ export function middleware(request: NextRequest, event: NextFetchEvent) {
           path: request.nextUrl.pathname || '/',
           status_code: 200,
           ua: ua.slice(0, 300),
+          ip: request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || '',
         }),
       }).catch(() => {})
     );
@@ -139,8 +140,8 @@ connect-src 'self' https://prismuv.com;`,
       {
         qEn: 'How do I trigger custom Next.js conversion events from client buttons?',
         qZh: '在客户端按钮点击或表单提交时怎样用 TypeScript 发自定义转化事件？',
-        aEn: 'Call `(window as { pvuv?: (...a: unknown[]) => void }).pvuv?.("event", "signup_clicked", { plan: "pro" })` cleanly with zero blocking overhead.',
-        aZh: '直接调用 `window.pvuv?.("event", "事件名", { 属性 })`，安全空判断不阻塞渲染。',
+        aEn: 'Call `(window as { prismuv?: (...a: unknown[]) => void }).prismuv?.("event", "signup_clicked", { plan: "pro" })` cleanly with zero blocking overhead.',
+        aZh: '直接调用 `window.prismuv?.("event", "事件名", { 属性 })`，安全空判断不阻塞渲染。',
       },
       {
         qEn: 'Does Next.js static export (`output: "export"`) work with PrismUV?',
@@ -231,6 +232,8 @@ export default {
             status_code: response.status,
             ua: ua.slice(0, 300),
             country: request.headers.get('cf-ipcountry') || '',
+            asn: request.cf?.asn,
+            asn_org: request.cf?.asOrganization,
             ip: request.headers.get('cf-connecting-ip') || '',
           }),
         }).catch(() => {})
@@ -255,7 +258,7 @@ export default {
       },
     ],
     pitfalls: [
-      'Never wrap `/_t/f.js` with a hardcoded dummy fail-open stub returning `window.pvuv=function(){}`—real analytics drops cleanly if it proxies upstream directly or falls back only on network exception.',
+      'Never wrap `/_t/f.js` with a hardcoded dummy fail-open stub returning `window.prismuv=function(){}`—real analytics drops cleanly if it proxies upstream directly or falls back only on network exception.',
       'Exclude `/_t/*` inside your site Service Worker (`public/sw.js`) with an immediate `if (url.pathname.startsWith("/_t/")) return;` guard so offline caches never hijack live beacons.',
       'Ensure `/robots.txt` allows AI search crawlers (`OAI-SearchBot`, `Claude-SearchBot`, `PerplexityBot`) while keeping `private` or `/_t/` paths isolated as intended.',
     ],

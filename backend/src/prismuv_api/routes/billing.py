@@ -152,7 +152,7 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
                 )
             req_payload: dict[str, Any] = {
                 "product_id": product_id,
-                "request_id": f"{user['id']}:{body.plan}",
+                "request_id": f"{user['id']}:{body.plan}:{int(datetime.now(timezone.utc).timestamp())}",
                 "success_url": f"{base}/app/settings?billing=success&provider=creem",
                 "metadata": {
                     "user_id": str(user["id"]),

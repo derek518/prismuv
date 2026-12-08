@@ -164,13 +164,13 @@ export function DocsClient() {
   const skillCmd = `mkdir -p .agents/skills/prismuv-analytics\ncurl -fsSL ${base}/docs/prismuv-skill.md -o .agents/skills/prismuv-analytics/SKILL.md`;
 
   const eventsSnippet = `// Track custom tool execution or signup conversion
-window.pvuv?.('event', 'tool_run_success', { tool: 'image-compressor', format: 'webp' });
+window.prismuv?.('event', 'tool_run_success', { tool: 'image-compressor', format: 'webp' });
 
 // Track paid purchase with USD revenue attribution
-window.pvuv?.('event', 'pro_upgrade', { revenue: 19.0, plan: 'pro' });
+window.prismuv?.('event', 'pro_upgrade', { revenue: 19.0, plan: 'pro' });
 
 // Identify logged-in user (optional)
-window.pvuv?.('identify', 'user_123', { tier: 'pro' });
+window.prismuv?.('identify', 'user_123', { tier: 'pro' });
 
 // Fail-Open AdGuard helper (optional custom slot guard)
 const allowAds = window.__prismVerdict
@@ -420,7 +420,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
                 {tr('Custom Conversions, Revenue Goals & Fail-Open AdGuard', '自定义转化、收入事件与 Fail-Open 广告保护')}
               </h2>
             </div>
-            <CodeSlab id="events-slab" title="window.pvuv(...) & __prismVerdict" code={eventsSnippet} copied={copied} onCopy={copy} />
+            <CodeSlab id="events-slab" title="window.prismuv(...) & __prismVerdict" code={eventsSnippet} copied={copied} onCopy={copy} />
           </section>
 
           {/* SECTION 3: REST API */}

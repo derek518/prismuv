@@ -73,8 +73,8 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
       {
         qEn: 'Can I keep Umami installed while testing PrismUV on the same domain?',
         qZh: '可以在保留 Umami 的同时并行挂载 PrismUV 做 7 天数据对照吗？',
-        aEn: 'Yes. PrismUV binds solely to `window.pvuv` and never touches Umami globals, allowing side-by-side audits to verify bot filtering deltas.',
-        aZh: '完全可以。PrismUV 使用独立命名空间 `window.pvuv`，与 Umami 互不干扰。',
+        aEn: 'Yes. PrismUV uses its own `window.prismuv` global namespace and never touches Umami globals, allowing side-by-side audits to verify bot filtering deltas.',
+        aZh: '完全可以。PrismUV 默认使用独立命名空间 `window.prismuv`，与 Umami 互不干扰。',
       },
       {
         qEn: 'Does PrismUV also support self-hosting on my own PostgreSQL database like Umami?',
@@ -175,7 +175,7 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
       {
         qEn: 'Does PrismUV measure paid conversions after Stripe or Creem refunds?',
         qZh: '相比前端打点，PrismUV 的 Stripe/Creem 归因精准在哪里？',
-        aEn: 'By linking `window.pvuv?.vid?.()` into checkout metadata and consuming signed Creem/Stripe webhooks at `/t/pay/...`, refunds automatically reduce attributed Net RPV.',
+        aEn: 'By linking `window.prismuv?.vid?.()` into checkout metadata and consuming signed Creem/Stripe webhooks at `/t/pay/...`, refunds automatically reduce attributed Net RPV.',
         aZh: '后台 Webhook 真实核账且自动抵扣退款，不受广告拦截器与前端刷新丢失影响。',
       },
       {
@@ -223,12 +223,12 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
       {
         heading: 'Why SEO & Tool Sites Avoid Heavy Replay SDKs on Marketing Pages',
         paragraphs: [
-          'Session recording libraries inject MutationObservers that track DOM diffs across user interactions. On content and SEO tool landing pages, heavier third-party initialization increases Total Blocking Time (TBT) and risks Interaction to Next Paint (INP) degradation—while offering zero visibility into non-JS AI retrieval crawlers like `OAI-SearchBot` or `ClaudeBot`.',
-          'Many engineering teams actually adopt a clean split architecture: keep PostHog inside authenticated heavy SaaS workspaces (`/app/`) if session replay is critical, while serving PrismUV’s 3.9 KB optical script across public acquisition pages for pure human attribution, AI crawler telemetry, and CWV protection.',
+          'Session recording scripts watch every page change and click in the browser so engineers can replay user videos later. On public landing pages and online tools, that extra script weight (~45–120+ KB) slows down button responsiveness (INP) and Google page-speed scores — while still telling you nothing about AI bots like `OAI-SearchBot` or `ClaudeBot` that read your HTML without running JavaScript.',
+          'Many teams run a simple split setup: keep PostHog only inside logged-in web apps (`/app/`) when video session replays are needed, and place PrismUV’s lightweight 3.9 KB script across public landing pages to track real human conversions, block bad ad clicks (Fail-Open AdGuard), and monitor AI crawlers.',
         ],
       },
       {
-        heading: 'PostgreSQL 17 simplicity vs. managing ClickHouse & Kafka clusters',
+        heading: 'Simple PostgreSQL setup vs. managing ClickHouse & Kafka clusters',
         paragraphs: [
           'Self-hosting full PostHog infrastructure demands substantial RAM for ClickHouse, Kafka, ZooKeeper, and object storage pipelines. PrismUV runs comfortably on a single lightweight $5–$12 VPS backed by PostgreSQL 17 with daily rotating hashed IPs and zero data-warehouse maintenance.',
         ],
@@ -246,8 +246,8 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
       {
         qEn: 'Does PrismUV support product conversion funnels and custom events without PostHog?',
         qZh: '不用 PostHog 的话，PrismUV 本身支持多步转化漏斗和自定义事件吗？',
-        aEn: 'Yes. Trigger any custom milestone with `window.pvuv?.("event", "tool_run_success")` and build multi-step conversion funnels across Clean Human sessions only.',
-        aZh: '完全支持，通过 `window.pvuv?.("event", "事件名")` 上报即可在控制台创建只基于干净人类流量的多步漏斗。',
+        aEn: 'Yes. Trigger any custom milestone with `window.prismuv?.("event", "tool_run_success")` and build multi-step conversion funnels across real human sessions only.',
+        aZh: '完全支持，通过 `window.prismuv?.("event", "事件名")` 上报即可在控制台创建只基于真实人类访客的多步漏斗。',
       },
       {
         qEn: 'How much server RAM does self-hosted PrismUV require compared to PostHog?',
@@ -354,6 +354,183 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
         qZh: '支持通过 API 或编程 Agent 查询统计报表吗？',
         aEn: 'Yes, via scoped Bearer REST API (`/openapi.json`) or 36 native MCP tools (`npx -y prismuv-mcp`).',
         aZh: '支持标准 Bearer REST API 与 36 项官方 MCP 工具调用。',
+      },
+    ],
+  },
+  {
+    slug: 'pvuv-ai',
+    competitorName: 'PVUV.ai',
+    metaTitle: 'PVUV.ai Alternative: PrismUV vs PVUV.ai (2026 Comparison)',
+    metaDescription:
+      'Compare PrismUV vs PVUV.ai across bot filtering, AdSense Fail-Open protection, verified AI crawler & Fake Bot detection, Creem/Stripe Net RPV, and zero-conflict tracking.',
+    badge: 'Comparison · Simple Counter vs Pure Human & Revenue Observatory',
+    h1Title: 'PVUV.ai Alternative for Site Builders: PrismUV vs. PVUV.ai Side-by-Side',
+    executiveVerdict:
+      'PVUV.ai is a quick-install indie traffic counter and directory for seeing basic visitor counts across small websites. Choose PrismUV when you need to separate real humans from automated bots, protect Google AdSense from invalid clicks (Fail-Open AdGuard), spot fake AI scrapers using IP/ASN checks, run SEO & GEO page audits, and track real Stripe or Creem revenue per visitor — without any global script conflict.',
+    whenCompetitorWins: [
+      'You only want a super simple public/private PV and UV hit counter plus a community website directory.',
+      'You do not monetize with Google AdSense, do not track Stripe/Creem checkouts, and do not audit SEO or AI search readiness.',
+    ],
+    whenPrismuvWins: [
+      'You want to see real human visitors cleanly separated from datacenter scrapers and headless browser bots.',
+      'You run Google AdSense and want pre-ad invalid-traffic protection ("Fail-Open AdGuard": checks in <= 300ms and automatically falls back so legitimate visitors still see ads).',
+      'You want official IP/ASN-verified AI crawler logs (`OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`), Fake Bot imposter detection, Search Console queries, GEO page audits, and Stripe/Creem Net RPV in one 3.9 KB script.',
+      'You want to keep full data ownership with MIT open-source self-hosting or Cloud Free ($0) + 36 MCP tools for Claude Code / Cursor.',
+    ],
+    comparisonRows: [
+      ['Global JS Namespace (No Conflict)', '`window.prismuv` canonical (never overwrites a live `window.pvuv` script)', 'Uses `window.pvuv` global namespace'],
+      ['Real Human vs Bot Filtering', 'Scores browser, interaction & network signals into Clean Human vs Suspect vs Bot', 'Basic PV/UV visit counting & directory metrics'],
+      ['AdSense Bot Protection (AdGuard)', '300ms Fail-Open pre-bid IVT check protects AdSense accounts', 'Not included'],
+      ['Verified AI Crawlers & Fake Bot Check', 'Logs official AI search/training reads + flags fake bots whose IP mismatches owner', 'Client-side traffic focus'],
+      ['SEO, Search Console & GEO Audits', 'Built-in 50-page Sitemap GEO Audit, Google Search Console & keyword tracking', 'Basic traffic overview only'],
+      ['Real Checkout Revenue (Net RPV)', 'Signed Stripe & Creem webhooks minus refunds divided by real human visitors', 'Not included'],
+      ['Self-Host & AI IDE Integration', 'MIT open-source Docker + PostgreSQL 17 & 36 MCP tools (`prismuv-mcp`)', 'Closed SaaS dashboard'],
+    ],
+    deepSections: [
+      {
+        heading: 'Zero Script Collision: Why PrismUV Uses `window.prismuv` Safely Beside PVUV.ai',
+        paragraphs: [
+          'If you already test or run PVUV.ai on a website, adding another analytics script that grabs the same `window.pvuv` global variable would break tracking counts. PrismUV uses `window.prismuv` as its canonical API and includes a collision-safe guard: if a third-party `window.pvuv` function is already running on the page, PrismUV leaves it untouched.',
+          'That means builders can run both scripts side-by-side for a few days with zero risk — seeing raw visit counters in one tab while auditing how much of that traffic was real buyers versus headless bots, datacenter scrapers, or imposter AI crawlers inside PrismUV.',
+        ],
+      },
+      {
+        heading: 'From Counting Visits to Protecting AdSense, Catching Fake Bots & Measuring Real Revenue',
+        paragraphs: [
+          'Counting raw clicks is only step one for content hubs, AI tools, and indie SaaS apps. A spike in pageviews from cheap cloud servers can quietly lower your AdSense RPM or trigger invalid-traffic warnings, while fake scrapers frequently disguise themselves with `ChatGPT` or `Googlebot` user-agent names.',
+          'PrismUV solves all three in plain sight: Fail-Open AdGuard holds ad units for up to 300ms to block confirmed bots (while always displaying ads safely to humans), `/t/edge` verifies crawler IPs against official OpenAI/Anthropic/Google ranges to expose imposters as Fake Crawlers, and signed Stripe/Creem webhooks show exact USD Net Revenue Per Visitor (real dollars after refunds divided by real human visitors).',
+        ],
+      },
+    ],
+    migrationSnippetTitle: 'Install PrismUV cleanly (`window.prismuv`) — runs conflict-free alone or alongside PVUV.ai',
+    migrationSnippet: `<!-- Zero-config 3.9 KB cookieless bundle (uses window.prismuv cleanly) -->
+<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js" data-release="v1.0.0"></script>
+
+<!-- Track conversions safely -->
+// window.prismuv?.('event', 'tool_run_success', { format: 'webp' });`,
+    faqs: [
+      {
+        qEn: 'Will PrismUV break if PVUV.ai is already installed on my website?',
+        qZh: '如果我网站上同时挂着 PVUV.ai，装 PrismUV 会不会发生脚本冲突？',
+        aEn: 'No. PrismUV uses `window.prismuv` as its canonical namespace and explicitly checks before binding any legacy alias, so a running `window.pvuv` script stays completely untouched.',
+        aZh: '不会冲突。PrismUV 默认使用 `window.prismuv` 独立命名空间，且在检测到页面已有第三方 `window.pvuv` 时会自动退让保护，两者可以零冲突并行对比。',
+      },
+      {
+        qEn: 'What is "Fail-Open AdGuard" in plain English?',
+        qZh: '用通俗的话说，什么是 Fail-Open AdGuard（不误杀广告防护）？',
+        aEn: 'Before Google AdSense loads an ad, PrismUV checks for up to 300 milliseconds whether the visitor looks like a bot or a real human. If it is a confirmed automated scraper, ads can be held back; if the check ever times out or sees a real human, ads load normally so you never lose real revenue.',
+        aZh: '就是在 AdSense 广告位真正加载前用不超过 300 毫秒快速判断来者是不是机器人；确认是机房脚本就先挡住以防封号，万一超时或遇到真人则自动放行展示广告，保证绝不误伤正常收益。',
+      },
+      {
+        qEn: 'How does PrismUV spot fake crawlers pretending to be ChatGPT or Googlebot?',
+        qZh: 'PrismUV 怎么揪出假冒 ChatGPT 或 Googlebot 的伪装爬虫？',
+        aEn: 'Scrapers often copy official User-Agent strings like OAI-SearchBot. When edge telemetry includes IP or ASN network info, PrismUV checks it against published OpenAI, Anthropic, Perplexity, Google, Bing, and Apple ranges — tagging mismatches clearly as "Fake Bot".',
+        aZh: '很多采集脚本会伪装成 OAI-SearchBot 等 UA。接入带 IP/ASN 的边缘日志后，PrismUV 会对照 OpenAI、Anthropic、Google 等官方公开网段自动核验，不匹配就直接标红为“伪装假爬虫”。',
+      },
+      {
+        qEn: 'What does "Net RPV" mean and how do I track Stripe or Creem sales?',
+        qZh: '什么是 Net RPV？怎么接 Stripe 或 Creem 看真实营收？',
+        aEn: 'Net RPV means real USD revenue after refunds divided by real human visitors. Pass `window.prismuv?.vid?.()` into checkout `metadata.prism_vid` and connect your Stripe or Creem webhook to `/t/pay/{site_id}/stripe` or `/t/pay/{site_id}/creem`.',
+        aZh: 'Net RPV 就是“扣除退款后的真实美元净收入 ÷ 真实人类访客数”。在发起结账时传入 `window.prismuv?.vid?.()`，并配置 Stripe / Creem Webhook，就能按渠道算出谁真正在帮你赚钱。',
+      },
+      {
+        qEn: 'Can I self-host PrismUV for free on my own server?',
+        qZh: 'PrismUV 支持在自己服务器上免费开源自部署吗？',
+        aEn: 'Yes. PrismUV ships under an MIT Docker Compose + PostgreSQL 17 stack with unlimited websites and events, alongside Managed Cloud Free ($0 for 3 sites, 100k events/mo).',
+        aZh: '支持。你可以用 MIT 开源 Docker Compose + PostgreSQL 17 免费不限站点自部署，也可以直接用云端免费版（$0，支持 3 个站点、10 万事件/月）。',
+      },
+      {
+        qEn: 'Can AI coding assistants like Cursor or Claude Code read my PrismUV data?',
+        qZh: '可以用 Cursor 或 Claude Code 直接读取 PrismUV 里的统计和报错数据吗？',
+        aEn: 'Yes. Run `npx -y prismuv-mcp` to give Cursor, Claude Code, or Codex access to 36 analytics, error, keyword, and GEO tools.',
+        aZh: '可以，配置 `npx -y prismuv-mcp` 后即可让编程助手直接查询实时流量、JS 报错、GSC 与 GEO 审计清单。',
+      },
+    ],
+  },
+  {
+    slug: 'profound',
+    competitorName: 'Profound',
+    metaTitle: 'Profound Alternative for Indie & SaaS Teams: PrismUV vs Profound (2026)',
+    metaDescription:
+      'Compare PrismUV vs Profound: self-serve $0–$29/mo & MIT self-hosting (with verified AI crawler IP logs, real human analytics, AdGuard & Net RPV) vs enterprise annual contracts.',
+    badge: 'Comparison · Enterprise AI Suite vs Accessible First-Party Observatory',
+    h1Title: 'Profound Alternative Without Enterprise Contracts: PrismUV vs. Profound',
+    executiveVerdict:
+      'In September 2026, Profound retired its $399 Starter and $499 Growth tiers to focus on custom annual enterprise contracts (often $36,000+/yr) for large corporate brand teams. PrismUV gives SaaS founders, content publishers, and multi-site operators first-party web analytics, verified AI crawler & Fake Bot IP logs, AdSense protection, GEO page audits, and real post-refund checkout revenue — starting at $0 Free or $19/mo (or MIT self-hosted).',
+    whenCompetitorWins: [
+      'You are a Fortune 500 marketing org with a $36,000+/yr software budget wanting dedicated enterprise account teams and massive custom enterprise prompt panels.',
+      'You exclusively want external AI answer research across enterprise compliance procurement rather than running live website analytics and AdSense/revenue tracking.',
+    ],
+    whenPrismuvWins: [
+      'You want transparent self-serve pricing ($0 Free for 3 sites, $19/mo for 25 sites, or $0 MIT self-host) you can deploy in under 2 minutes.',
+      'You want to combine verified AI crawler reads (confirming OAI-SearchBot / ClaudeBot actually hit your pages — and catching fake scrapers via IP/ASN check) with real human visits and checkout revenue.',
+      'You want Google AdSense Fail-Open bot protection, P75 Core Web Vitals, release-linked JS error alerts, Search Console quick wins, and 36 MCP tools in one 3.9 KB script.',
+    ],
+    comparisonRows: [
+      ['Pricing & Access', '$0 Cloud Free (3 sites) / $19/mo Pro (25 sites) / $0 MIT self-host', 'Self-serve $399/$499 tiers retired Sept 2026; custom Enterprise annual contracts'],
+      ['Verified AI Crawler & Fake Bot Check', 'Logs real AI bots via `/t/edge` + verifies official operator IP/ASN to flag imposters', 'Enterprise Agent Analytics & server integrations'],
+      ['First-Party Human Web Analytics', 'Full 3.9 KB cookieless analytics, funnels, UTM attribution & P75 Web Vitals', 'Focused on AI visibility & bot analytics (pairs with separate GA4/analytics)'],
+      ['AdSense Bot Shield (AdGuard)', 'Built-in 300ms Fail-Open pre-bid IVT check protects display ad revenue', 'Not included'],
+      ['Stripe & Creem Net RPV', 'Signed payment webhooks auto-deduct refunds against clean human UV', 'Enterprise analytics focus; no native Creem/Stripe checkout ledger'],
+      ['IDE / Agent Automation', '36 built-in MCP tools (`npx -y prismuv-mcp`) + Growth Copilot fix tasks', 'Enterprise workflows & platform integrations'],
+    ],
+    deepSections: [
+      {
+        heading: 'Verified AI Crawler Tracking Without Five-Figure Enterprise Lock-In',
+        paragraphs: [
+          'Profound helped popularize Agent Analytics — showing brands when AI crawlers fetch their websites alongside visibility metrics. After Profound retired its $399 and $499 self-serve plans in September 2026, indie founders, content publishers, and lean SaaS teams lost an affordable way to track real AI bot reads without sitting through enterprise sales demos.',
+          'PrismUV brings verified edge crawler monitoring (`/t/edge`) to every builder starting free: connect a 10-line Cloudflare Worker or Next.js snippet, automatically spot `ProfoundBot`, `OAI-SearchBot`, `GPTBot`, `ClaudeBot`, and `PerplexityBot`, and cross-check incoming IPs/ASNs against official company ranges so fake scrapers never inflate your AI crawler count.',
+        ],
+      },
+      {
+        heading: 'One 3.9 KB Stack Connecting Bot Reads, Real Human Traffic, and Actual Paid Sales',
+        paragraphs: [
+          'Knowing ChatGPT crawled `/pricing` feels good — knowing how many real humans arrived from `chatgpt.com`, whether their browsers threw any JavaScript errors, and how many paid Stripe or Creem orders cleared after refunds turns AI visibility into real business profit.',
+          'PrismUV ties all four stages together cleanly in one Postgres database: AI bot reads (`/t/edge`), clean human sessions (`window.prismuv`), on-page SEO/GEO health (`run_sitemap_geo_audit`), and refund-netted revenue (`/t/pay`) — accessible in plain dashboards or right inside Cursor/Claude Code via 36 MCP tools.',
+        ],
+      },
+    ],
+    migrationSnippetTitle: 'Start free in 60 seconds — human analytics + verified AI crawler IP radar',
+    migrationSnippet: `<!-- 1) Add 3.9 KB cookieless tag in <head> -->
+<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js" data-release="v1.0.0"></script>
+
+<!-- 2) Optional Worker /_t/* forwarding verifies official AI bot IPs automatically -->`,
+    faqs: [
+      {
+        qEn: 'Why did Profound stop offering $399/mo self-serve plans?',
+        qZh: '为什么 Profound 在 2026 年 9 月下线了 $399/$499 自助版？',
+        aEn: 'In September 2026, Profound shifted exclusively to custom-quoted Enterprise annual contracts ("Get a Demo"). PrismUV remains completely self-serve from $0 Free and $19/mo Pro (or MIT open-source self-hosted).',
+        aZh: 'Profound 在 2026 年 9 月起将定价全面转向企业年度定制合同；PrismUV 依然坚持自助透明起步（云端免费版 $0、Pro 版 $19/月，或 MIT 开源免费自部署）。',
+      },
+      {
+        qEn: 'Does PrismUV also track ProfoundBot alongside OpenAI, Anthropic, and Perplexity?',
+        qZh: 'PrismUV 也能识别和统计 ProfoundBot 以及 OpenAI、Claude、Perplexity 爬虫吗？',
+        aEn: 'Yes. PrismUV logs official AI Search bots (`OAI-SearchBot`, `Claude-SearchBot`, `PerplexityBot`), AI Training bots (`GPTBot`, `Google-Extended`), and SEO/monitoring tools including `ProfoundBot`, `AhrefsBot`, and `SemrushBot`, plus catches spoofed Fake Bots via IP/ASN checks.',
+        aZh: '可以。系统不仅细分 AI 实时搜索爬虫、AI 训练爬虫和包含 `ProfoundBot` 在内的第三方 SEO 工具爬虫，还会通过官方 IP/ASN 核验自动标出冒牌假爬虫。',
+      },
+      {
+        qEn: 'Do I still need Google Analytics 4 if I use PrismUV?',
+        qZh: '用了 PrismUV 后，我还需要为了看网页真人流量单独接 Google Analytics 4 吗？',
+        aEn: 'Most SaaS and content builders replace GA4 completely with PrismUV because it already tracks clean human visitors, funnels, UTM sources, P75 Web Vitals, JS errors, Search Console queries, and Stripe/Creem sales in 3.9 KB without cookies.',
+        aZh: '绝大多数内容站和 SaaS 可以直接用 3.9 KB 的 PrismUV 替代 GA4——真人类访问、漏斗、UTM 来源、性能指标、JS 报错、GSC 和收款净营收都在同一处。',
+      },
+      {
+        qEn: 'How does PrismUV prove ROI from AI traffic in real dollars?',
+        qZh: 'PrismUV 怎么把 AI 引来的流量准确换算成实际赚到的美元收入？',
+        aEn: 'Pass `window.prismuv?.vid?.()` into checkout `metadata.prism_vid` and connect signed Stripe or Creem webhooks (`/t/pay/...`). PrismUV subtracts refunds and shows Net RPV per traffic source, including `chatgpt.com` and `perplexity.ai`.',
+        aZh: '把无 Cookie 的 `window.prismuv?.vid?.()` 传进 Stripe/Creem 订单元数据并接上 `/t/pay` 回调，系统会自动扣掉退款，精确算出每个 AI 来源的单访客净营收（Net RPV）。',
+      },
+      {
+        qEn: 'Is PrismUV easy for non-technical marketers to read?',
+        qZh: '非技术出身的运营/市场人员能看懂 PrismUV 控制台里的指标吗？',
+        aEn: 'Yes. Every dashboard groups traffic into clear categories — Real Humans, Official AI Search Bots, AI Training Bots, Fake Bots, and Suspicious Scrapers — with 1-sentence plain-English and Chinese explanations.',
+        aZh: '完全没问题。控制台会把访客和爬虫清晰分成“真实人类”“官方 AI 搜索”“模型训练”“伪装假爬虫”与“可疑脚本”，并配有通俗的中英文说明。',
+      },
+      {
+        qEn: 'Can I self-host everything under an MIT license?',
+        qZh: '可以完全免费 MIT 自部署整套系统吗？',
+        aEn: 'Yes. Run FastAPI, Next.js, and PostgreSQL 17 with Docker Compose on your own VPS with unlimited domains and zero per-event fees.',
+        aZh: '可以。通过 Docker Compose + PostgreSQL 17 在自己的轻量 VPS 上即可免费运行完整版。',
       },
     ],
   },

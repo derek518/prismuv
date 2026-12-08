@@ -52,7 +52,7 @@ When proxied on `/_t/*`, set the `<script>` tag to:
 ```html
 <script defer src="/_t/f.js" data-site="SITE_ID" data-api="/_t" data-release="RELEASE_SHA" data-adguard="shadow"></script>
 ```
-**Post-deploy check**: if `PRISMUV_UPSTREAM` is unset, the Worker returns a ~192B `fail_open` stub and drops telemetry. Verify `/_t/f.js` serves the >= 1KB live SDK without `window.pvuv.track=function(){}` or `mode:'fail_open'`.
+**Post-deploy check**: if `PRISMUV_UPSTREAM` is unset, the Worker returns a ~192B `fail_open` stub and drops telemetry. Verify `/_t/f.js` serves the >= 1KB live SDK without `window.prismuv.track=function(){}` or `window.pvuv.track=function(){}` or `mode:'fail_open'`.
 
 ---
 
@@ -62,16 +62,16 @@ Call anywhere in frontend JavaScript:
 
 ```ts
 // Track a tool execution or signup conversion
-window.pvuv?.('event', 'tool_run_success', { tool: 'image-compressor', format: 'webp' });
+window.prismuv?.('event', 'tool_run_success', { tool: 'image-compressor', format: 'webp' });
 
 // Track a revenue goal (USD)
-window.pvuv?.('event', 'pro_upgrade', { revenue: 19.0, plan: 'pro' });
+window.prismuv?.('event', 'pro_upgrade', { revenue: 19.0, plan: 'pro' });
 
 // Tie anonymous visitor to authenticated user ID
-window.pvuv?.('identify', user.id, { plan: 'pro' });
+window.prismuv?.('identify', user.id, { plan: 'pro' });
 
 // Read PrismUV visitor ID for Creem / Stripe Checkout metadata attribution (RPV)
-const prismVid = window.pvuv?.vid?.();
+const prismVid = window.prismuv?.vid?.();
 ```
 
 Check Fail-Open AdGuard status in React components:

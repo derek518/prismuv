@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { ArrowRight, CheckCircle2, MinusCircle, Terminal } from 'lucide-react';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
-import { PublicDarkShell, PublicFaqSection } from '@/components/PublicDarkShell';
+import { PublicDarkShell, PublicFaqSection, SafeAtText } from '@/components/PublicDarkShell';
 import { VS_COMPARISONS, VS_COMPARISONS_BY_SLUG } from '@/lib/vs-data';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -75,8 +75,8 @@ export default async function VsComparisonPage({
     '@type': 'FAQPage',
     mainEntity: spec.faqs.map((item) => ({
       '@type': 'Question',
-      name: item.qEn,
-      acceptedAnswer: { '@type': 'Answer', text: item.aEn },
+      name: item.qEn.replace(/`/g, ''),
+      acceptedAnswer: { '@type': 'Answer', text: item.aEn.replace(/`/g, '') },
     })),
   };
 
@@ -106,7 +106,9 @@ export default async function VsComparisonPage({
             <div className="text-[12px] font-bold uppercase tracking-wider text-[#10F5A0]">
               Honest Technical Verdict
             </div>
-            <p className="max-w-[78ch] text-[15px] leading-relaxed text-[#E3F2F1]">{spec.executiveVerdict}</p>
+            <p className="max-w-[78ch] text-[15px] leading-relaxed text-[#E3F2F1]">
+              <SafeAtText text={spec.executiveVerdict} />
+            </p>
             <div className="flex flex-wrap gap-3 pt-1">
               <Link href="/app/sites/new" className="btn-emerald text-[13px]">
                 Try PrismUV Cloud Free ($0) <ArrowRight className="h-3.5 w-3.5" />
@@ -129,7 +131,9 @@ export default async function VsComparisonPage({
               {spec.whenPrismuvWins.map((pt) => (
                 <li key={pt} className="flex items-start gap-2">
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#10F5A0]" />
-                  <span className="min-w-0">{pt}</span>
+                  <span className="min-w-0">
+                    <SafeAtText text={pt} />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -144,7 +148,9 @@ export default async function VsComparisonPage({
               {spec.whenCompetitorWins.map((pt) => (
                 <li key={pt} className="flex items-start gap-2">
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FBBF24]" />
-                  <span className="min-w-0">{pt}</span>
+                  <span className="min-w-0">
+                    <SafeAtText text={pt} />
+                  </span>
                 </li>
               ))}
             </ul>
@@ -169,8 +175,12 @@ export default async function VsComparisonPage({
                 {spec.comparisonRows.map((row) => (
                   <tr key={row[0]} className="hover:bg-[#0B182B]">
                     <td className="px-4 py-3 font-semibold text-white">{row[0]}</td>
-                    <td className="px-4 py-3 text-[#10F5A0]">{row[1]}</td>
-                    <td className="px-4 py-3 text-[#B4CAD1]">{row[2]}</td>
+                    <td className="px-4 py-3 text-[#10F5A0]">
+                      <SafeAtText text={row[1]} />
+                    </td>
+                    <td className="px-4 py-3 text-[#B4CAD1]">
+                      <SafeAtText text={row[2]} />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -182,10 +192,12 @@ export default async function VsComparisonPage({
         <article className="panel space-y-6 border border-[#172C46] bg-[#071222] p-6 sm:p-8">
           {spec.deepSections.map((sec) => (
             <section key={sec.heading} className="space-y-2.5">
-              <h2 className="font-display text-[1.35rem] font-bold text-white">{sec.heading}</h2>
+              <h2 className="font-display text-[1.35rem] font-bold text-white">
+                <SafeAtText text={sec.heading} />
+              </h2>
               {sec.paragraphs.map((p, idx) => (
                 <p key={idx} className="max-w-[78ch] text-[14.5px] leading-relaxed text-[#CFE0E5]">
-                  {p}
+                  <SafeAtText text={p} />
                 </p>
               ))}
             </section>
@@ -194,7 +206,9 @@ export default async function VsComparisonPage({
           <section className="space-y-3 border-t border-[#14253B] pt-5">
             <div className="flex items-center gap-2 font-mono text-[12.5px] font-bold text-[#22D3EE]">
               <Terminal className="h-4 w-4" />
-              <span>{spec.migrationSnippetTitle}</span>
+              <span>
+                <SafeAtText text={spec.migrationSnippetTitle} />
+              </span>
             </div>
             <pre className="overflow-x-auto rounded-lg border border-[#1E3A58] bg-[#040914] p-4 font-mono text-[12.5px] leading-relaxed text-[#D8EAE7]">
               {spec.migrationSnippet}
