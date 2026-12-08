@@ -140,7 +140,7 @@ export function LiveWorldPulseMap({
 
       {/* Flattened map + region index separated solely by hairline divider */}
       <div className="grid divide-y divide-white/10 lg:grid-cols-12 lg:divide-x lg:divide-y-0">
-        <div className="relative overflow-hidden bg-[#040B14] lg:col-span-8">
+        <div className="relative overflow-hidden bg-[#040B14] lg:col-span-7">
           <svg
             viewBox={WORLD_MAP_VIEWBOX}
             className={`block w-full ${compact ? 'h-[245px] sm:h-[265px]' : 'h-[270px] sm:h-[340px]'}`}
@@ -276,7 +276,7 @@ export function LiveWorldPulseMap({
         </div>
 
         {/* Ranked Country List */}
-        <div className="flex flex-col justify-between bg-[#040B14]/60 p-3.5 lg:col-span-4">
+        <div className="flex flex-col justify-between bg-[#040B14]/60 p-3 lg:col-span-5">
           <div className="space-y-1">
             <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2 text-[12px] font-semibold uppercase tracking-wider text-[#A4C1CA]">
               <span className="whitespace-nowrap">{tr('Region', '地区')}</span>
@@ -296,21 +296,21 @@ export function LiveWorldPulseMap({
                     aria-pressed={isSelected}
                     onMouseEnter={() => setSelectedCode(c.country)}
                     onClick={() => setSelectedCode(c.country)}
-                    className={`flex min-h-[38px] w-full items-center justify-between gap-3 rounded px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
+                    className={`flex min-h-[38px] w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left text-[12px] transition-colors ${
                       isSelected ? 'bg-emerald-500/20 text-white' : 'text-[#C8DDE0] hover:bg-white/5'
                     }`}
                   >
-                    <span className="flex min-w-0 flex-1 items-center gap-2">
-                      <span className="shrink-0 font-mono text-[12px] font-semibold text-[#34D399]">
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5">
+                      <span className="shrink-0 font-mono text-[11.5px] font-semibold text-[#34D399]">
                         {c.country}
                       </span>
                       <span className="truncate">{c.label}</span>
                     </span>
-                    <span className="tabular shrink-0 font-mono text-[12px]">
+                    <span className="tabular shrink-0 font-mono text-[11.5px]">
                       <span className="text-[#34D399]">{formatCompact(c.clean_uv)}</span>
-                      <span className="mx-1 text-white/35">/</span>
+                      <span className="mx-0.5 text-white/35">/</span>
                       <span className="text-[#38BDF8]">{formatCompact(c.edge_crawls)}</span>
-                      <span className="mx-1 text-white/35">/</span>
+                      <span className="mx-0.5 text-white/35">/</span>
                       <span className="text-[#FB7185]">{formatCompact(c.bot_pv)}</span>
                     </span>
                   </button>
