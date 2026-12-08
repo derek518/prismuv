@@ -24,6 +24,7 @@ import { DualTrackPrismChart } from '@/components/DualTrackPrismChart';
 import { SessionTimelineDrawer } from '@/components/SessionTimelineDrawer';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, csvExportUrl, formatCompact, formatDuration } from '@/lib/api';
+import { localizeTask } from '@/lib/localize-ui';
 import type {
   AdGuardSimulation,
   BreakdownRow,
@@ -141,7 +142,7 @@ function DeltaBadge({ value, unit = '%' }: { value?: number | null; unit?: strin
   const { tr } = useI18n();
   const vsPrev = tr('vs prev', '较上周期');
   if (value == null || Math.abs(value) < 0.05) {
-    return <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">— {vsPrev}</span>;
+    return <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">{tr('Flat vs prev', '较上期持平')}</span>;
   }
   const positive = value > 0;
   return (
@@ -163,7 +164,7 @@ export default function SiteObservatoryPage({
 }) {
   const { siteId } = use(params);
   const router = useRouter();
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
 
   const [period, setPeriod] = useState<PeriodKey>('7d');
   const [tab, setTab] = useState<PrimaryTabKey>('overview');
@@ -544,22 +545,31 @@ export default function SiteObservatoryPage({
     [tr]
   );
 
+  const showPeriodSelector =
+    liveOpen ||
+    tab === 'overview' ||
+    tab === 'revenue' ||
+    (tab === 'ops' && (opsSub === 'ivt' || opsSub === 'health')) ||
+    (tab === 'search' && searchSub === 'ai');
+
   const actions = (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 lg:flex-nowrap">
-      <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
-        {PERIODS.map((p) => (
-          <button
-            key={p}
-            type="button"
-            onClick={() => setPeriod(p)}
-            className={`min-h-[32px] rounded-md px-2.5 py-1 font-medium transition-colors ${
-              period === p ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
-            }`}
-          >
-            {p}
-          </button>
-        ))}
-      </div>
+      {showPeriodSelector && (
+        <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
+          {PERIODS.map((p) => (
+            <button
+              key={p}
+              type="button"
+              onClick={() => setPeriod(p)}
+              className={`min-h-[32px] rounded-md px-2.5 py-1 font-medium transition-colors ${
+                period === p ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+              }`}
+            >
+              {p}
+            </button>
+          ))}
+        </div>
+      )}
       <button
         type="button"
         onClick={() => {
@@ -681,31 +691,61 @@ export default function SiteObservatoryPage({
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold">
                   <AnimatedNumber value={overview?.conversion_rate ?? 0} format="percent" />
                 </div>
-                <div className="mt-0.5">
-                  <DeltaBadge value={overview?.delta_conversion_pts} unit="pt" />
-                </div>
-              </div>
-              <div className="p-3.5">
-                <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Net Revenue & RPV', '净营收与 RPV')}</div>
-                <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
-                  ${(overview?.verified_revenue_usd ?? overview?.revenue_usd ?? 0).toFixed(0)}
-                </div>
                 <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
-                  {(overview?.payments_count ?? 0) > 0 ? (
-                    <span className="text-[var(--spec-crawler)]">
-                      ${(overview?.rpv_usd ?? 0).toFixed(2)}/v · {overview?.payments_count} tx
+                  {(overview?.goal_visitors ?? 0) > 0 || (overview?.goal_conversions ?? 0) > 0 ? (
+                    <span>
+                      {overview?.goal_visitors ?? 0} {tr('visitors', '转化访客')} · {overview?.goal_conversions ?? 0}{' '}
+                      {tr('events', '次触发')}
                     </span>
                   ) : (
-                    <button
-                      type="button"
-                      onClick={() => selectPrimaryTab('revenue')}
-                      className="font-semibold text-[var(--spec-crawler)] hover:underline"
-                    >
-                      {tr('Connect Creem/Stripe ->', '接入 Creem/Stripe ->')}
-                    </button>
+                    <DeltaBadge value={overview?.delta_conversion_pts} unit="pt" />
                   )}
                 </div>
               </div>
+              {(overview?.payments_count ?? 0) === 0 &&
+              (overview?.verified_revenue_usd ?? 0) === 0 &&
+              overview?.gsc_summary?.connected ? (
+                <div className="p-3.5">
+                  <div className="text-[11.5px] text-[var(--ink-muted)]">
+                    {tr('Google 28d Exposure', 'Google 28天曝光')}
+                  </div>
+                  <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-crawler)]">
+                    <AnimatedNumber value={overview.gsc_summary.total_impressions} />
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
+                    <button
+                      type="button"
+                      onClick={() => selectPrimaryTab('search', 'keywords')}
+                      className="font-semibold text-[var(--spec-crawler)] hover:underline"
+                    >
+                      {overview.gsc_summary.total_clicks} {tr('clicks', '点击')} ·{' '}
+                      {overview.gsc_summary.top10_queries} {tr('Top-10', '首页词')} →
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="p-3.5">
+                  <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Net Revenue & RPV', '净营收与 RPV')}</div>
+                  <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
+                    ${(overview?.verified_revenue_usd ?? overview?.revenue_usd ?? 0).toFixed(0)}
+                  </div>
+                  <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
+                    {(overview?.payments_count ?? 0) > 0 ? (
+                      <span className="text-[var(--spec-crawler)]">
+                        ${(overview?.rpv_usd ?? 0).toFixed(2)}/v · {overview?.payments_count} tx
+                      </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => selectPrimaryTab('revenue')}
+                        className="font-semibold text-[var(--spec-crawler)] hover:underline"
+                      >
+                        {tr('Connect Creem/Stripe →', '接入 Creem/Stripe →')}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
               <div className="p-3.5">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('AI Edge Crawls', 'AI 边缘抓取')}</div>
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold text-[var(--spec-crawler)]">
@@ -730,11 +770,11 @@ export default function SiteObservatoryPage({
                       onClick={() => selectPrimaryTab('ops', 'health')}
                       className="font-semibold text-[var(--spec-bot)] hover:underline"
                     >
-                      {tr('Inspect stacktraces ->', '查看报错堆栈 ->')}
+                      {tr('Inspect stacktraces →', '查看报错堆栈 →')}
                     </button>
                   ) : (
                     <span>
-                      {tr('Avg dwell', '停留')} {formatDuration(overview?.avg_duration_ms ?? 0)}
+                      {tr('Avg dwell', '平均停留')} {formatDuration(overview?.avg_duration_ms ?? 0)}
                     </span>
                   )}
                 </div>
@@ -787,7 +827,9 @@ export default function SiteObservatoryPage({
                 </div>
               ) : (
                 <div className="grid gap-3 md:grid-cols-3">
-                  {topTasks.map((t) => (
+                  {topTasks.map((t) => {
+                    const loc = localizeTask(t, lang);
+                    return (
                     <div
                       key={t.id}
                       className="flex min-w-0 flex-col justify-between gap-2.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5"
@@ -799,9 +841,9 @@ export default function SiteObservatoryPage({
                           </span>
                           <span className="truncate font-mono text-[var(--ink-muted)]">{t.target_path}</span>
                         </div>
-                        <div className="line-clamp-2 text-[13px] font-semibold text-[var(--ink-primary)]">{t.title}</div>
-                        {t.expected_impact && (
-                          <div className="truncate text-[11.5px] text-[var(--spec-crawler)]">{t.expected_impact}</div>
+                        <div className="line-clamp-2 text-[13px] font-semibold text-[var(--ink-primary)]">{loc.title}</div>
+                        {loc.expectedImpact && (
+                          <div className="truncate text-[11.5px] text-[var(--spec-crawler)]">{loc.expectedImpact}</div>
                         )}
                       </div>
                       <div className="flex items-center justify-between gap-2 pt-1">
@@ -830,11 +872,12 @@ export default function SiteObservatoryPage({
                           onClick={() => selectPrimaryTab('actions')}
                           className="text-[11.5px] font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                         >
-                          {tr('Details ->', '详情 ->')}
+                          {tr('Details →', '详情 →')}
                         </button>
                       </div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </section>
@@ -845,7 +888,7 @@ export default function SiteObservatoryPage({
             </div>
 
             {/* Plausible-Style 2x2 Analytics Grid */}
-            <div className="grid gap-6 lg:grid-cols-2">
+            <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
               <div className="panel flex flex-col overflow-hidden">
                 <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-3.5">
                   <h2 className="text-[15px] font-semibold">{tr('Top Verified Pages', '热门页面与转化率')}</h2>
@@ -1033,6 +1076,38 @@ export default function SiteObservatoryPage({
                     )}
                   </div>
                 </div>
+                {overview?.gsc_summary?.connected && (
+                  <div className="border-t border-[var(--border-hairline)] px-5 py-3.5">
+                    <div className="mb-2 flex items-center justify-between text-[12px]">
+                      <span className="font-semibold text-[var(--ink-primary)]">
+                        {tr('Google Search 28d Snapshot', 'Google Search 近 28 天大盘')}
+                      </span>
+                      <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                        {overview.gsc_summary.query_count} {tr('queries', '个词')}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)]/60 p-2.5 text-center">
+                      <div>
+                        <div className="text-[10.5px] text-[var(--ink-muted)]">{tr('Impressions', '总展示')}</div>
+                        <div className="tabular font-mono text-[14px] font-bold text-[var(--spec-crawler)]">
+                          {formatCompact(overview.gsc_summary.total_impressions)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10.5px] text-[var(--ink-muted)]">{tr('Clicks / CTR', '点击 / CTR')}</div>
+                        <div className="tabular font-mono text-[14px] font-bold text-[var(--spec-human)]">
+                          {overview.gsc_summary.total_clicks} · {overview.gsc_summary.avg_ctr_pct}%
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10.5px] text-[var(--ink-muted)]">{tr('Top 10 / P2-3', '首页 / 2-3页')}</div>
+                        <div className="tabular font-mono text-[14px] font-bold text-[var(--ink-primary)]">
+                          {overview.gsc_summary.top10_queries} / {overview.gsc_summary.page2_3_queries}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                )}
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] bg-[var(--bg-inset)] px-5 py-3 text-[12.5px]">
                   <button
                     type="button"
@@ -1047,7 +1122,7 @@ export default function SiteObservatoryPage({
                     onClick={() => selectPrimaryTab('ops', 'ivt')}
                     className="font-medium text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
                   >
-                    {tr('Inspect AdGuard Rules ->', '查看反爬拦截 ->')}
+                    {tr('Inspect AdGuard Rules →', '查看反爬拦截 →')}
                   </button>
                 </div>
               </div>

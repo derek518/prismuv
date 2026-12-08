@@ -55,8 +55,8 @@ export function DualTrackPrismChart({
 
   const width = 940;
   const padL = 48;
-  const padR = 18;
-  const padT = 26;
+  const padR = 24;
+  const padT = 38;
   const padB = 34;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
@@ -168,7 +168,53 @@ export function DualTrackPrismChart({
     setHoverIdx(Math.round(ratio * Math.max(0, safeBuckets.length - 1)));
   };
 
-  const active = hoverIdx !== null ? safeBuckets[hoverIdx] : null;
+  const releasePinLayouts = useMemo(() => {
+    const sorted = [...releasePins]
+      .map((pin) => {
+        const rx = safeBuckets.length <= 1 ? padL + plotW / 2 : padL + (pin.idx / (safeBuckets.length - 1)) * plotW;
+        const shortTag = pin.release_tag.length > 14 ? `${pin.release_tag.slice(0, 13)}…` : pin.release_tag;
+        return { ...pin, rx, shortTag };
+      })
+      .sort((a, b) => a.rx - b.rx);
+
+    const rowBoxes: { row0: [number, number][]; row1: [number, number][] } = { row0: [], row1: [] };
+    const overlaps = (boxes: [number, number][], minX: number, maxX: number) =>
+      boxes.some(([a, b]) => !(maxX + 10 < a || minX - 10 > b));
+
+    return sorted.map((pin) => {
+      const estW = Math.max(42, pin.shortTag.length * 6.4 + 10);
+      let anchor: 'start' | 'end' | 'middle' = 'start';
+      let anchorX = pin.rx + 7;
+      let minX = anchorX;
+      let maxX = anchorX + estW;
+      if (pin.rx > width - padR - 110) {
+        anchor = 'end';
+        anchorX = Math.min(width - padR - 2, pin.rx - 7);
+        minX = anchorX - estW;
+        maxX = anchorX;
+      } else if (pin.rx < padL + 40) {
+        anchor = 'start';
+        anchorX = Math.max(padL + 4, pin.rx + 7);
+        minX = anchorX;
+        maxX = anchorX + estW;
+      }
+
+      let labelRow: 0 | 1 | -1 = -1;
+      if (minX >= padL && maxX <= width - padR + 2) {
+        if (!overlaps(rowBoxes.row0, minX, maxX)) {
+          rowBoxes.row0.push([minX, maxX]);
+          labelRow = 0;
+        } else if (!overlaps(rowBoxes.row1, minX, maxX)) {
+          rowBoxes.row1.push([minX, maxX]);
+          labelRow = 1;
+        }
+      }
+      return { ...pin, anchor, anchorX, labelRow };
+    });
+  }, [releasePins, safeBuckets.length, plotW, padL, padR, width]);
+
+  const active = hoverIdx !== null ? safeBuckets[hoverIdx] || null : null;
+  const activePin = hoverIdx !== null ? releasePins.find((p) => p.idx === hoverIdx) || null : null;
   const yTicks = [0, 0.25, 0.5, 0.75, 1];
   const xStep = Math.max(1, Math.floor(safeBuckets.length / 7));
 
@@ -318,30 +364,34 @@ export function DualTrackPrismChart({
             <path d={rawPath} fill="none" stroke="var(--ink-primary)" strokeWidth="2.5" strokeLinecap="round" />
           )}
 
-          {releasePins.map((pin) => {
-            const rx = xAt(pin.idx);
-            const pinLeft = pin.idx >= Math.max(1, safeBuckets.length - 2);
+          {releasePinLayouts.map((pin) => {
+            const labelY = pin.labelRow === 0 ? 13 : 26;
             return (
               <g key={`${pin.release_tag}-${pin.idx}`}>
                 <line
-                  x1={rx}
-                  y1={padT + 2}
-                  x2={rx}
+                  x1={pin.rx}
+                  y1={padT}
+                  x2={pin.rx}
                   y2={padT + plotH}
                   stroke="var(--spec-crawler)"
                   strokeWidth="1.2"
                   strokeDasharray="3 3"
-                  opacity="0.6"
+                  opacity="0.55"
                 />
-                <circle cx={rx} cy={padT + 6} r="4.5" fill="var(--bg-surface)" stroke="var(--spec-crawler)" strokeWidth="2" />
-                <text
-                  x={pinLeft ? rx - 8 : rx + 7}
-                  y={padT + 9}
-                  textAnchor={pinLeft ? 'end' : 'start'}
-                  className="fill-[var(--spec-crawler)] font-mono text-[10px] font-semibold"
-                >
-                  {pin.release_tag}
-                </text>
+                <circle cx={pin.rx} cy={padT} r="4.2" fill="var(--bg-surface)" stroke="var(--spec-crawler)" strokeWidth="2">
+                  <title>{`${pin.release_tag} (${pin.deployed_at.slice(0, 10)})`}</title>
+                </circle>
+                {pin.labelRow !== -1 && (
+                  <text
+                    x={pin.anchorX}
+                    y={labelY}
+                    textAnchor={pin.anchor}
+                    className="fill-[var(--spec-crawler)] font-mono text-[10px] font-semibold"
+                  >
+                    <title>{pin.release_tag}</title>
+                    {pin.shortTag}
+                  </text>
+                )}
               </g>
             );
           })}
@@ -420,6 +470,11 @@ export function DualTrackPrismChart({
                   {active.total_pv > 0 ? `${Math.round((active.clean_pv / active.total_pv) * 100)}%` : '100%'} {tr('Pure', '纯度')}
                 </span>
               </div>
+              {activePin && (
+                <div className="mb-1.5 rounded bg-[var(--spec-crawler-soft)] px-2 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--spec-crawler)]">
+                  {tr('Release', '发版')}: {activePin.release_tag}
+                </div>
+              )}
               <div className="space-y-1">
                 <div className="flex justify-between">
                   <span className="text-[var(--ink-secondary)]">{tr('Raw Requests', '原始浏览')}</span>

@@ -48,6 +48,10 @@ export function AdGuardSimulator({
     },
   ];
 
+  const activeModeLabel = MODES.find((m) => m.key === currentMode)?.label || currentMode;
+  const selectedModeLabel = MODES.find((m) => m.key === selected)?.label || selected;
+  const isAlreadyActive = selected === currentMode;
+
   const activeStats = simulation.modes?.[selected] || simulation.modes?.shadow || {
     blocked_pv: 0,
     blocked_pct: 0,
@@ -63,7 +67,7 @@ export function AdGuardSimulator({
         body: JSON.stringify({ adguard_mode: selected }),
       });
       onModeSaved(selected);
-      setSavedNotice(tr(`Policy switched to ${selected}`, `策略已生效为 ${selected}`));
+      setSavedNotice(tr(`Policy switched to ${selectedModeLabel}`, `策略已生效为 ${selectedModeLabel}`));
     } catch (e: unknown) {
       setSavedNotice(e instanceof Error ? e.message : tr('Save failed', '保存失败'));
     } finally {
@@ -145,13 +149,22 @@ export function AdGuardSimulator({
             <div className="text-[12.5px] text-[var(--ink-secondary)]">
               {tr('Active Policy', '当前生效策略')}
             </div>
-            <div className="mt-1 text-[15px] font-semibold capitalize text-[var(--ink-primary)]">
-              {currentMode}
+            <div className="mt-1 text-[15px] font-semibold text-[var(--ink-primary)]">
+              {activeModeLabel}
             </div>
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-3">
-            <button type="button" onClick={handleSave} disabled={saving} className="btn-primary">
-              {saving ? tr('Saving...', '保存中...') : tr(`Apply ${selected}`, `应用 ${selected}`)}
+            <button
+              type="button"
+              onClick={handleSave}
+              disabled={saving || isAlreadyActive}
+              className={isAlreadyActive ? 'btn-secondary cursor-default opacity-80' : 'btn-primary'}
+            >
+              {saving
+                ? tr('Saving...', '保存中...')
+                : isAlreadyActive
+                  ? tr(`✓ Active (${activeModeLabel})`, `✓ 当前已生效 (${activeModeLabel})`)
+                  : tr(`Apply ${selectedModeLabel}`, `应用 ${selectedModeLabel}`)}
             </button>
             {savedNotice && <span className="text-[12.5px] font-medium text-[var(--spec-human)]">{savedNotice}</span>}
           </div>

@@ -421,7 +421,11 @@ def create_search_intel_router(
                 refresh_token_enc=None,
                 last_error="",
             )
-            return {"synced_rows": synced_rows, "queries": repo.list_gsc_queries(site_id, limit=100)}
+            return {
+                "synced_rows": synced_rows,
+                "queries": repo.list_gsc_queries(site_id, limit=100),
+                "summary": repo.get_gsc_summary(site_id),
+            }
         except GscApiError as exc:
             repo.update_gsc_sync_status(site_id, last_error=exc.message)
             status_code = 400 if exc.code == "api_not_enabled" else 502
@@ -445,7 +449,11 @@ def create_search_intel_router(
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
         require_site_access(site_id, user, write=False)
-        return {"site_id": site_id, "queries": repo.list_gsc_queries(site_id, limit=limit)}
+        return {
+            "site_id": site_id,
+            "queries": repo.list_gsc_queries(site_id, limit=limit),
+            "summary": repo.get_gsc_summary(site_id),
+        }
 
     @router.get("/sites/{site_id}/keywords/{keyword_id}/history")
     def get_keyword_history(

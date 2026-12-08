@@ -408,6 +408,12 @@ p {
   }
 }
 
+pre,
+code {
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "calt" 0;
+}
+
 .animate-sonar {
   animation: sonarRing 2.6s cubic-bezier(0.16, 1, 0.3, 1) infinite;
 }

@@ -6,6 +6,7 @@ import { SearchGeoTrendChart } from '@/components/site/SearchGeoTrendChart';
 import { SitemapAuditPanel } from '@/components/site/SitemapAuditPanel';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch } from '@/lib/api';
+import { localizeGeoCheckLabel, localizeGeoPriority, localizeGeoRecommendation } from '@/lib/localize-ui';
 import type { GeoAuditRecord, GeoTrendResponse, SiteConfig } from '@/lib/types';
 
 interface SiteGeoAuditTabProps {
@@ -19,7 +20,7 @@ function scoreTone(score: number): string {
 }
 
 export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const defaultDomain = site.domains[0] || '';
 
   const [auditUrl, setAuditUrl] = useState(defaultDomain ? `https://${defaultDomain}/` : '');
@@ -42,6 +43,9 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
         setAudits(list);
         if (list.length > 0) {
           setSelectedAuditId((prev) => (list.some((a) => a.id === prev) ? prev : list[0].id));
+          if (list[0].url) {
+            setAuditUrl(list[0].url);
+          }
         }
       }
       if (gtRes.status === 'fulfilled') {
@@ -77,10 +81,15 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
   };
 
   const checksCount = activeAudit?.checks?.length ?? 0;
+  const passedChecks = (activeAudit?.checks || []).filter((c) => c.status === 'pass');
+  const warnOrFailChecks = (activeAudit?.checks || []).filter((c) => c.status !== 'pass');
 
   return (
     <div className="space-y-6">
-      {/* 1. Live Single-URL GEO Auditor */}
+      {/* 1. Site-Wide /sitemap.xml Batch GEO Audit + IndexNow */}
+      <SitemapAuditPanel site={site} />
+
+      {/* 2. Live Single-URL GEO Auditor */}
       <section className="panel space-y-5 p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border-hairline)] pb-4">
           <div>
@@ -96,9 +105,14 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
             </p>
           </div>
           {activeAudit && (
-            <div className="text-right">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                {tr('GEO Score', 'GEO 综合评分')}
+            <div className="flex flex-col items-end gap-1 text-right">
+              <div className="flex flex-wrap items-center justify-end gap-2">
+                <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-secondary)]">
+                  {tr('Viewing', '当前报告')}: {activeAudit.path}
+                </span>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                  {tr('GEO Score', 'GEO 综合评分')}
+                </span>
               </div>
               <div className={`font-display tabular text-[2rem] font-bold leading-none ${scoreTone(activeAudit.overall_score)}`}>
                 {activeAudit.overall_score}
@@ -124,7 +138,12 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
             <select
               aria-label={tr('Select historical audit', '历史体检记录')}
               value={activeAudit?.id || ''}
-              onChange={(e) => setSelectedAuditId(e.target.value)}
+              onChange={(e) => {
+                const nextId = e.target.value;
+                setSelectedAuditId(nextId);
+                const found = audits.find((a) => a.id === nextId);
+                if (found?.url) setAuditUrl(found.url);
+              }}
               className="min-h-[42px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12px]"
             >
               {audits.map((a) => (
@@ -201,7 +220,7 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
               )}
             </div>
 
-            <div className="grid gap-5 lg:grid-cols-2">
+            <div className="grid gap-5 lg:grid-cols-2 lg:items-start">
               <div className="divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] text-[12.5px]">
                 <div className="bg-[var(--bg-inset)] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
                   {tr(`${checksCount}-Point Diagnostic Breakdown`, `${checksCount} 项细粒度检查结果`)}
@@ -216,42 +235,73 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
                       <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[var(--spec-bot)]" />
                     )}
                     <div className="min-w-0">
-                      <div className="font-semibold text-[var(--ink-primary)]">{c.label}</div>
+                      <div className="font-semibold text-[var(--ink-primary)]">
+                        {localizeGeoCheckLabel(c.id, c.label, lang)}
+                      </div>
                       <div className="break-words [overflow-wrap:anywhere] text-[var(--ink-secondary)]">{c.detail}</div>
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] text-[12.5px]">
-                <div className="bg-[var(--bg-inset)] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
-                  {tr('Prioritized Optimization Plan', '优先优化建议清单')}
-                </div>
-                {(activeAudit.recommendations || []).length === 0 ? (
-                  <div className="p-4 text-[var(--spec-human)]">
-                    {tr('All key GEO & AI readiness checks passed.', '全部核心 GEO 与 AI 抓取检查均已通过！')}
+              <div className="space-y-4">
+                <div className="divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] text-[12.5px]">
+                  <div className="bg-[var(--bg-inset)] px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                    {tr('Prioritized Optimization Plan', '优先优化建议清单')}
                   </div>
-                ) : (
-                  (activeAudit.recommendations || []).map((r, i) => (
-                    <div key={`${r.title}-${i}`} className="space-y-1 px-3.5 py-2.5">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`rounded px-1.5 py-0.5 font-mono text-[10.5px] font-bold uppercase ${
-                            r.priority === 'high'
-                              ? 'bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]'
-                              : r.priority === 'medium'
-                              ? 'bg-[var(--spec-suspect-soft)] text-[var(--spec-suspect)]'
-                              : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'
-                          }`}
-                        >
-                          {r.priority}
-                        </span>
-                        <span className="font-semibold text-[var(--ink-primary)]">{r.title}</span>
-                      </div>
-                      <div className="text-[11.5px] font-medium text-[var(--spec-crawler)]">{r.impact}</div>
-                      <div className="text-[var(--ink-secondary)]">{r.action}</div>
+                  {(activeAudit.recommendations || []).length === 0 ? (
+                    <div className="p-4 text-[var(--spec-human)]">
+                      {tr('All key GEO & AI readiness checks passed.', '全部核心 GEO 与 AI 抓取检查均已通过！')}
                     </div>
-                  ))
+                  ) : (
+                    (activeAudit.recommendations || []).map((r, i) => {
+                      const locRec = localizeGeoRecommendation(r, lang);
+                      return (
+                        <div key={`${r.title}-${i}`} className="space-y-1 px-3.5 py-2.5">
+                          <div className="flex items-center gap-2">
+                            <span
+                              className={`rounded px-1.5 py-0.5 font-mono text-[10.5px] font-bold uppercase ${
+                                r.priority === 'high'
+                                  ? 'bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]'
+                                  : r.priority === 'medium'
+                                  ? 'bg-[var(--spec-suspect-soft)] text-[var(--spec-suspect)]'
+                                  : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'
+                              }`}
+                            >
+                              {localizeGeoPriority(r.priority, lang)}
+                            </span>
+                            <span className="font-semibold text-[var(--ink-primary)]">{locRec.title}</span>
+                          </div>
+                          <div className="text-[11.5px] font-medium text-[var(--spec-crawler)]">{locRec.impact}</div>
+                          <div className="text-[var(--ink-secondary)]">{locRec.action}</div>
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+
+                {(activeAudit.recommendations || []).length <= 2 && (
+                  <div className="rounded-md border border-emerald-500/25 bg-[var(--spec-human-soft)]/40 p-4 text-[12.5px]">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[var(--ink-primary)]">
+                        {tr('AI Readiness Summary', 'GEO 基础就绪总览')}
+                      </span>
+                      <span className="tabular rounded-full bg-[var(--spec-human-soft)] px-2.5 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-human)]">
+                        {passedChecks.length}/{checksCount} {tr('Passed', '项已通过')}
+                      </span>
+                    </div>
+                    <p className="mt-2 leading-relaxed text-[var(--ink-secondary)]">
+                      {warnOrFailChecks.length === 0
+                        ? tr(
+                            'Technical crawlability, schema, and SSR citability are clean. Next, monitor buyer prompts in AI Visibility and track Google clicks.',
+                            '该页在技术抓取、Schema 结构化数据与正文密度方面已达到优秀标准。建议前往「AI 引用与爬虫」跟踪买家提问命中率，或通过上方全站批量体检推送新改版页面。'
+                          )
+                        : tr(
+                            'Core technical foundation is solid. Resolve the remaining items above or push updated tool URLs via IndexNow to accelerate re-indexing.',
+                            '绝大多数核心检查已绿灯通过。完成上方少量改进建议后，可直接点击全站体检区的 IndexNow 按钮加速 Google 与 AI 引擎重抓收录。'
+                          )}
+                    </p>
+                  </div>
                 )}
               </div>
             </div>
@@ -268,9 +318,6 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
           </div>
         )}
       </section>
-
-      {/* 2. Site-Wide /sitemap.xml Batch GEO Audit + IndexNow */}
-      <SitemapAuditPanel site={site} />
     </div>
   );
 }

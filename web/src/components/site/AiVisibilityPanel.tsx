@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { ConfirmActionButton } from '@/components/ConfirmActionButton';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
+import { formatEngineLabel } from '@/lib/localize-ui';
 import { useI18n } from '@/components/I18nProvider';
 import type { AiVisibilitySummaryResponse, SiteConfig } from '@/lib/types';
 
@@ -21,7 +22,7 @@ interface AiVisibilityPanelProps {
 }
 
 export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const [summary, setSummary] = useState<AiVisibilitySummaryResponse | null>(null);
   const [promptInput, setPromptInput] = useState('');
   const [engine, setEngine] = useState<'auto' | 'google_ai_overview' | 'chatgpt_web_search' | 'serper_serp' | 'perplexity_sonar'>('auto');
@@ -202,13 +203,6 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
               Perplexity: {tr('Active', '已就绪')}
             </span>
           )}
-          {quotas && (
-            <span className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2 py-0.5 text-[var(--ink-secondary)]">
-              {quotas.is_admin
-                ? `AIO: ${quotas.ai_overview_used_month}/∞ · ChatGPT: ${quotas.chatgpt_used_month}/∞ (Admin)`
-                : `AIO: ${quotas.ai_overview_used_month}/${quotas.ai_overview_limit_month} mo · ChatGPT: ${quotas.chatgpt_used_month}/${quotas.chatgpt_limit_month} mo`}
-            </span>
-          )}
         </div>
       </div>
 
@@ -295,15 +289,6 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
               <option value="perplexity_sonar">Perplexity Sonar</option>
             )}
           </select>
-          <label className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 text-[11.5px] text-[var(--ink-secondary)]">
-            <input
-              type="checkbox"
-              checked={forceRefresh}
-              onChange={(e) => setForceRefresh(e.target.checked)}
-              className="h-3.5 w-3.5 rounded accent-[var(--spec-human)]"
-            />
-            <span>{tr('Force refresh (bypass 24h cache)', '强制刷新 (绕过24h缓存)')}</span>
-          </label>
           <button type="button" disabled={!!busy} onClick={handleAutoSeed} className="btn-secondary min-h-[38px] text-[12px]">
             <Sparkles className="h-3.5 w-3.5" />
             {busy === 'seed' ? tr('Generating...', '生成中...') : tr('Auto-Generate Prompts', '自动生成高意图提问')}
@@ -318,6 +303,17 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
             {busy === 'check' ? tr('Probing AI Answers...', '正在探测 AI 回答...') : tr('Run AI Citation Check', '立即探测 AI 引用')}
           </button>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-end text-[11.5px] text-[var(--ink-muted)]">
+        <label className="inline-flex cursor-pointer items-center gap-1.5 hover:text-[var(--ink-secondary)]">
+          <input
+            type="checkbox"
+            checked={forceRefresh}
+            onChange={(e) => setForceRefresh(e.target.checked)}
+            className="h-3.5 w-3.5 rounded accent-[var(--spec-human)]"
+          />
+          <span>{tr('Force refresh (bypass 24h cache)', '强制刷新 (绕过 24h 缓存)')}</span>
+        </label>
       </div>
 
       {notice && (
@@ -337,9 +333,9 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
           <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
             <tr>
               <th className="px-4 py-2.5">{tr('Monitored AI Prompt', '监测的买家提问')}</th>
-              <th className="px-3 py-2.5 text-center">{tr('AI Box', 'AI 摘要')}</th>
-              <th className="px-3 py-2.5 text-center">{tr('Brand / Citation', '品牌提及 / 引用')}</th>
-              <th className="px-3 py-2.5 text-right">{tr('Organic', '自然排名')}</th>
+              <th className="whitespace-nowrap px-3 py-2.5 text-center">{tr('AI Box', 'AI 摘要')}</th>
+              <th className="whitespace-nowrap px-3 py-2.5 text-center">{tr('Brand / Citation', '品牌提及 / 引用')}</th>
+              <th className="whitespace-nowrap px-3 py-2.5 text-right">{tr('Organic', '自然排名')}</th>
               <th className="px-3 py-2.5">{tr('Cited Competitors & Authority Sources', '已获引用的竞品与权威平台')}</th>
               <th className="px-3 py-2.5 text-right" />
             </tr>
@@ -367,9 +363,9 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
                       <td className="px-4 py-2.5">
                         <div className="font-semibold text-[var(--ink-primary)]">{m.prompt}</div>
                         <div className="mt-0.5 flex flex-wrap items-center gap-2 font-mono text-[11px] text-[var(--ink-muted)]">
-                          {m.last_engine && <span>{m.last_engine}</span>}
+                          {m.last_engine && <span>{formatEngineLabel(m.last_engine, lang)}</span>}
                           {m.last_checked_at ? (
-                            <span>· {formatRelativeTime(m.last_checked_at)}</span>
+                            <span>· {formatRelativeTime(m.last_checked_at, lang)}</span>
                           ) : (
                             <span>· {tr('Not checked yet', '待检测')}</span>
                           )}
@@ -380,11 +376,11 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
                           <span className="text-[var(--ink-muted)]">—</span>
                         ) : m.last_has_ai_answer ? (
                           <span className="rounded bg-[var(--spec-crawler-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-crawler)]">
-                            YES
+                            {tr('AI Box', '有摘要')}
                           </span>
                         ) : (
                           <span className="rounded bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
-                            SERP
+                            {tr('SERP', '仅常规')}
                           </span>
                         )}
                       </td>
@@ -392,18 +388,18 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
                         {m.last_checked_at == null ? (
                           <span className="text-[var(--ink-muted)]">—</span>
                         ) : m.last_cited ? (
-                          <span className="inline-flex items-center gap-1 rounded bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-human)]">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-human)]">
                             <CheckCircle2 className="h-3 w-3" />
-                            Cited {m.last_citation_rank ? `#${m.last_citation_rank}` : ''}
+                            {tr('Cited', '已引用')} {m.last_citation_rank ? `#${m.last_citation_rank}` : ''}
                           </span>
                         ) : m.last_mentioned ? (
-                          <span className="inline-flex items-center gap-1 rounded bg-[var(--spec-suspect-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-suspect)]">
-                            Mentioned
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-[var(--spec-suspect-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-suspect)]">
+                            {tr('Mentioned', '已提及')}
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 rounded bg-[var(--spec-bot-soft)] px-2 py-0.5 font-mono text-[11px] text-[var(--spec-bot)]">
+                          <span className="inline-flex items-center gap-1 whitespace-nowrap rounded bg-[var(--spec-bot-soft)] px-2 py-0.5 font-mono text-[11px] text-[var(--spec-bot)]">
                             <XCircle className="h-3 w-3" />
-                            Not Cited
+                            {tr('Not Cited', '未引用')}
                           </span>
                         )}
                       </td>

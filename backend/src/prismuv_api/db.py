@@ -937,12 +937,13 @@ class PrismRepository:
                     COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'suspect')::int AS suspect_pv,
                     COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'bot')::int AS bot_pv,
                     COUNT(*) FILTER (WHERE verdict = 'clean' AND event = %s)::int AS goal_conversions,
+                    COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean' AND event = %s)::int AS goal_visitors,
                     COALESCE(SUM(revenue_usd) FILTER (WHERE verdict = 'clean'), 0)::float AS revenue_usd,
                     COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean' AND ai_ref_source IS NOT NULL)::int AS ai_ref_visits
                 FROM events
                 WHERE site_id = %s AND ts >= %s AND ts <= %s
                 """,
-                (goal_event, site_id, start, end),
+                (goal_event, goal_event, site_id, start, end),
             ).fetchone() or {}
 
             prev_ev = conn.execute(
@@ -952,11 +953,12 @@ class PrismRepository:
                     COUNT(*) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_pv,
                     COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv,
                     COUNT(*) FILTER (WHERE verdict = 'clean' AND event = %s)::int AS goal_conversions,
+                    COUNT(DISTINCT visitor_id) FILTER (WHERE verdict = 'clean' AND event = %s)::int AS goal_visitors,
                     COALESCE(SUM(revenue_usd) FILTER (WHERE verdict = 'clean'), 0)::float AS revenue_usd
                 FROM events
                 WHERE site_id = %s AND ts >= %s AND ts < %s
                 """,
-                (goal_event, site_id, prev_start, prev_end),
+                (goal_event, goal_event, site_id, prev_start, prev_end),
             ).fetchone() or {}
 
             sess = conn.execute(
@@ -1043,9 +1045,11 @@ class PrismRepository:
         bounces = int(sess.get("bounces") or 0)
         bounce_rate = round((bounces / total_sess) * 100.0, 1) if total_sess > 0 else 0.0
         convs = int(cur_ev.get("goal_conversions") or 0)
-        conv_rate = round((convs / clean_uv) * 100.0, 1) if clean_uv > 0 else 0.0
+        goal_visitors = int(cur_ev.get("goal_visitors") or 0)
+        conv_rate = round(min(100.0, (goal_visitors / clean_uv) * 100.0), 1) if clean_uv > 0 else 0.0
         prev_convs = int(prev_ev.get("goal_conversions") or 0)
-        prev_conv_rate = round((prev_convs / prev_clean_uv) * 100.0, 1) if prev_clean_uv > 0 else 0.0
+        prev_goal_visitors = int(prev_ev.get("goal_visitors") or 0)
+        prev_conv_rate = round(min(100.0, (prev_goal_visitors / prev_clean_uv) * 100.0), 1) if prev_clean_uv > 0 else 0.0
         delta_conv_pts = round(conv_rate - prev_conv_rate, 1) if prev_clean_uv > 0 else 0.0
 
         cur_dur = int(sess.get("avg_duration_ms") or 0)
@@ -1087,6 +1091,7 @@ class PrismRepository:
             "bounce_rate": bounce_rate,
             "avg_duration_ms": cur_dur,
             "goal_conversions": convs,
+            "goal_visitors": goal_visitors,
             "conversion_rate": conv_rate,
             "revenue_usd": effective_rev,
             "verified_revenue_usd": round(cur_pay_rev, 2),
@@ -1095,6 +1100,7 @@ class PrismRepository:
             "edge_ai_crawls": cur_crawls,
             "ai_ref_visits": int(cur_ev.get("ai_ref_visits") or 0),
             "open_js_errors": int(err_row.get("open_js_errors") or 0),
+            "gsc_summary": self.get_gsc_summary(site_id),
             "delta_clean_uv_pct": delta_uv_pct,
             "delta_purity_pts": delta_purity_pts,
             "delta_conversion_pts": delta_conv_pts,
@@ -1352,6 +1358,11 @@ class PrismRepository:
                     (site_id, start, end, goal_event, site_id, start, end, limit),
                 ).fetchall()
             else:
+                local_ref_filter = (
+                    "AND LOWER(COALESCE(e.ref_domain, '')) NOT IN ('127.0.0.1', 'localhost', '::1')"
+                    if dim == "source"
+                    else ""
+                )
                 rows = conn.execute(
                     f"""
                     WITH conv_vids AS (
@@ -1368,8 +1379,10 @@ class PrismRepository:
                            COALESCE(SUM(e.revenue_usd) FILTER (WHERE e.verdict = 'clean'), 0)::float AS revenue_usd
                     FROM events e
                     LEFT JOIN conv_vids cv ON cv.visitor_id = e.visitor_id
-                    WHERE e.site_id = %s AND e.ts >= %s AND e.ts <= %s
+                    WHERE e.site_id = %s AND e.ts >= %s AND e.ts <= %s {local_ref_filter}
                     GROUP BY 1
+                    HAVING COUNT(DISTINCT e.visitor_id) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean') > 0
+                        OR COALESCE(SUM(e.revenue_usd) FILTER (WHERE e.verdict = 'clean'), 0) > 0
                     ORDER BY clean_uv DESC, raw_pv DESC
                     LIMIT %s
                     """,
@@ -1711,13 +1724,14 @@ class PrismRepository:
                 """
                 SELECT COALESCE(NULLIF(release_tag, ''), 'untagged') AS release_tag,
                        COUNT(*)::int AS samples,
+                       MAX(ts) AS last_seen_at,
                        percentile_cont(0.75) WITHIN GROUP (ORDER BY lcp_ms) FILTER (WHERE lcp_ms IS NOT NULL)::int AS lcp_p75,
                        percentile_cont(0.75) WITHIN GROUP (ORDER BY inp_ms) FILTER (WHERE inp_ms IS NOT NULL)::int AS inp_p75,
                        percentile_cont(0.75) WITHIN GROUP (ORDER BY cls_score) FILTER (WHERE cls_score IS NOT NULL)::float AS cls_p75
                 FROM events
                 WHERE site_id = %s AND event = 'page_leave' AND verdict = 'clean' AND ts >= %s AND ts <= %s
                 GROUP BY 1
-                ORDER BY samples DESC
+                ORDER BY last_seen_at DESC, samples DESC
                 LIMIT 10
                 """,
                 (site_id, start, end),
@@ -1766,6 +1780,7 @@ class PrismRepository:
                 {
                     "release_tag": v["release_tag"],
                     "samples": int(v["samples"]),
+                    "last_seen_at": v["last_seen_at"].isoformat() if v.get("last_seen_at") else None,
                     "lcp_p75": v["lcp_p75"],
                     "inp_p75": v["inp_p75"],
                     "cls_p75": round(float(v["cls_p75"]), 3) if v["cls_p75"] is not None else None,
@@ -3870,6 +3885,43 @@ class PrismRepository:
             return int(
                 conn.execute("SELECT COUNT(*)::int AS c FROM gsc_query_metrics WHERE site_id = %s", (site_id,)).fetchone()["c"]
             )
+
+    def get_gsc_summary(self, site_id: str, window_days: int = 28) -> dict[str, Any]:
+        with self.pool.connection() as conn:
+            conn_row = conn.execute(
+                "SELECT property_url, last_synced_at FROM gsc_connections WHERE site_id = %s",
+                (site_id,),
+            ).fetchone()
+            agg = (
+                conn.execute(
+                    """
+                    SELECT COUNT(*)::int AS query_count,
+                           COALESCE(SUM(impressions), 0)::int AS total_impressions,
+                           COALESCE(SUM(clicks), 0)::int AS total_clicks,
+                           COALESCE(AVG(position), 0)::float AS avg_position,
+                           COUNT(*) FILTER (WHERE position > 0 AND position <= 10)::int AS top10_queries,
+                           COUNT(*) FILTER (WHERE position > 10 AND position <= 30)::int AS page2_3_queries
+                    FROM gsc_query_metrics
+                    WHERE site_id = %s AND window_days = %s
+                    """,
+                    (site_id, window_days),
+                ).fetchone()
+                or {}
+            )
+        imps = int(agg.get("total_impressions") or 0)
+        clicks = int(agg.get("total_clicks") or 0)
+        avg_ctr = round((clicks / imps) * 100.0, 2) if imps > 0 else 0.0
+        q_cnt = int(agg.get("query_count") or 0)
+        return {
+            "connected": bool(conn_row),
+            "query_count": q_cnt,
+            "total_impressions": imps,
+            "total_clicks": clicks,
+            "avg_ctr_pct": avg_ctr,
+            "avg_position": round(float(agg.get("avg_position") or 0.0), 1) if q_cnt > 0 else 0.0,
+            "top10_queries": int(agg.get("top10_queries") or 0),
+            "page2_3_queries": int(agg.get("page2_3_queries") or 0),
+        }
 
     def list_all_active_sites(self) -> list[dict[str, Any]]:
         with self.pool.connection() as conn:

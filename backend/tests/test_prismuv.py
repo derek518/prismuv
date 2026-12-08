@@ -288,9 +288,11 @@ class FakeRepo:
             "raw_pv": 85,
             "purity_pct": 70.6,
             "conversion_rate": 45.0,
+            "goal_visitors": 19,
             "avg_duration_ms": 34000,
             "edge_ai_crawls": 12,
             "open_js_errors": open_errs,
+            "gsc_summary": self.get_gsc_summary(site_id),
             "revenue_usd": eff_rev,
             "verified_revenue_usd": pay_rev,
             "payments_count": len(pays),
@@ -833,6 +835,24 @@ class FakeRepo:
 
     def count_gsc_queries(self, site_id: str) -> int:
         return len(self.gsc_queries.get(site_id) or [])
+
+    def get_gsc_summary(self, site_id: str, window_days: int = 28) -> dict[str, Any]:
+        rows = self.gsc_queries.get(site_id) or []
+        imps = sum(int(r.get("impressions") or 0) for r in rows)
+        clicks = sum(int(r.get("clicks") or 0) for r in rows)
+        top10 = sum(1 for r in rows if 0 < float(r.get("position") or 0) <= 10.0)
+        p23 = sum(1 for r in rows if 10.0 < float(r.get("position") or 0) <= 30.0)
+        avg_pos = round(sum(float(r.get("position") or 0) for r in rows) / len(rows), 1) if rows else 0.0
+        return {
+            "connected": bool(self.gsc_connections.get(site_id)),
+            "query_count": len(rows),
+            "total_impressions": imps,
+            "total_clicks": clicks,
+            "avg_ctr_pct": round((clicks / imps) * 100.0, 2) if imps > 0 else 0.0,
+            "avg_position": avg_pos,
+            "top10_queries": top10,
+            "page2_3_queries": p23,
+        }
 
     def list_all_active_sites(self) -> list[dict[str, Any]]:
         return [s for s in self.sites.values() if s.get("status", "active") == "active"]
@@ -4574,6 +4594,87 @@ def test_copilot_skips_directory_homepage_zero_conv_when_subpages_convert() -> N
     ]
     assert "/" not in conv_targets
     assert "/tools/foo" in conv_targets
+
+
+def test_overview_distinct_conv_gsc_summary_and_source_sql_filters() -> None:
+    from contextlib import contextmanager
+    from prismuv_api.db import PrismRepository
+
+    executed_sql: list[str] = []
+
+    class FakeCursor:
+        def __init__(self, row=None, rows=None):
+            self._row = row
+            self._rows = rows or []
+
+        def fetchone(self):
+            return self._row
+
+        def fetchall(self):
+            return self._rows
+
+    class FakeConn:
+        def execute(self, sql, params=None):
+            s = " ".join(str(sql).split())
+            executed_sql.append(s)
+            if "FROM sites WHERE site_id" in s:
+                return FakeCursor(row={"site_id": "lokadrop", "name": "LokaDrop", "primary_goal_event": "tool_run_success"})
+            if "goal_visitors" in s and "prev_start" not in s and "ai_ref_visits" in s:
+                return FakeCursor(row={
+                    "raw_pv": 100, "clean_pv": 50, "clean_uv": 17,
+                    "crawler_pv": 10, "suspect_pv": 5, "bot_pv": 35,
+                    "goal_conversions": 28, "goal_visitors": 8,
+                    "revenue_usd": 0.0, "ai_ref_visits": 1,
+                })
+            if "goal_visitors" in s:
+                return FakeCursor(row={
+                    "raw_pv": 20, "clean_pv": 10, "clean_uv": 5,
+                    "goal_conversions": 3, "goal_visitors": 2, "revenue_usd": 0.0,
+                })
+            if "FROM sessions" in s:
+                return FakeCursor(row={"total_sessions": 17, "bounces": 4, "avg_duration_ms": 25000})
+            if "FROM edge_crawls" in s:
+                return FakeCursor(row={"edge_ai_crawls": 12})
+            if "FROM revenue_payments" in s:
+                return FakeCursor(row={"payments_count": 0, "net_usd": 0.0})
+            if "FROM js_errors" in s:
+                return FakeCursor(row={"open_js_errors": 0})
+            if "FROM gsc_connections" in s:
+                return FakeCursor(row={"property_url": "sc-domain:lokadrop.com", "last_synced_at": None})
+            if "FROM gsc_query_metrics" in s:
+                return FakeCursor(row={
+                    "query_count": 50, "total_impressions": 487, "total_clicks": 2,
+                    "avg_position": 24.4, "top10_queries": 12, "page2_3_queries": 18,
+                })
+            return FakeCursor(rows=[])
+
+    class FakePool:
+        @contextmanager
+        def connection(self):
+            yield FakeConn()
+
+    repo = PrismRepository.__new__(PrismRepository)
+    repo.pool = FakePool()
+
+    ov = repo.get_site_overview("lokadrop", "7d")
+    # 8 distinct converting visitors / 17 clean_uv = 47.1% (never 28 / 17 = 164.7%)
+    assert ov["conversion_rate"] == 47.1
+    assert ov["goal_visitors"] == 8
+    assert ov["goal_conversions"] == 28
+    assert ov["gsc_summary"]["connected"] is True
+    assert ov["gsc_summary"]["total_impressions"] == 487
+    assert ov["gsc_summary"]["total_clicks"] == 2
+    assert ov["gsc_summary"]["avg_ctr_pct"] == 0.41
+    assert ov["gsc_summary"]["top10_queries"] == 12
+
+    repo.get_site_breakdown("lokadrop", "7d", dim="source", limit=10)
+    src_sql = [s for s in executed_sql if "HAVING COUNT(DISTINCT e.visitor_id)" in s]
+    assert src_sql, "Expected source breakdown query to filter 0-UV bot sources"
+    assert "127.0.0.1" in src_sql[0]
+
+    repo.get_site_errors("lokadrop", "7d")
+    rel_sql = [s for s in executed_sql if "MAX(ts) AS last_seen_at" in s]
+    assert rel_sql, "Expected vitals_by_release query to sort by latest release timestamp"
 
 
 

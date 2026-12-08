@@ -83,6 +83,17 @@ export interface ReleasePin {
   note?: string;
 }
 
+export interface GscSummary {
+  connected: boolean;
+  query_count: number;
+  total_impressions: number;
+  total_clicks: number;
+  avg_ctr_pct: number;
+  avg_position: number;
+  top10_queries: number;
+  page2_3_queries: number;
+}
+
 export interface SiteOverviewResponse {
   site_id: string;
   period: string;
@@ -98,6 +109,7 @@ export interface SiteOverviewResponse {
   bounce_rate: number;
   avg_duration_ms: number;
   goal_conversions: number;
+  goal_visitors?: number;
   conversion_rate: number;
   revenue_usd: number;
   verified_revenue_usd?: number;
@@ -106,6 +118,7 @@ export interface SiteOverviewResponse {
   edge_ai_crawls: number;
   ai_ref_visits: number;
   open_js_errors: number;
+  gsc_summary?: GscSummary;
   delta_clean_uv_pct: number;
   delta_purity_pts: number;
   delta_conversion_pts?: number;
@@ -394,6 +407,7 @@ export interface ErrorsResponse {
   vitals_by_release: {
     release_tag: string;
     samples: number;
+    last_seen_at?: string | null;
     lcp_p75: number | null;
     inp_p75: number | null;
     cls_p75: number | null;

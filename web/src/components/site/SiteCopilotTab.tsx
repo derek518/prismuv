@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { ConfirmActionButton } from '@/components/ConfirmActionButton';
 import { apiFetch, formatRelativeTime } from '@/lib/api';
+import { localizeTask, renderInlineCode } from '@/lib/localize-ui';
 import { useI18n } from '@/components/I18nProvider';
 import type {
   CopilotAssetsResponse,
@@ -370,7 +371,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
             id="copilot-release-tag"
             value={releaseTagInput}
             onChange={(e) => setReleaseTagInput(e.target.value)}
-            placeholder="v2026.12.05"
+            placeholder={`v${new Date().toISOString().slice(0, 10).replace(/-/g, '.')}`}
             className="min-h-[34px] w-36 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 font-mono text-[12px] outline-none"
           />
         </div>
@@ -399,6 +400,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
         <div className="space-y-4">
           {filteredTasks.map((task) => {
             const catMeta = CATEGORY_LABEL[task.category] || { en: task.category, zh: task.category };
+            const loc = localizeTask(task, lang);
             const snippetOpen = Boolean(expandedSnippets[task.id]);
             const isApplied = task.status === 'applied';
             const delta = task.impact_delta;
@@ -426,15 +428,19 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                               : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'
                           }`}
                         >
-                          {task.status}
+                          {isApplied ? tr('APPLIED', '已应用') : tr('DISMISSED', '已忽略')}
                         </span>
                       )}
                     </div>
-                    <h3 className="break-words [overflow-wrap:anywhere] text-[15.5px] font-semibold text-[var(--ink-primary)]">{task.title}</h3>
-                    <p className="break-words [overflow-wrap:anywhere] text-[13px] leading-relaxed text-[var(--ink-secondary)]">{task.summary}</p>
-                    {task.expected_impact && (
+                    <h3 className="break-words [overflow-wrap:anywhere] text-[15.5px] font-semibold text-[var(--ink-primary)]">
+                      {renderInlineCode(loc.title)}
+                    </h3>
+                    <p className="break-words [overflow-wrap:anywhere] text-[13px] leading-relaxed text-[var(--ink-secondary)]">
+                      {renderInlineCode(loc.summary)}
+                    </p>
+                    {loc.expectedImpact && (
                       <div className="break-words [overflow-wrap:anywhere] text-[12px] font-medium text-[var(--spec-human)]">
-                        {tr('Expected impact:', '预期收益：')} {task.expected_impact}
+                        {tr('Expected impact:', '预期收益：')} {loc.expectedImpact}
                       </div>
                     )}
                   </div>
@@ -497,12 +503,12 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                 </div>
 
                 {/* Action Steps */}
-                {task.action_steps.length > 0 && (
+                {loc.steps.length > 0 && (
                   <ul className="space-y-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-3 text-[12.5px] text-[var(--ink-secondary)]">
-                    {task.action_steps.map((step, i) => (
+                    {loc.steps.map((step, i) => (
                       <li key={i} className="flex min-w-0 items-start gap-2">
                         <span className="shrink-0 font-mono text-[11px] font-bold text-[var(--spec-human)]">{i + 1}.</span>
-                        <span className="min-w-0 break-words [overflow-wrap:anywhere]">{step}</span>
+                        <span className="min-w-0 break-words [overflow-wrap:anywhere]">{renderInlineCode(step)}</span>
                       </li>
                     ))}
                   </ul>

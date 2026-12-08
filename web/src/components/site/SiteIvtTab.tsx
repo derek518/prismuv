@@ -4,6 +4,7 @@ import React from 'react';
 import { AdGuardSimulator } from '@/components/AdGuardSimulator';
 import { useI18n } from '@/components/I18nProvider';
 import { formatCompact } from '@/lib/api';
+import { localizeIvtSignal } from '@/lib/localize-ui';
 import type {
   AdGuardMode,
   AdGuardSimulation,
@@ -29,7 +30,7 @@ export function SiteIvtTab({
   onModeSaved,
   onSelectSession,
 }: SiteIvtTabProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
 
   return (
     <div className="space-y-6">
@@ -79,6 +80,13 @@ export function SiteIvtTab({
           ) : (
             (quality?.histogram || []).map((h) => {
               const maxH = Math.max(1, ...(quality?.histogram || []).map((x) => x.count));
+              const bandStart = Number.parseInt(String(h.band).split('-')[0], 10);
+              const barClass =
+                Number.isFinite(bandStart) && bandStart >= 70
+                  ? 'bg-[var(--spec-bot)]'
+                  : Number.isFinite(bandStart) && bandStart >= 30
+                    ? 'bg-[var(--spec-suspect)]'
+                    : 'bg-[var(--spec-human)]';
               return (
                 <div key={h.band} className="space-y-1 text-[12.5px]">
                   <div className="flex justify-between">
@@ -87,7 +95,7 @@ export function SiteIvtTab({
                   </div>
                   <div className="h-2.5 w-full overflow-hidden rounded-full bg-[var(--bg-inset)]">
                     <div
-                      className="h-full rounded-full bg-[var(--spec-bot)]"
+                      className={`h-full rounded-full ${barClass}`}
                       style={{ width: `${Math.round((h.count / maxH) * 100)}%` }}
                     />
                   </div>
@@ -105,7 +113,7 @@ export function SiteIvtTab({
             <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
               {(quality?.signals || []).map((s) => (
                 <div key={s.bit} className="flex items-center justify-between py-2">
-                  <span>{s.label}</span>
+                  <span>{localizeIvtSignal(s.label, lang)}</span>
                   <span className="tabular font-mono font-semibold text-[var(--spec-suspect)]">{s.count}</span>
                 </div>
               ))}

@@ -26,6 +26,7 @@ import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
 import type {
   GscQueryRow,
+  GscSummary,
   GrowthRefreshResponse,
   GrowthTaskRow,
   KeywordHistoryResponse,
@@ -119,6 +120,7 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
 
   const [intelStatus, setIntelStatus] = useState<SearchIntelStatus | null>(null);
   const [gscQueries, setGscQueries] = useState<GscQueryRow[]>([]);
+  const [gscSummary, setGscSummary] = useState<GscSummary | null>(null);
   const [gscBanner, setGscBanner] = useState<{ kind: 'ok' | 'err'; text: string; enableApi?: boolean } | null>(null);
 
   const [keywords, setKeywords] = useState<SiteKeywordRow[]>([]);
@@ -155,13 +157,14 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
     const [stRes, kRes, gRes] = await Promise.all([
       apiFetch<SearchIntelStatus>(`/v1/sites/${site.site_id}/search-intel/status`),
       apiFetch<{ keywords: SiteKeywordRow[] }>(`/v1/sites/${site.site_id}/keywords?period=${period}`),
-      apiFetch<{ queries: GscQueryRow[] }>(`/v1/sites/${site.site_id}/gsc/queries?limit=150`),
+      apiFetch<{ queries: GscQueryRow[]; summary?: GscSummary }>(`/v1/sites/${site.site_id}/gsc/queries?limit=150`),
     ]);
     setIntelStatus(stRes);
     const kwList = kRes.keywords || [];
     const gscList = gRes.queries || [];
     setKeywords(kwList);
     setGscQueries(gscList);
+    setGscSummary(gRes.summary || null);
 
     if (!bucketInitialized) {
       const hasLowFit = kwList.some((k) => k.last_match_score != null && k.last_match_score < 70);
@@ -530,27 +533,27 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
     switch (tier) {
       case 'strike_zone':
         return {
-          label: tr('Strike Zone · #4-#20', '🔥 差一点进首页前3'),
+          label: tr('Strike Zone · #4-#20', '差一点进首页前3'),
           cls: 'bg-[var(--spec-human-soft)] text-[var(--spec-human)] border-emerald-500/30',
         };
       case 'low_ctr':
         return {
-          label: tr('Boost Title CTR', '🎯 高曝光低点击'),
+          label: tr('Boost Title CTR', '高曝光低点击'),
           cls: 'bg-[var(--spec-suspect-soft)] text-[var(--spec-suspect)] border-amber-500/30',
         };
       case 'rising':
         return {
-          label: tr('Rising Page 2–3', '📈 第 2-3 页可冲刺'),
+          label: tr('Rising Page 2–3', '第 2-3 页可冲刺'),
           cls: 'bg-[var(--spec-crawler-soft)] text-[var(--spec-crawler)] border-cyan-500/30',
         };
       case 'winning':
         return {
-          label: tr('Top 3 Winner', '✅ 首页前 3 赢家'),
+          label: tr('Top 3 Winner', '首页前 3 赢家'),
           cls: 'bg-[var(--spec-human-soft)] text-[var(--spec-human)] border-emerald-500/20',
         };
       default:
         return {
-          label: tr('Has Impressions', '🌱 已有真实曝光'),
+          label: tr('Has Impressions', '已有真实曝光'),
           cls: 'bg-[var(--bg-inset)] text-[var(--ink-secondary)] border-[var(--border-hairline)]',
         };
     }
@@ -845,6 +848,46 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
           </div>
         )}
 
+        {/* 28-Day Google Search Summary KPI Strip */}
+        {intelStatus?.gsc.connected && gscSummary && (
+          <div className="grid grid-cols-2 divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)]/40 sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+            <div className="p-3.5">
+              <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Google 28d Impressions', 'Google 28天总展示')}</div>
+              <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-crawler)]">
+                {formatCompact(gscSummary.total_impressions)}
+              </div>
+              <div className="text-[11px] text-[var(--ink-muted)]">
+                {gscSummary.query_count} {tr('queries indexed', '个展示词')}
+              </div>
+            </div>
+            <div className="p-3.5">
+              <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Google Clicks / CTR', '总点击与点击率')}</div>
+              <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
+                {formatCompact(gscSummary.total_clicks)}
+              </div>
+              <div className="text-[11px] text-[var(--ink-muted)]">
+                {gscSummary.avg_ctr_pct}% {tr('avg CTR', '平均 CTR')}
+              </div>
+            </div>
+            <div className="p-3.5">
+              <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Page-1 Queries (Top 10)', 'Google 首页词 (≤10名)')}</div>
+              <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--ink-primary)]">
+                {gscSummary.top10_queries}
+              </div>
+              <div className="text-[11px] text-[var(--ink-muted)]">
+                {tr('Avg rank', '平均排名')} #{gscSummary.avg_position || '—'}
+              </div>
+            </div>
+            <div className="p-3.5">
+              <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Page 2–3 Striking (#11–30)', '第 2–3 页潜力词')}</div>
+              <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-suspect)]">
+                {gscSummary.page2_3_queries}
+              </div>
+              <div className="text-[11px] text-[var(--ink-muted)]">{tr('Ready to push onto Page 1', '重点冲刺首页池')}</div>
+            </div>
+          </div>
+        )}
+
         {/* Decision Bucket Selector + Quick Search */}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap gap-1.5 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-1 text-[12px]">
@@ -958,7 +1001,12 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                           </td>
                           <td className="px-3 py-3 text-right">
                             <div className="inline-flex items-center gap-1.5">
-                              {!alreadyTracked && (
+                              {alreadyTracked ? (
+                                <span className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] font-medium text-[var(--spec-human)]">
+                                  <Check className="h-3 w-3" />
+                                  {tr('Tracked', '已追踪')}
+                                </span>
+                              ) : (
                                 <button
                                   type="button"
                                   onClick={() => trackFromGscQuery(q)}

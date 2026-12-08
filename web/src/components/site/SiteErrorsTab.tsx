@@ -35,6 +35,7 @@ export function SiteErrorsTab({
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [actionErr, setActionErr] = useState('');
+  const [releaseSort, setReleaseSort] = useState<'latest' | 'samples'>('latest');
 
   const allErrors = errors?.errors || [];
   const counts = useMemo(
@@ -64,7 +65,18 @@ export function SiteErrorsTab({
     }
   };
 
-  const vitalsByRelease = errors?.vitals_by_release || [];
+  const sortedReleases = useMemo(() => {
+    const list = [...(errors?.vitals_by_release || [])];
+    if (releaseSort === 'samples') {
+      return list.sort((a, b) => b.samples - a.samples);
+    }
+    return list.sort((a, b) => {
+      const ta = a.last_seen_at ? new Date(a.last_seen_at).getTime() : 0;
+      const tb = b.last_seen_at ? new Date(b.last_seen_at).getTime() : 0;
+      if (tb !== ta) return tb - ta;
+      return b.samples - a.samples;
+    });
+  }, [errors?.vitals_by_release, releaseSort]);
 
   return (
     <div className="space-y-6">
@@ -82,10 +94,17 @@ export function SiteErrorsTab({
               )}
             </p>
           </div>
-          <button type="button" onClick={onOpenPinRelease} className="btn-secondary text-[12px]">
-            <GitCommitHorizontal className="h-3.5 w-3.5 text-[var(--spec-crawler)]" />
-            {tr('Pin Release Tag', '标注新发版')}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {counts.open === 0 && (
+              <span className="rounded-full bg-[var(--spec-human-soft)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--spec-human)]">
+                {tr('0 Open Errors', '0 未解决报错')}
+              </span>
+            )}
+            <button type="button" onClick={onOpenPinRelease} className="btn-secondary text-[12px]">
+              <GitCommitHorizontal className="h-3.5 w-3.5 text-[var(--spec-crawler)]" />
+              {tr('Pin Release Tag', '标注新发版')}
+            </button>
+          </div>
         </div>
         <div className="grid grid-cols-3 divide-x divide-[var(--border-hairline)]">
           <div className="p-4 sm:p-5">
@@ -110,18 +129,38 @@ export function SiteErrorsTab({
       </div>
 
       {/* Vitals by Release Regression Table */}
-      {vitalsByRelease.length > 0 && (
+      {sortedReleases.length > 0 && (
         <section className="panel overflow-hidden">
-          <div className="border-b border-[var(--border-hairline)] px-5 py-3.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-3.5">
             <h2 className="text-[15.5px] font-semibold">
               {tr('Performance Regression by Release Tag', '各发版版本 P75 性能回归对照')}
             </h2>
+            <div className="inline-flex rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[11.5px]">
+              {(
+                [
+                  ['latest', tr('Latest', '最新发版')],
+                  ['samples', tr('Most Samples', '按样本量')],
+                ] as const
+              ).map(([k, lbl]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setReleaseSort(k)}
+                  className={`rounded px-2.5 py-1 font-medium ${
+                    releaseSort === k ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]' : 'text-[var(--ink-secondary)]'
+                  }`}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
                 <tr>
                   <th className="px-4 py-2.5">{tr('Release Tag', '发版标签')}</th>
+                  <th className="px-3 py-2.5">{tr('Deployed', '最近观测')}</th>
                   <th className="px-3 py-2.5 text-right">{tr('Samples', '样本量')}</th>
                   <th className="px-3 py-2.5 text-right">LCP P75</th>
                   <th className="px-3 py-2.5 text-right">INP P75</th>
@@ -129,10 +168,13 @@ export function SiteErrorsTab({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border-hairline)]">
-                {vitalsByRelease.map((rel) => (
+                {sortedReleases.map((rel) => (
                   <tr key={rel.release_tag}>
                     <td className="px-4 py-2.5 font-mono text-[12px] font-semibold text-[var(--spec-crawler)]">
                       {rel.release_tag}
+                    </td>
+                    <td className="px-3 py-2.5 font-mono text-[12px] text-[var(--ink-muted)]">
+                      {rel.last_seen_at ? formatRelativeTime(rel.last_seen_at, lang) : '—'}
                     </td>
                     <td className="tabular px-3 py-2.5 text-right font-mono">{rel.samples}</td>
                     <td className={`tabular px-3 py-2.5 text-right font-mono font-semibold ${vitalColor('lcp', rel.lcp_p75)}`}>

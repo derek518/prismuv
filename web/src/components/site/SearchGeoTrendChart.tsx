@@ -24,10 +24,10 @@ export function SearchGeoTrendChart({
   const { tr } = useI18n();
 
   const W = 680;
-  const H = 185;
+  const H = 200;
   const padL = 42;
-  const padR = 42;
-  const padT = 18;
+  const padR = 46;
+  const padT = 36;
   const padB = 28;
   const innerW = W - padL - padR;
   const innerH = H - padT - padB;
@@ -49,12 +49,19 @@ export function SearchGeoTrendChart({
         maxRank: maxR,
       };
     }
+    // Aggregate same-day GEO audits into one daily point (keeping latest score for that day)
+    const byDay = new Map<string, { point: GeoTrendPoint; count: number }>();
+    for (const p of geoPoints) {
+      const prev = byDay.get(p.day);
+      byDay.set(p.day, { point: p, count: (prev?.count || 0) + 1 });
+    }
+    const daily = Array.from(byDay.values()).sort((a, b) => a.point.day.localeCompare(b.point.day));
     return {
-      items: geoPoints.map((p) => ({
+      items: daily.map(({ point: p, count }) => ({
         day: p.day,
         primary: p.overall_score,
         rank: null as number | null,
-        extra: `${p.path} · ${p.overall_score}/100 (Access ${p.access_score} · Schema ${p.schema_score} · Cite ${p.citability_score})`,
+        extra: `${p.path} · ${p.overall_score}/100${count > 1 ? ` (${count} audits)` : ''} (Access ${p.access_score} · Schema ${p.schema_score} · Cite ${p.citability_score})`,
       })),
       hasRank: false,
       maxRank: 20,
@@ -79,16 +86,73 @@ export function SearchGeoTrendChart({
     if (n === 0 || releases.length === 0) return [];
     const dayIndex = new Map<string, number>();
     items.forEach((it, idx) => dayIndex.set(it.day, idx));
-    const pins: { x: number; tag: string }[] = [];
-    for (const rel of releases.slice(-6)) {
+
+    // Group releases landing on the same plotted X coordinate
+    const grouped = new Map<number, string[]>();
+    for (const rel of releases) {
       const rDay = rel.deployed_at.slice(0, 10);
       const idx = dayIndex.get(rDay);
       if (idx !== undefined) {
-        pins.push({ x: xFor(idx), tag: rel.release_tag });
+        const arr = grouped.get(idx) || [];
+        arr.push(rel.release_tag);
+        grouped.set(idx, arr);
       }
     }
-    return pins;
-  }, [items, releases, n]);
+
+    const sortedIdx = Array.from(grouped.keys()).sort((a, b) => a - b);
+    const rowBoxes: { row0: [number, number][]; row1: [number, number][] } = { row0: [], row1: [] };
+    const overlaps = (boxes: [number, number][], minX: number, maxX: number) =>
+      boxes.some(([a, b]) => !(maxX + 12 < a || minX - 12 > b));
+
+    return sortedIdx.map((idx) => {
+      const tags = grouped.get(idx) || [];
+      const latestTag = tags[tags.length - 1] || '';
+      const rawShort = latestTag.length > 12 ? `${latestTag.slice(0, 11)}…` : latestTag;
+      const displayTag = tags.length > 1 ? `${rawShort} +${tags.length - 1}` : rawShort;
+      const x = xFor(idx);
+      const estW = Math.max(40, displayTag.length * 6.0 + 8);
+      let anchor: 'start' | 'middle' | 'end' = 'middle';
+      let minX = x - estW / 2;
+      let maxX = x + estW / 2;
+      if (x > W - padR - 68) {
+        anchor = 'end';
+        minX = x - estW;
+        maxX = x;
+      } else if (x < padL + 68) {
+        anchor = 'start';
+        minX = x;
+        maxX = x + estW;
+      }
+
+      let labelRow: 0 | 1 | -1 = -1;
+      if (!overlaps(rowBoxes.row0, minX, maxX)) {
+        rowBoxes.row0.push([minX, maxX]);
+        labelRow = 0;
+      } else if (!overlaps(rowBoxes.row1, minX, maxX)) {
+        rowBoxes.row1.push([minX, maxX]);
+        labelRow = 1;
+      }
+      return { x, displayTag, allTags: tags, labelRow, anchor };
+    });
+  }, [items, releases, n, padL, padR, W, innerW]);
+
+  const xTickIndices = useMemo(() => {
+    if (n === 0) return new Set<number>();
+    const candidates = n <= 3 ? items.map((_, i) => i) : [0, Math.floor(n / 2), n - 1];
+    const picked = new Set<number>();
+    const seenLabels = new Set<string>();
+    const pickedXs: number[] = [];
+    for (const idx of candidates) {
+      const lbl = items[idx].day.slice(5);
+      const x = xFor(idx);
+      if (seenLabels.has(lbl)) continue;
+      if (pickedXs.some((px) => Math.abs(px - x) < 56)) continue;
+      seenLabels.add(lbl);
+      pickedXs.push(x);
+      picked.add(idx);
+    }
+    return picked;
+  }, [items, n, padL, innerW]);
 
   return (
     <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-4">
@@ -143,14 +207,23 @@ export function SearchGeoTrendChart({
               </>
             )}
 
-            {releaseMarkers.map((pin) => (
-              <g key={`${pin.tag}-${pin.x}`}>
-                <line x1={pin.x} y1={padT} x2={pin.x} y2={H - padB} stroke="#FBBF24" strokeOpacity={0.55} strokeDasharray="3 3" />
-                <text x={pin.x} y={padT - 5} textAnchor="middle" fontSize="9.5" fill="#FBBF24">
-                  {pin.tag}
-                </text>
-              </g>
-            ))}
+            {releaseMarkers.map((pin) => {
+              const labelY = pin.labelRow === 0 ? 12 : 24;
+              return (
+                <g key={`${pin.displayTag}-${pin.x}`}>
+                  <line x1={pin.x} y1={padT} x2={pin.x} y2={H - padB} stroke="#FBBF24" strokeOpacity={0.55} strokeDasharray="3 3" />
+                  <circle cx={pin.x} cy={padT} r="3" fill="#FBBF24">
+                    <title>{pin.allTags.join(', ')}</title>
+                  </circle>
+                  {pin.labelRow !== -1 && (
+                    <text x={pin.x} y={labelY} textAnchor={pin.anchor} fontSize="9.5" fill="#FBBF24">
+                      <title>{pin.allTags.join(', ')}</title>
+                      {pin.displayTag}
+                    </text>
+                  )}
+                </g>
+              );
+            })}
 
             {n >= 2 && (
               <polyline
@@ -185,8 +258,15 @@ export function SearchGeoTrendChart({
                       <title>{`${it.day} · Google #${it.rank}`}</title>
                     </circle>
                   )}
-                  {(i === 0 || i === n - 1 || (n > 4 && i === Math.floor(n / 2))) && (
-                    <text x={x} y={H - 8} textAnchor="middle" fontSize="10" fill="currentColor" opacity={0.55}>
+                  {xTickIndices.has(i) && (
+                    <text
+                      x={x}
+                      y={H - 8}
+                      textAnchor={i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}
+                      fontSize="10"
+                      fill="currentColor"
+                      opacity={0.55}
+                    >
                       {it.day.slice(5)}
                     </text>
                   )}

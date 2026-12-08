@@ -183,45 +183,15 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
     }
   };
 
-  return (
-    <div className="space-y-6">
-      {notice && (
-        <div
-          className={`rounded-md border px-4 py-2.5 text-[13px] font-medium ${
-            notice.kind === 'ok'
-              ? 'border-emerald-500/30 bg-[var(--spec-human-soft)] text-[var(--spec-human)]'
-              : 'border-rose-500/30 bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]'
-          }`}
-        >
-          {notice.text}
-        </div>
-      )}
+  const hasRevenue = connectors.length > 0 || (revSummary?.verified_revenue_usd ?? 0) > 0;
+  const revenueTitle = tr(
+    'Verified Payment Revenue Attribution & RPV (Creem / Stripe)',
+    '真实支付归因与每访客收入 RPV (Creem / Stripe)'
+  );
 
-      {/* 1. Native Payment Revenue Attribution & RPV (Promoted Above the Fold) */}
-      <section className="panel space-y-5 p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
-          <div className="flex items-center gap-2">
-            <DollarSign className="h-5 w-5 text-[var(--spec-human)]" />
-            <div>
-              <h2 className="text-[16px] font-semibold">
-                {tr('Verified Payment Revenue Attribution & RPV (Creem / Stripe)', '真实支付归因与每访客收入 RPV (Creem / Stripe)')}
-              </h2>
-              <p className="text-[12.5px] text-[var(--ink-secondary)]">
-                {tr(
-                  'Signed Creem & Stripe webhook reconciliation deducting refunds automatically to compute Net USD RPV by source and AI engine.',
-                  '接收 Creem / Stripe 签名回调，自动扣除退款，直接算出 Google、ChatGPT 与各落地页的真实净收入与 RPV。'
-                )}
-              </p>
-            </div>
-          </div>
-          {connectors.length > 0 && (
-            <span className="rounded-full bg-[var(--spec-human-soft)] px-3 py-1 font-mono text-[11px] font-semibold text-[var(--spec-human)]">
-              {connectors.map((c) => c.provider.toUpperCase()).join(' + ')} {tr('CONNECTED', '已接入')}
-            </span>
-          )}
-        </div>
-
-        <div className="grid grid-cols-2 divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
+  const revenueBody = (
+    <>
+      <div className="grid grid-cols-2 divide-y divide-[var(--border-hairline)] rounded-md border border-[var(--border-hairline)] sm:grid-cols-4 sm:divide-x sm:divide-y-0">
           <div className="p-3.5">
             <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Verified Net Revenue', '净确认收入')}</div>
             <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
@@ -374,9 +344,51 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
             </div>
           </div>
         </details>
-      </section>
+    </>
+  );
 
-      {/* 2. Custom Funnels */}
+  const revenueSection = hasRevenue ? (
+    <section className="panel space-y-5 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
+        <div className="flex items-center gap-2">
+          <DollarSign className="h-5 w-5 text-[var(--spec-human)]" />
+          <div>
+            <h2 className="text-[16px] font-semibold">{revenueTitle}</h2>
+            <p className="text-[12.5px] text-[var(--ink-secondary)]">
+              {tr(
+                'Signed Creem & Stripe webhook reconciliation deducting refunds automatically to compute Net USD RPV by source and AI engine.',
+                '接收 Creem / Stripe 签名回调，自动扣除退款，直接算出 Google、ChatGPT 与各落地页的真实净收入与 RPV。'
+              )}
+            </p>
+          </div>
+        </div>
+        {connectors.length > 0 && (
+          <span className="rounded-full bg-[var(--spec-human-soft)] px-3 py-1 font-mono text-[11px] font-semibold text-[var(--spec-human)]">
+            {connectors.map((c) => c.provider.toUpperCase()).join(' + ')} {tr('CONNECTED', '已接入')}
+          </span>
+        )}
+      </div>
+      {revenueBody}
+    </section>
+  ) : (
+    <details className="panel group overflow-hidden">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3 px-5 py-4 [&::-webkit-details-marker]:hidden">
+        <div className="flex items-center gap-2.5">
+          <DollarSign className="h-4 w-4 text-[var(--spec-human)]" />
+          <span className="text-[14.5px] font-semibold text-[var(--ink-primary)]">{revenueTitle}</span>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
+            {tr('Optional · Not connected', '可选 · 未接入')}
+          </span>
+          <ChevronDown className="h-4 w-4 text-[var(--ink-muted)] transition-transform group-open:rotate-180" />
+        </div>
+      </summary>
+      <div className="space-y-5 border-t border-[var(--border-hairline)] p-5">{revenueBody}</div>
+    </details>
+  );
+
+  const funnelsSection = (
       <section className="panel space-y-5 p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
           <div className="flex items-center gap-2">
@@ -481,8 +493,9 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
           </button>
         </form>
       </section>
+  );
 
-      {/* 3. Custom Goals & USD Attribution */}
+  const goalsSection = (
       <section className="panel overflow-hidden">
         <div className="flex items-center gap-2 border-b border-[var(--border-hairline)] px-5 py-3.5">
           <Target className="h-5 w-5 text-[var(--spec-crawler)]" />
@@ -566,6 +579,34 @@ export function SiteFunnelsTab({ siteId, period }: SiteFunnelsTabProps) {
           </button>
         </form>
       </section>
+  );
+
+  return (
+    <div className="space-y-6">
+      {notice && (
+        <div
+          className={`rounded-md border px-4 py-2.5 text-[13px] font-medium ${
+            notice.kind === 'ok'
+              ? 'border-emerald-500/30 bg-[var(--spec-human-soft)] text-[var(--spec-human)]'
+              : 'border-rose-500/30 bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]'
+          }`}
+        >
+          {notice.text}
+        </div>
+      )}
+      {hasRevenue ? (
+        <>
+          {revenueSection}
+          {funnelsSection}
+          {goalsSection}
+        </>
+      ) : (
+        <>
+          {funnelsSection}
+          {goalsSection}
+          {revenueSection}
+        </>
+      )}
     </div>
   );
 }

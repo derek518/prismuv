@@ -6,6 +6,7 @@ import { Bot, Download, ShieldAlert, ShieldCheck, Sparkles } from 'lucide-react'
 import { AiVisibilityPanel } from '@/components/site/AiVisibilityPanel';
 import { useI18n } from '@/components/I18nProvider';
 import { csvExportUrl, formatCompact } from '@/lib/api';
+import { formatBrandSource } from '@/lib/localize-ui';
 import type { CrawlersResponse, PeriodKey, SiteConfig } from '@/lib/types';
 
 interface SiteAiVisibilityTabProps {
@@ -17,7 +18,7 @@ interface SiteAiVisibilityTabProps {
 type CrawlerFilter = 'all' | 'ai_search' | 'ai_training' | 'fake_crawler' | 'search_seo';
 
 export function SiteAiVisibilityTab({ site, period, crawlers }: SiteAiVisibilityTabProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const [filter, setFilter] = useState<CrawlerFilter>('all');
 
   const edgeList = crawlers?.edge_crawlers || [];
@@ -111,10 +112,10 @@ export function SiteAiVisibilityTab({ site, period, crawlers }: SiteAiVisibility
       <AiVisibilityPanel site={site} />
 
       {/* Edge AI Crawlers & Human Referrals */}
-      <div className="grid gap-6 lg:grid-cols-2">
+      <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
         <section className="panel overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-3.5">
-            <div className="min-w-0">
+          <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-3.5 sm:flex-nowrap">
+            <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <Bot className="h-4 w-4 text-[var(--spec-crawler)]" />
                 <h2 className="text-[15.5px] font-semibold">
@@ -259,19 +260,51 @@ export function SiteAiVisibilityTab({ site, period, crawlers }: SiteAiVisibility
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
-              {aiRefs.map((r) => (
-                <div key={r.source} className="flex items-center justify-between gap-3 px-4 py-2.5">
-                  <span className="font-semibold capitalize text-[var(--ink-primary)]">{r.source}</span>
-                  <span className="tabular font-mono text-[12.5px]">
-                    {formatCompact(r.clean_uv)} UV ·{' '}
-                    <span className="font-semibold text-[var(--spec-human)]">
-                      {r.conversion_rate}% {tr('conv', '转化')}
+            <>
+              <div className="divide-y divide-[var(--border-hairline)] text-[13px]">
+                {aiRefs.map((r) => (
+                  <div key={r.source} className="flex items-center justify-between gap-3 px-4 py-2.5">
+                    <span className="font-semibold text-[var(--ink-primary)]">{formatBrandSource(r.source, lang)}</span>
+                    <span className="tabular font-mono text-[12.5px]">
+                      {formatCompact(r.clean_uv)} UV ·{' '}
+                      <span className="font-semibold text-[var(--spec-human)]">
+                        {r.conversion_rate}% {tr('conv', '转化')}
+                      </span>
                     </span>
-                  </span>
+                  </div>
+                ))}
+              </div>
+              {aiRefs.length < 3 && (
+                <div className="border-t border-[var(--border-hairline)] bg-black/[0.015] px-5 py-4 text-[12px] text-[var(--ink-secondary)]">
+                  <div className="font-semibold text-[var(--ink-primary)]">
+                    {tr('How to Grow AI Citations & Referral Traffic', '如何进一步提升 AI 回答引用与真实引流')}
+                  </div>
+                  <ul className="mt-2 space-y-1.5 leading-relaxed text-[var(--ink-muted)]">
+                    <li>
+                      •{' '}
+                      {tr(
+                        'Pass /llms.txt <= 8 KB, /llms-full.txt & standalone JSON-LD checks in GEO Audit.',
+                        '在 GEO 全站体检中保持 /llms.txt <= 8 KB、/llms-full.txt 与独立 JSON-LD 全绿。'
+                      )}
+                    </li>
+                    <li>
+                      •{' '}
+                      {tr(
+                        'Add concise Q&A & comparison tables targeting uncited prompts above.',
+                        '针对上方「未引用」买家提问，在对应核心工具页补充结构化对比表与 FAQ。'
+                      )}
+                    </li>
+                    <li>
+                      •{' '}
+                      {tr(
+                        'Seed third-party authority threads on Reddit, GitHub & Product Hunt that AI search pulls from.',
+                        '在 Reddit、GitHub、Product Hunt 等大模型高频引用来源铺设口碑讨论与实测外链。'
+                      )}
+                    </li>
+                  </ul>
                 </div>
-              ))}
-            </div>
+              )}
+            </>
           )}
         </section>
       </div>
