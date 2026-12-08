@@ -296,12 +296,12 @@ export function LiveWorldPulseMap({
                     aria-pressed={isSelected}
                     onMouseEnter={() => setSelectedCode(c.country)}
                     onClick={() => setSelectedCode(c.country)}
-                    className={`flex min-h-[38px] w-full items-center justify-between rounded px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
+                    className={`flex min-h-[38px] w-full items-center justify-between gap-3 rounded px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
                       isSelected ? 'bg-emerald-500/20 text-white' : 'text-[#C8DDE0] hover:bg-white/5'
                     }`}
                   >
-                    <span className="flex items-center gap-2 truncate">
-                      <span className="font-mono text-[12px] font-semibold text-[#34D399]">
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="shrink-0 font-mono text-[12px] font-semibold text-[#34D399]">
                         {c.country}
                       </span>
                       <span className="truncate">{c.label}</span>
@@ -309,9 +309,9 @@ export function LiveWorldPulseMap({
                     <span className="tabular shrink-0 font-mono text-[12px]">
                       <span className="text-[#34D399]">{formatCompact(c.clean_uv)}</span>
                       <span className="mx-1 text-white/35">/</span>
-                      <span className="text-[#38BDF8]">{c.edge_crawls}</span>
+                      <span className="text-[#38BDF8]">{formatCompact(c.edge_crawls)}</span>
                       <span className="mx-1 text-white/35">/</span>
-                      <span className="text-[#FB7185]">{c.bot_pv}</span>
+                      <span className="text-[#FB7185]">{formatCompact(c.bot_pv)}</span>
                     </span>
                   </button>
                 );

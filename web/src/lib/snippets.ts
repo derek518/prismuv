@@ -161,11 +161,11 @@ export function buildAiIntegrationPrompt(opts: { siteId: string; origin: string;
 1. 在项目根布局（HTML <head> 或 Next.js RootLayout）中加入这一行单文件脚本：
    <script defer src="${jsUrl}"></script>
 2. 在核心转化成功回调处（如工具执行完成、提交订单）触发 window.prismuv?.('event', 'tool_run_success')；付费事件附带 { revenue }。
-3. 保持所有广告组件 Fail-Open（300ms 超时或 Shadow 策略下默认展示）；若部署服务端 /_t/edge 边缘 AI 爬虫转发，请在服务端环境变量配置 PRISMUV_EDGE_SECRET（从 Install & Export -> 站点凭证 复制）。完成后构建并调用 POST /v1/sites/${opts.siteId}/verify-install 验真。`;
+3. 保持所有广告组件 Fail-Open（300ms 超时或 Shadow 策略下默认展示）；若部署服务端 /_t/edge 边缘 AI 爬虫转发，请在服务端环境变量配置 PRISMUV_EDGE_SECRET（从「安装代码与站点配置 → 站点凭证」复制）。完成后构建并调用 POST /v1/sites/${opts.siteId}/verify-install 验真。`;
   }
   return `Integrate PrismUV in 1 line (PUBLIC_PRISMUV_SITE_ID=${opts.siteId}; full specification at ${base}/docs/prismuv-skill.md):
 1. Add this single pre-configured script to the root layout (<head> or Next.js RootLayout):
    <script defer src="${jsUrl}"></script>
 2. Fire window.prismuv?.('event', 'tool_run_success') on primary conversion callbacks (include { revenue } in USD for paid actions).
-3. Keep any ad slot rendering Fail-Open; if forwarding AI crawlers via server-side /_t/edge, set PRISMUV_EDGE_SECRET in server env using this site's Edge Ingest Secret from Install & Export -> Site Credentials. Run build, then verify live delivery via POST /v1/sites/${opts.siteId}/verify-install.`;
+3. Keep any ad slot rendering Fail-Open; if forwarding AI crawlers via server-side /_t/edge, set PRISMUV_EDGE_SECRET in server env using this site's Edge Ingest Secret from Install & Site Settings → Site Credentials. Run build, then verify live delivery via POST /v1/sites/${opts.siteId}/verify-install.`;
 }

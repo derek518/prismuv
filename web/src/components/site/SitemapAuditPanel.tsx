@@ -19,7 +19,7 @@ function scoreBadgeClass(score: number): string {
 }
 
 export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
-  const { tr } = useI18n();
+  const { lang, tr } = useI18n();
   const defaultDomain = site.domains[0] || '';
   const [sitemapUrl, setSitemapUrl] = useState(defaultDomain ? `https://${defaultDomain}/sitemap.xml` : '');
   const [maxPages, setMaxPages] = useState(20);
@@ -148,10 +148,10 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
           onChange={(e) => setMaxPages(Number(e.target.value))}
           className="min-h-[40px] rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-1.5 font-mono text-[12px]"
         >
-          <option value={10}>10 pages</option>
-          <option value={20}>20 pages</option>
-          <option value={35}>35 pages</option>
-          <option value={50}>50 pages</option>
+          <option value={10}>{tr('10 pages', '最多 10 页')}</option>
+          <option value={20}>{tr('20 pages', '最多 20 页')}</option>
+          <option value={35}>{tr('35 pages', '最多 35 页')}</option>
+          <option value={50}>{tr('50 pages', '最多 50 页')}</option>
         </select>
         <button type="submit" disabled={scanning} className="btn-primary min-h-[40px] text-[12.5px]">
           <Globe2 className={`h-3.5 w-3.5 ${scanning ? 'animate-spin' : ''}`} />
@@ -176,7 +176,7 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
           >
             {runs.map((r) => (
               <option key={r.id} value={r.id}>
-                {r.pages_audited} pages · {r.avg_score}/100 ({r.created_at ? formatRelativeTime(r.created_at) : ''})
+                {tr(`${r.pages_audited} pages`, `${r.pages_audited} 页`)} · {r.avg_score}/100 ({r.created_at ? formatRelativeTime(r.created_at, lang) : ''})
               </option>
             ))}
           </select>

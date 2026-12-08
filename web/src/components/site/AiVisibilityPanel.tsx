@@ -375,11 +375,11 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
                         {m.last_checked_at == null ? (
                           <span className="text-[var(--ink-muted)]">—</span>
                         ) : m.last_has_ai_answer ? (
-                          <span className="rounded bg-[var(--spec-crawler-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-crawler)]">
+                          <span className="inline-block whitespace-nowrap rounded bg-[var(--spec-crawler-soft)] px-2 py-0.5 font-mono text-[11px] font-semibold text-[var(--spec-crawler)]">
                             {tr('AI Box', '有摘要')}
                           </span>
                         ) : (
-                          <span className="rounded bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
+                          <span className="inline-block whitespace-nowrap rounded bg-[var(--bg-inset)] px-2 py-0.5 font-mono text-[11px] text-[var(--ink-muted)]">
                             {tr('SERP', '仅常规')}
                           </span>
                         )}

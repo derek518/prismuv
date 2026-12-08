@@ -148,7 +148,7 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
             >
               {audits.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.path} · {a.overall_score}/100 ({new Date(a.created_at).toLocaleDateString()})
+                  {a.path} · {a.overall_score}/100 ({new Date(a.created_at).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US')})
                 </option>
               ))}
             </select>

@@ -395,7 +395,7 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
       </div>
 
       {/* 2. Framework Snippet Generator + AI Prompt */}
-      <div className="grid gap-6 lg:grid-cols-12">
+      <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
         <div className="panel overflow-hidden lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-2.5">
             <div className="flex flex-wrap gap-1">
@@ -417,7 +417,7 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
               {copied === 'site-snip' ? tr('Copied', '已复制') : tr('Copy Snippet', '复制代码')}
             </button>
           </div>
-          <pre className="overflow-x-auto bg-[#040A14] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
+          <pre className="max-h-[460px] overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] bg-[#040A14] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
             {snippet}
           </pre>
         </div>

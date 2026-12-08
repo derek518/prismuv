@@ -270,7 +270,11 @@ export function SiteErrorsTab({
                               : 'bg-[var(--bg-inset)] text-[var(--ink-muted)]'
                           }`}
                         >
-                          {errItem.status}
+                          {errItem.status === 'open'
+                            ? tr('OPEN', '待修')
+                            : errItem.status === 'resolved'
+                              ? tr('RESOLVED', '已修复')
+                              : tr('IGNORED', '已忽略')}
                         </span>
                         {errItem.last_seen_at && (
                           <span className="text-[11px] text-[var(--ink-muted)]">

@@ -460,7 +460,7 @@ export function DualTrackPrismChart({
               className="pointer-events-none absolute top-2 z-10 hidden w-60 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-elevated)] p-3 text-[12px] sm:block"
               style={{
                 boxShadow: 'var(--shadow-hud)',
-                left: hoverIdx > safeBuckets.length / 2 ? '16px' : undefined,
+                left: hoverIdx > safeBuckets.length / 2 ? '56px' : undefined,
                 right: hoverIdx <= safeBuckets.length / 2 ? '16px' : undefined,
               }}
             >

@@ -24,7 +24,7 @@ import { DualTrackPrismChart } from '@/components/DualTrackPrismChart';
 import { SessionTimelineDrawer } from '@/components/SessionTimelineDrawer';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, csvExportUrl, formatCompact, formatDuration } from '@/lib/api';
-import { localizeTask } from '@/lib/localize-ui';
+import { formatBrandSource, localizeTask } from '@/lib/localize-ui';
 import type {
   AdGuardSimulation,
   BreakdownRow,
@@ -1002,7 +1002,7 @@ export default function SiteObservatoryPage({
                             />
                             <div className="relative flex items-center justify-between gap-3">
                               <span className="truncate font-mono text-[12px] font-medium text-[var(--ink-primary)]">
-                                {row.key}
+                                {dim === 'source' ? formatBrandSource(row.key, lang) : row.key}
                               </span>
                               <span className="tabular shrink-0 font-mono text-[12px]">
                                 <span className="font-semibold text-[var(--spec-human)]">{formatCompact(row.clean_uv)} UV</span>

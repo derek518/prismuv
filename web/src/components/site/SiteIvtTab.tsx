@@ -161,9 +161,14 @@ export function SiteIvtTab({
                   >
                     <td className="px-4 py-2.5 font-mono text-[12px] text-[var(--spec-crawler)]">{s.session_id}</td>
                     <td className="px-4 py-2.5 font-mono text-[12px]">
-                      {s.entry_page} · {s.country}
+                      <span className="break-words [overflow-wrap:anywhere]">{s.entry_page}</span>
+                      <span className="ml-1.5 inline-block rounded bg-[var(--bg-inset)] px-1.5 py-0.5 text-[10.5px] text-[var(--ink-muted)]">
+                        {s.country}
+                      </span>
                     </td>
-                    <td className="px-4 py-2.5 text-[12px] text-[var(--ink-secondary)]">{s.flags.join(', ')}</td>
+                    <td className="px-4 py-2.5 text-[12px] text-[var(--ink-secondary)]">
+                      {s.flags.map((f) => localizeIvtSignal(f, lang)).join(' · ')}
+                    </td>
                     <td className="tabular px-4 py-2.5 text-right font-mono font-bold text-[var(--spec-bot)]">{s.bot_score}</td>
                   </tr>
                 ))
