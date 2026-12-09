@@ -201,7 +201,7 @@ export function VsGa4Client({
           </div>
           <Link
             href="/app/sites/new"
-            onClick={() => trackPublicEvent('pricing_cta_clicked', { source: 'vs_ga4_migration', tier: 'free' })}
+            onClick={() => trackPublicEvent('public_cta_clicked', { source: 'vs_ga4_migration', tier: 'free' })}
             className="btn-emerald shrink-0"
           >
             {tr('Replace GA4 in 1 Minute', '1 分钟获取专属一行脚本')}

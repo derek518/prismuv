@@ -57,7 +57,7 @@ export function SitemapAuditPanel({ site, onCoachRefresh }: SitemapAuditPanelPro
       setIndexNowNotice(
         tr(
           `IndexNow pushed ${count} URL(s) · HTTP ${res.status_code ?? 200} (${res.accepted === false ? 'pending' : 'accepted'}).`,
-          `已推送 ${count} 个 URL 至 IndexNow（HTTP ${res.status_code ?? 200} · 已受理）。`
+          `已推送 ${count} 个 URL 至 IndexNow（HTTP ${res.status_code ?? 200} · ${res.accepted === false ? '待确认' : '已受理'}）。`
         )
       );
     } catch (err: unknown) {
@@ -80,7 +80,9 @@ export function SitemapAuditPanel({ site, onCoachRefresh }: SitemapAuditPanelPro
           setShowCleanTable(false);
         }
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        setErrorMsg(err instanceof Error ? err.message : tr('Failed to load sitemap GEO history', '加载 Sitemap 体检历史记录失败'));
+      });
   }, [site.site_id, defaultDomain]);
 
   const handleScan = async (e: React.FormEvent) => {

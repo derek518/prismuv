@@ -205,7 +205,7 @@ export function AiVisibilityClient({
         <div className="flex flex-wrap gap-3">
           <Link
             href="/app/sites/new"
-            onClick={() => trackPublicEvent('pricing_cta_clicked', { source: 'ai_visibility_hero', tier: 'pro' })}
+            onClick={() => trackPublicEvent('public_cta_clicked', { source: 'ai_visibility_hero', tier: 'pro' })}
             className="btn-emerald"
           >
             {tr('Start Tracking AI Citations Free', '免费开启 AI 引用监测')}

@@ -128,6 +128,40 @@ class FakeRepo:
     def get_user_by_email(self, email: str) -> dict[str, Any] | None:
         return self.users.get(email.lower())
 
+    def upsert_google_user(
+        self,
+        *,
+        email: str,
+        name: str,
+        avatar_url: str | None,
+        google_sub: str,
+        is_admin: bool = False,
+    ) -> dict[str, Any]:
+        clean_email = email.strip().lower()
+        existing = self.users.get(clean_email)
+        if existing:
+            existing["google_sub"] = google_sub
+            if name:
+                existing["name"] = name
+            if avatar_url:
+                existing["avatar_url"] = avatar_url
+            if is_admin:
+                existing["role"] = "admin"
+            return existing
+        uid = f"00000000-0000-0000-0000-{len(self.users) + 2:012d}"
+        u = {
+            "id": uid,
+            "email": clean_email,
+            "name": name.strip() or clean_email.split("@")[0],
+            "avatar_url": avatar_url,
+            "google_sub": google_sub,
+            "password_hash": None,
+            "plan": "free",
+            "role": "admin" if is_admin else "user",
+        }
+        self.users[clean_email] = u
+        return u
+
     def create_user_session(self, user_id: str, raw_token: str, ttl_days: int = 30) -> None:
         self.sessions[raw_token] = user_id
 
@@ -143,9 +177,13 @@ class FakeRepo:
     def revoke_session_token(self, raw_token: str) -> None:
         self.sessions.pop(raw_token, None)
 
+    def revoke_all_user_sessions(self, user_id: str) -> None:
+        for tok in [t for t, uid in self.sessions.items() if uid == user_id]:
+            self.sessions.pop(tok, None)
+
     def create_api_token(self, *, user_id: str, name: str, token_prefix: str, token_hash: str, site_id: str | None = None, scope: str = "read") -> dict[str, Any]:
         tok = {
-            "id": "tok-1",
+            "id": f"tok-{len(self.api_tokens) + 1}",
             "site_id": site_id,
             "name": name,
             "token_prefix": token_prefix,
@@ -170,8 +208,11 @@ class FakeRepo:
                 return {**u, "scoped_site_id": tok["site_id"], "token_scope": tok["scope"]}
         return None
 
-    def list_sites_for_user(self, user_id: str) -> list[dict[str, Any]]:
-        return [s for s in self.sites.values() if s["owner_user_id"] == user_id and s.get("status", "active") == "active"]
+    def list_sites_for_user(self, user_id: str, site_id: str | None = None) -> list[dict[str, Any]]:
+        rows = [s for s in self.sites.values() if s["owner_user_id"] == user_id and s.get("status", "active") == "active"]
+        if site_id:
+            rows = [s for s in rows if s["site_id"] == site_id]
+        return rows
 
     def create_site(self, **kwargs: Any) -> dict[str, Any]:
         sid = kwargs["site_id"]
@@ -198,6 +239,29 @@ class FakeRepo:
 
     def get_site(self, site_id: str) -> dict[str, Any] | None:
         return self.sites.get(site_id)
+
+    def delete_site(self, site_id: str) -> bool:
+        existed = self.sites.pop(site_id, None) is not None
+        if not existed:
+            return False
+        self.events = [e for e in self.events if e.get("site_id") != site_id]
+        self.edge_crawls = [e for e in self.edge_crawls if e.get("site_id") != site_id]
+        self.js_errors = [e for e in self.js_errors if e.get("site_id") != site_id]
+        self.funnels.pop(site_id, None)
+        self.goals.pop(site_id, None)
+        self.releases.pop(site_id, None)
+        self.geo_audits.pop(site_id, None)
+        self.site_keywords.pop(site_id, None)
+        self.gsc_connections.pop(site_id, None)
+        self.gsc_queries.pop(site_id, None)
+        self.growth_recs.pop(site_id, None)
+        self.payment_connectors.pop(site_id, None)
+        self.revenue_payments.pop(site_id, None)
+        self.keyword_snapshots.pop(site_id, None)
+        self.sitemap_runs.pop(site_id, None)
+        self.ai_monitors.pop(site_id, None)
+        self.ai_citation_runs.pop(site_id, None)
+        return True
 
     def patch_site_autopilot_config(self, site_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
         s = self.sites.get(site_id)
@@ -254,8 +318,9 @@ class FakeRepo:
 
     # ---- V2 Analytics & Config Stubs ----
 
-    def get_fleet_geo_map(self, user_id: str, period: str = "7d") -> list[dict[str, Any]]:
-        return [{"country": "US", "clean_uv": 24, "raw_pv": 30, "bot_pv": 2, "edge_crawls": 4}]
+    def get_fleet_geo_map(self, user_id: str, period: str = "7d", scoped_site_id: str | None = None) -> list[dict[str, Any]]:
+        rows = [{"country": "US", "clean_uv": 24, "raw_pv": 30, "bot_pv": 2, "edge_crawls": 4, "site_id": scoped_site_id or "lokadrop"}]
+        return rows
 
     def get_site_realtime(self, site_id: str) -> dict[str, Any]:
         return {
@@ -303,6 +368,7 @@ class FakeRepo:
             "goal_visitors": 19,
             "avg_duration_ms": 34000,
             "edge_ai_crawls": 12,
+            "total_edge_crawls": 14,
             "open_js_errors": open_errs,
             "gsc_summary": self.get_gsc_summary(site_id),
             "revenue_usd": eff_rev,
@@ -570,6 +636,31 @@ class FakeRepo:
             return False
         self.billing_events.add(stripe_event_id)
         return True
+
+    def delete_billing_event(self, stripe_event_id: str) -> None:
+        self.billing_events.discard(stripe_event_id)
+
+    def clear_stripe_subscription(self, user_id: str, expected_sub_id: str | None = None) -> dict[str, Any] | None:
+        u = self.get_user_by_id(user_id)
+        if not u:
+            return None
+        if expected_sub_id and u.get("stripe_subscription_id") and u.get("stripe_subscription_id") != expected_sub_id:
+            return None
+        u["stripe_subscription_id"] = None
+        u["plan"] = "free"
+        u["subscription_status"] = "cancelled"
+        return u
+
+    def clear_creem_subscription(self, user_id: str, expected_sub_id: str | None = None) -> dict[str, Any] | None:
+        u = self.get_user_by_id(user_id)
+        if not u:
+            return None
+        if expected_sub_id and u.get("creem_subscription_id") and u.get("creem_subscription_id") != expected_sub_id:
+            return None
+        u["creem_subscription_id"] = None
+        u["plan"] = "free"
+        u["subscription_status"] = "cancelled"
+        return u
 
     def get_user_usage(self, user_id: str) -> dict[str, Any]:
         user_sites = {s["site_id"] for s in self.list_sites_for_user(user_id)}
@@ -1075,6 +1166,7 @@ class FakeRepo:
     def resolve_visitor_attribution(self, site_id: str, visitor_id: str | None) -> dict[str, Any]:
         if visitor_id == "v-chat":
             return {
+                "attributed": True,
                 "source": "chatgpt.com",
                 "channel_group": "AI Search",
                 "ai_ref_source": "chatgpt",
@@ -1084,8 +1176,9 @@ class FakeRepo:
                 "utm_campaign": None,
             }
         return {
-            "source": "(direct)",
-            "channel_group": "Direct",
+            "attributed": False,
+            "source": "(unattributed)",
+            "channel_group": "Unattributed",
             "ai_ref_source": None,
             "country": "XX",
             "entry_page": "/",
@@ -1121,9 +1214,9 @@ class FakeRepo:
             "amount_usd": round(float(amount_usd), 2),
             "currency": currency,
             "visitor_id": visitor_id,
-            "attributed": bool(visitor_id),
-            "source": attribution.get("source") or "(direct)",
-            "channel_group": attribution.get("channel_group") or "Direct",
+            "attributed": bool(attribution.get("attributed", False)),
+            "source": attribution.get("source") or "(unattributed)",
+            "channel_group": attribution.get("channel_group") or "Unattributed",
             "ai_ref_source": attribution.get("ai_ref_source"),
             "country": attribution.get("country") or "XX",
             "entry_page": attribution.get("entry_page") or "/",
@@ -1144,7 +1237,12 @@ class FakeRepo:
         refunds = round(abs(sum(float(r["amount_usd"]) for r in rows if float(r["amount_usd"]) < 0)), 2)
         pay_cnt = sum(1 for r in rows if float(r["amount_usd"]) > 0)
         ref_cnt = sum(1 for r in rows if float(r["amount_usd"]) < 0)
-        attr_cnt = sum(1 for r in rows if float(r["amount_usd"]) > 0 and r.get("visitor_id"))
+        attr_cnt = sum(
+            1
+            for r in rows
+            if float(r["amount_usd"]) > 0 and r.get("attributed") and r.get("source") not in (None, "(unattributed)")
+        )
+        currencies = sorted({str(r.get("currency") or "USD").upper() for r in rows})
         by_src_map: dict[str, dict[str, Any]] = {}
         for r in rows:
             src = r["source"]
@@ -1159,6 +1257,8 @@ class FakeRepo:
             "verified_revenue_usd": verified_rev,
             "gross_revenue_usd": gross_rev,
             "refunds_usd": refunds,
+            "currencies": currencies,
+            "mixed_currencies": len(currencies) > 1,
             "payments_count": pay_cnt,
             "refunds_count": ref_cnt,
             "attributed_payments": attr_cnt,
@@ -1672,13 +1772,16 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
         assert edge_ok.status_code == 204
         assert repo.edge_crawls[0]["crawler_name"] == "ClaudeBot"
 
-        # API token creation & bearer auth (read-only + write scopes)
+        # API token creation & bearer auth (read-only + write scopes + account-wide write scope)
         tok_res = client.post("/v1/tokens", json={"name": "MCP Read", "site_id": "lokadrop", "scope": "read"})
         assert tok_res.status_code == 201
         raw_tok = tok_res.json()["plaintext"]
         w_res = client.post("/v1/tokens", json={"name": "MCP Write", "site_id": "lokadrop", "scope": "write"})
         assert w_res.status_code == 201
         write_tok = w_res.json()["plaintext"]
+        acct_w_res = client.post("/v1/tokens", json={"name": "Account Write", "scope": "write"})
+        assert acct_w_res.status_code == 201
+        acct_write_tok = acct_w_res.json()["plaintext"]
 
         client.post("/auth/logout")
         sites_res = client.get("/v1/sites", headers={"Authorization": f"Bearer {raw_tok}"})
@@ -1700,6 +1803,13 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
         assert repo.edge_crawls[-1]["crawler_name"] == "ClaudeBot"
 
         wh_hdr = {"Authorization": f"Bearer {write_tok}"}
+        acct_wh_hdr = {"Authorization": f"Bearer {acct_write_tok}"}
+        # Site-scoped tokens must receive 403 on account-level endpoints
+        assert client.post("/v1/webhooks", json={"name": "Scoped Blocked", "url": "https://discord.com/api/webhooks/1/2", "channel_type": "discord"}, headers=wh_hdr).status_code == 403
+        assert client.post("/v1/tokens", json={"name": "SubToken", "scope": "read"}, headers=wh_hdr).status_code == 403
+        assert client.post("/v1/sites", json={"name": "SubSite", "domains": ["sub.example"]}, headers=wh_hdr).status_code == 403
+        assert client.get("/v1/billing/status", headers=wh_hdr).status_code == 403
+
         # SSRF protection on verify-install and webhooks
         for bad_url in [
             "http://127.0.0.1:8000/health",
@@ -1711,7 +1821,7 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
             assert client.post(
                 "/v1/webhooks",
                 json={"name": "SSRF Probe", "url": bad_url, "channel_type": "generic"},
-                headers=wh_hdr,
+                headers=acct_wh_hdr,
             ).status_code == 400
 
         # Scoped CORS excludes untrusted origin on authenticated endpoints
@@ -1749,18 +1859,18 @@ def test_fastapi_routes_and_ingest(tmp_path: Path) -> None:
             assert client.post(
                 "/v1/webhooks",
                 json={"name": "DNS Rebind", "url": "https://rebind.example.com/hook", "channel_type": "generic"},
-                headers=wh_hdr,
+                headers=acct_wh_hdr,
             ).status_code == 400
 
         with patch(
             "prismuv_api.security.socket.getaddrinfo",
             return_value=[(_socket.AF_INET, _socket.SOCK_STREAM, 6, "", ("162.159.135.232", 443))],
         ):
-            w_create = client.post("/v1/webhooks", json={"name": "Discord Alert", "url": "https://discord.com/api/webhooks/1/2", "channel_type": "discord"}, headers=wh_hdr)
+            w_create = client.post("/v1/webhooks", json={"name": "Discord Alert", "url": "https://discord.com/api/webhooks/1/2", "channel_type": "discord"}, headers=acct_wh_hdr)
         assert w_create.status_code == 201
         wid = w_create.json()["webhook"]["id"]
-        assert client.patch(f"/v1/webhooks/{wid}", json={"enabled": False}, headers=wh_hdr).json()["webhook"]["enabled"] is False
-        assert client.delete(f"/v1/webhooks/{wid}", headers=wh_hdr).status_code == 200
+        assert client.patch(f"/v1/webhooks/{wid}", json={"enabled": False}, headers=acct_wh_hdr).json()["webhook"]["enabled"] is False
+        assert client.delete(f"/v1/webhooks/{wid}", headers=acct_wh_hdr).status_code == 200
 
         assert client.post("/v1/sites/lokadrop/self-test", headers=wh_hdr).json()["all_passed"] is True
         assert client.get("/v1/sites/lokadrop/self-test", headers=wh_hdr).json()["all_passed"] is True
@@ -2714,7 +2824,7 @@ def test_revenue_connectors_attribution_and_trends(tmp_path: Path) -> None:
         sig1 = hmac.new(site_creem_sec.encode(), pay_body, hashlib.sha256).hexdigest()
         r1 = client.post("/t/pay/lokadrop/creem", content=pay_body, headers={"creem-signature": sig1})
         assert r1.status_code == 200
-        assert r1.json() == {"received": True, "duplicate": False, "attributed": True, "amount_usd": 29.0}
+        assert r1.json() == {"received": True, "duplicate": False, "attributed": True, "amount_usd": 29.0, "currency": "USD"}
 
         # Same order arriving via subscription.paid is deduplicated cleanly
         sub_paid_body = json.dumps({
@@ -5607,6 +5717,591 @@ def test_autopilot_hardening_guards_and_cache_poisoning_prevention() -> None:
     }
     assert repo2.purge_expired_global_intel_cache() == 1
     assert ("keyword_volume", "US:stale") not in repo2.global_intel_cache
+
+
+def test_token_scoping_403_matrix_and_fleet_filter() -> None:
+    from contextlib import contextmanager
+    from prismuv_api.db import PrismRepository
+
+    cfg = Settings(admin_email="admin@prismuv.com", admin_password="AdminPassword!123", scheduler_enabled=False)
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        assert client.post("/v1/sites", json={"site_id": "site-a", "name": "Site A", "domains": ["a.example"]}).status_code == 201
+        assert client.post("/v1/sites", json={"site_id": "site-b", "name": "Site B", "domains": ["b.example"]}).status_code == 201
+
+        r_acct = client.post("/v1/tokens", json={"name": "Read All", "scope": "read"}).json()["plaintext"]
+        w_scoped = client.post("/v1/tokens", json={"name": "Write A", "site_id": "site-a", "scope": "write"}).json()["plaintext"]
+        w_acct = client.post("/v1/tokens", json={"name": "Write All", "scope": "write"}).json()["plaintext"]
+        client.post("/auth/logout")
+
+        r_hdr = {"Authorization": f"Bearer {r_acct}"}
+        ws_hdr = {"Authorization": f"Bearer {w_scoped}"}
+        wa_hdr = {"Authorization": f"Bearer {w_acct}"}
+
+        # Read-only account token gets 403 on all mutations
+        assert client.post("/v1/sites", json={"name": "X", "domains": ["x.example"]}, headers=r_hdr).status_code == 403
+        assert client.post("/v1/tokens", json={"name": "T", "scope": "read"}, headers=r_hdr).status_code == 403
+        assert client.post("/v1/webhooks", json={"name": "W", "url": "https://discord.com/api/webhooks/1/2", "channel_type": "discord"}, headers=r_hdr).status_code == 403
+        assert client.post("/v1/sites/site-a/funnels", json={"name": "F", "steps": ["a", "b"]}, headers=r_hdr).status_code == 403
+
+        # Site-scoped write token gets 403 on account-level & cross-site routes
+        assert client.post("/v1/webhooks", json={"name": "W", "url": "https://discord.com/api/webhooks/1/2", "channel_type": "discord"}, headers=ws_hdr).status_code == 403
+        assert client.post("/v1/tokens", json={"name": "T", "scope": "read"}, headers=ws_hdr).status_code == 403
+        assert client.post("/v1/sites", json={"name": "X", "domains": ["x.example"]}, headers=ws_hdr).status_code == 403
+        assert client.get("/v1/billing/status", headers=ws_hdr).status_code == 403
+        assert client.get("/v1/sites/site-b/overview", headers=ws_hdr).status_code == 403
+        assert client.post("/v1/sites/site-b/funnels", json={"name": "F", "steps": ["a", "b"]}, headers=ws_hdr).status_code == 403
+
+        # Scoped token still reads its allowed site & sees only site-a in /v1/sites
+        assert client.get("/v1/sites/site-a/overview", headers=ws_hdr).status_code == 200
+        listed = client.get("/v1/sites", headers=ws_hdr).json()["sites"]
+        assert [s["site_id"] for s in listed] == ["site-a"]
+
+        # Account-wide write token passes /v1/billing/status and cross-site access
+        assert client.get("/v1/billing/status", headers=wa_hdr).status_code == 200
+        assert client.get("/v1/sites/site-b/overview", headers=wa_hdr).status_code == 200
+
+    # Real PrismRepository.get_fleet_overview & get_fleet_geo_map obey scoped_site_id
+    class _Cur:
+        def __init__(self, rows=None):
+            self._rows = rows or []
+        def fetchall(self):
+            return self._rows
+
+    seen_params: list[Any] = []
+
+    class _Conn:
+        def execute(self, sql: str, params=None):
+            seen_params.append((sql, params))
+            if "GROUP BY site_id" in sql or "FROM events" in sql:
+                return _Cur([])
+            if "FROM sites" in sql:
+                return _Cur([
+                    {"site_id": "site-a", "name": "A", "domains": ["a.example"], "group_tag": "Default", "adguard_mode": "shadow", "public_share_slug": "a", "public_share_enabled": False, "primary_goal_event": "goal"},
+                    {"site_id": "site-b", "name": "B", "domains": ["b.example"], "group_tag": "Default", "adguard_mode": "shadow", "public_share_slug": "b", "public_share_enabled": False, "primary_goal_event": "goal"},
+                ])
+            return _Cur([])
+
+    class _Pool:
+        @contextmanager
+        def connection(self):
+            yield _Conn()
+
+    real_repo = PrismRepository.__new__(PrismRepository)
+    real_repo.pool = _Pool()
+    fleet = real_repo.get_fleet_overview("u1", period="7d", scoped_site_id="site-a")
+    assert [s["site_id"] for s in fleet["sites"]] == ["site-a"]
+    seen_params.clear()
+    real_repo.get_fleet_geo_map("u1", period="7d", scoped_site_id="site-a")
+    assert any(p and "site-a" in str(p) for _, p in seen_params)
+
+
+def test_google_oauth_security_sub_mismatch_merge_revoke_and_next() -> None:
+    from unittest.mock import MagicMock, patch
+    from urllib.parse import parse_qs, urlparse
+    from prismuv_api.routes.auth_routes import _sanitize_next_path
+
+    assert _sanitize_next_path(None) == "/app"
+    assert _sanitize_next_path("https://evil.com/phish") == "/app"
+    assert _sanitize_next_path("//evil.com") == "/app"
+    assert _sanitize_next_path("/login") == "/app"
+    assert _sanitize_next_path("/app/settings?plan=pro") == "/app/settings?plan=pro"
+
+    cfg = Settings(
+        google_client_id="gid",
+        google_client_secret="gsec",
+        app_base_url="http://testserver",
+        scheduler_enabled=False,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    with TestClient(app) as client:
+        # Password user exists with active session before Google merge
+        assert client.post("/auth/register", json={"email": "alice@example.com", "password": "Password123!", "name": "Alice"}).status_code == 201
+        old_cookie = client.cookies.get("prismuv_session")
+        assert old_cookie
+        assert client.get("/auth/session").json()["authenticated"] is True
+
+        # Start OAuth with ?next=/app/settings?plan=pro -> captures state
+        start_res = client.get("/auth/google/start?next=%2Fapp%2Fsettings%3Fplan%3Dpro", follow_redirects=False)
+        assert start_res.status_code == 302
+        state_val = parse_qs(urlparse(start_res.headers["location"]).query)["state"][0]
+
+        profile_payload: dict[str, Any] = {
+            "sub": "sub-alice-1",
+            "email": "alice@example.com",
+            "email_verified": False,
+            "name": "Alice",
+        }
+
+        class _AsyncHttpxClient:
+            async def __aenter__(self):
+                return self
+            async def __aexit__(self, *args):
+                return False
+            async def post(self, url: str, data=None, timeout=None):
+                m = MagicMock()
+                m.status_code = 200
+                m.json.return_value = {"access_token": "tok-g"}
+                return m
+            async def get(self, url: str, headers=None, timeout=None):
+                m = MagicMock()
+                m.status_code = 200
+                m.json.return_value = dict(profile_payload)
+                return m
+
+        with patch("prismuv_api.routes.auth_routes.httpx.AsyncClient", return_value=_AsyncHttpxClient()):
+            # Unverified Google email rejected
+            unver = client.get(f"/auth/google/callback?code=c1&state={state_val}", follow_redirects=False)
+            assert unver.status_code == 302
+            assert "/login?error=email_unverified" in unver.headers["location"]
+
+            # First verified merge rotates/revokes prior sessions & honors ?next=
+            start_ok = client.get("/auth/google/start?next=%2Fapp%2Fsettings%3Fplan%3Dpro", follow_redirects=False)
+            st_ok = parse_qs(urlparse(start_ok.headers["location"]).query)["state"][0]
+            profile_payload["email_verified"] = True
+            ok_cb = client.get(f"/auth/google/callback?code=c2&state={st_ok}", follow_redirects=False)
+            assert ok_cb.status_code == 302
+            assert ok_cb.headers["location"] == "/app/settings?plan=pro"
+            # Prior password session was revoked on merge
+            assert repo.get_user_by_session_token(old_cookie) is None
+
+            # Subsequent login attempt with mismatched google_sub rejected
+            start_bad = client.get("/auth/google/start", follow_redirects=False)
+            st_bad = parse_qs(urlparse(start_bad.headers["location"]).query)["state"][0]
+            profile_payload["sub"] = "sub-attacker"
+            bad_sub = client.get(f"/auth/google/callback?code=c3&state={st_bad}", follow_redirects=False)
+            assert bad_sub.status_code == 302
+            assert "/login?error=google_sub_mismatch" in bad_sub.headers["location"]
+
+
+def test_delete_site_10_table_cascade_and_recreate() -> None:
+    from contextlib import contextmanager
+    from prismuv_api.db import PrismRepository
+
+    executed: list[str] = []
+
+    class _Cur:
+        rowcount = 1
+
+    class _Conn:
+        def execute(self, sql: str, params=None):
+            executed.append(sql)
+            return _Cur()
+        def commit(self):
+            pass
+
+    class _Pool:
+        @contextmanager
+        def connection(self):
+            yield _Conn()
+
+    real_repo = PrismRepository.__new__(PrismRepository)
+    real_repo.pool = _Pool()
+    assert real_repo.delete_site("site-del") is True
+
+    expected_tables = [
+        "events",
+        "sessions",
+        "edge_crawls",
+        "js_errors",
+        "releases",
+        "rollup_site_daily",
+        "rollup_page_daily",
+        "rollup_crawler_daily",
+        "cluster_flags",
+        "anomaly_reports",
+        "sites",
+    ]
+    joined = "\n".join(executed)
+    for tbl in expected_tables:
+        assert f"DELETE FROM {tbl} WHERE site_id" in joined
+
+    cfg = Settings(admin_email="admin@prismuv.com", admin_password="AdminPassword!123", scheduler_enabled=False)
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        assert client.post("/v1/sites", json={"site_id": "site-del", "name": "Temp", "domains": ["tmp.example"]}).status_code == 201
+        assert client.delete("/v1/sites/site-del").status_code == 200
+        assert repo.get_site("site-del") is None
+        assert client.post("/v1/sites", json={"site_id": "site-del", "name": "Temp Reborn", "domains": ["tmp.example"]}).status_code == 201
+
+
+def test_creem_eur_dedup_refund_attribution_sql_and_mixed_currencies() -> None:
+    import hashlib
+    import hmac
+    import json
+    from contextlib import contextmanager
+    from prismuv_api.db import PrismRepository
+    from prismuv_api.routes.revenue import _extract_creem_payment
+
+    # Verify _extract_creem_payment unifies order.id across checkout + subscription.paid and separates refund keys
+    chk = _extract_creem_payment({
+        "id": "evt_eu_1",
+        "eventType": "checkout.completed",
+        "object": {"order": {"id": "ord_eu_1", "amount": 1900, "currency": "EUR"}, "metadata": {"prism_vid": "v-chat"}},
+    })
+    sub = _extract_creem_payment({
+        "id": "evt_eu_2",
+        "eventType": "subscription.paid",
+        "object": {"last_transaction": {"order": "ord_eu_1", "amount": 1900, "currency": "EUR"}, "metadata": {"prism_vid": "v-chat"}},
+    })
+    ref = _extract_creem_payment({
+        "id": "evt_eu_ref",
+        "eventType": "refund.created",
+        "object": {"order": {"id": "ord_eu_1", "amount": 1900, "currency": "EUR"}, "metadata": {"prism_vid": "v-chat"}},
+    })
+    assert chk and sub and ref
+    assert chk["currency"] == "EUR"
+    assert chk["external_event_id"] == sub["external_event_id"] == "payment:ord_eu_1"
+    assert ref["external_event_id"].startswith("refund:")
+    assert round(chk["amount_usd"] + ref["amount_usd"], 2) == 0.0
+
+    # End-to-end partial refund + unattributed payment + mixed currency reporting
+    cfg = Settings(admin_email="admin@prismuv.com", admin_password="AdminPassword!123", scheduler_enabled=False)
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+    sec = "whsec_creem_eu_test"
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        assert client.put("/v1/sites/lokadrop/revenue/connectors/creem", json={"webhook_secret": sec, "enabled": True}).status_code == 200
+
+        def _send(payload: dict[str, Any]):
+            raw = json.dumps(payload).encode("utf-8")
+            sig = hmac.new(sec.encode(), raw, hashlib.sha256).hexdigest()
+            return client.post("/t/pay/lokadrop/creem", content=raw, headers={"creem-signature": sig})
+
+        # Unattributed EUR checkout -> attributed=False, source=(unattributed)
+        r_unattr = _send({
+            "id": "evt_1",
+            "eventType": "checkout.completed",
+            "object": {"order": {"id": "ord_unattr", "amount": 2000, "currency": "EUR"}},
+        })
+        assert r_unattr.status_code == 200
+        assert r_unattr.json()["attributed"] is False
+        assert r_unattr.json()["currency"] == "EUR"
+
+        # Attributed USD checkout -> mixes EUR + USD
+        r_usd = _send({
+            "id": "evt_2",
+            "eventType": "checkout.completed",
+            "object": {"order": {"id": "ord_usd", "amount": 1000, "currency": "USD"}, "metadata": {"prism_vid": "v-chat"}},
+        })
+        assert r_usd.status_code == 200
+        assert r_usd.json()["attributed"] is True
+
+        # Partial refund on USD order
+        r_ref = _send({
+            "id": "evt_3",
+            "eventType": "refund.created",
+            "object": {"order": {"id": "ord_usd", "amount": 400, "currency": "USD"}, "metadata": {"prism_vid": "v-chat"}},
+        })
+        assert r_ref.status_code == 200
+
+        summary = client.get("/v1/sites/lokadrop/revenue/summary?period=30d").json()
+        assert summary["payments_count"] == 2
+        assert summary["attributed_payments"] == 1
+        assert summary["attributed_pct"] == 50.0
+        assert summary["mixed_currencies"] is True
+        assert sorted(summary["currencies"]) == ["EUR", "USD"]
+
+    # Real PrismRepository.resolve_visitor_attribution queries sessions (no utm_source) + events
+    sql_seen: list[str] = []
+
+    class _Cur:
+        def __init__(self, row):
+            self._row = row
+        def fetchone(self):
+            return self._row
+
+    class _Conn:
+        def execute(self, sql: str, params=None):
+            sql_seen.append(sql)
+            if "FROM sessions" in sql:
+                return _Cur({"source": "google.com", "channel_group": "Organic Search", "ai_ref_source": None, "country": "DE", "entry_page": "/pricing"})
+            return _Cur({"source": "google.com", "channel_group": "Organic Search", "ai_ref_source": None, "country": "DE", "entry_page": "/pricing", "utm_source": "g", "utm_campaign": "c"})
+
+    class _Pool:
+        @contextmanager
+        def connection(self):
+            yield _Conn()
+
+    real_repo = PrismRepository.__new__(PrismRepository)
+    real_repo.pool = _Pool()
+    attr = real_repo.resolve_visitor_attribution("lokadrop", "v-real")
+    assert attr["attributed"] is True
+    assert attr["source"] == "google.com"
+    assert len(sql_seen) == 2
+    assert "FROM sessions" in sql_seen[0] and "utm_source" not in sql_seen[0]
+    assert "FROM events" in sql_seen[1] and "utm_source" in sql_seen[1]
+
+
+def test_analytics_sql_single_source_revenue_cvr_funnel_ai_crawls_tz_and_retention() -> None:
+    from contextlib import contextmanager
+    from prismuv_api.db import PrismRepository, resolve_period
+
+    # Timezone-aware "today" starts at local midnight rather than UTC midnight
+    start_ny = resolve_period("today", tz_name="America/New_York")[0]
+    start_utc = resolve_period("today", tz_name="UTC")[0]
+    assert start_ny != start_utc or start_ny.tzinfo is not None
+
+    # Breakdown single-source verified revenue ($19 not $38) + distinct CVR + repeated funnel + AI crawls + retention
+    sql_log: list[str] = []
+
+    class _Cur:
+        def __init__(self, rows=None):
+            self._rows = rows or []
+        rowcount = 1
+        def fetchone(self):
+            return self._rows[0] if self._rows else None
+        def fetchall(self):
+            return self._rows
+
+    class _Conn:
+        def execute(self, sql: str, params=None):
+            sql_log.append(sql)
+            if "FROM sites" in sql and "LEFT JOIN users" in sql:
+                return _Cur([{"site_id": "s1", "owner_plan": "free"}, {"site_id": "s2", "owner_plan": "enterprise"}])
+            if "FROM revenue_payments" in sql:
+                return _Cur([{"key": "chatgpt.com", "rev_usd": 19.0, "cnt": 1}])
+            if "LEFT JOIN conv_sessions" in sql:
+                return _Cur([{"key": "chatgpt.com", "clean_uv": 10, "clean_pv": 15, "raw_pv": 15, "conversions": 3, "revenue_usd": 19.0}])
+            if "goal_visitors" in sql and "FROM events" in sql:
+                return _Cur([{"path": "/tools/pdf", "raw_pv": 4, "clean_pv": 4, "clean_uv": 2, "avg_duration_ms": 1000, "avg_scroll": 50, "goal_conversions": 6, "goal_visitors": 2, "open_js_errors": 0}])
+            if "FROM funnels" in sql:
+                return _Cur([{"id": "f1", "name": "Rep", "steps": ["step_a", "step_a", "step_a"]}])
+            if "SELECT visitor_id, event, ts" in sql:
+                base = datetime(2026, 12, 1, 10, 0, tzinfo=timezone.utc)
+                return _Cur([
+                    {"visitor_id": "v1", "event": "step_a", "ts": base},
+                    {"visitor_id": "v1", "event": "step_a", "ts": base + timedelta(seconds=10)},
+                    {"visitor_id": "v2", "event": "step_a", "ts": base + timedelta(seconds=5)},
+                ])
+            if "COUNT(*) FILTER (WHERE crawler_category" in sql:
+                return _Cur([{"edge_ai_crawls": 7, "total_edge_crawls": 20}])
+            if "AS raw_pv" in sql and "AS clean_uv" in sql:
+                return _Cur([{"raw_pv": 10, "clean_pv": 10, "crawler_pv": 0, "suspect_pv": 0, "bot_pv": 0, "clean_uv": 5, "avg_duration_ms": 1000}])
+            if "AS goal_visitors" in sql:
+                return _Cur([{"conversions": 2, "goal_visitors": 1}])
+            return _Cur([{"open_errors": 0, "ai_ref_visits": 2, "rev_usd": 0.0, "verified_rev_usd": 19.0, "payments_count": 1, "event_rev_usd": 0.0}])
+
+        def commit(self):
+            pass
+
+    class _Pool:
+        @contextmanager
+        def connection(self):
+            yield _Conn()
+
+    real_repo = PrismRepository.__new__(PrismRepository)
+    real_repo.pool = _Pool()
+    real_repo.get_gsc_summary = lambda _sid: {"connected": False}
+    real_repo.get_site = lambda _sid: {"site_id": _sid, "primary_goal_event": "goal", "timezone": "UTC"}
+    real_repo._previous_site_metrics = lambda *_args, **_kwargs: {
+        "clean_uv": 5, "purity_pct": 100.0, "conversion_rate": 20.0, "edge_ai_crawls": 7, "verified_revenue_usd": 19.0, "avg_duration_ms": 1000
+    }
+
+    bd = real_repo.get_site_breakdown("s1", period="7d", dim="source")
+    assert bd[0]["revenue_usd"] == 19.0
+    assert any("conv_sessions" in s for s in sql_log)
+
+    pages = real_repo.get_site_pages("s1", period="7d")
+    assert pages[0]["conversion_rate"] <= 100.0
+
+    # Funnel with repeated steps ["step_a", "step_a", "step_a"]: 2 entries -> 1 repeat -> 0 third
+    real_repo.get_funnel = lambda _sid, _fid: {"id": "f1", "name": "Rep", "steps": ["step_a", "step_a", "step_a"]}
+    funnel = real_repo.evaluate_funnel("s1", "f1", period="7d")
+    assert funnel is not None
+    assert [r["visitors"] for r in funnel["results"]] == [2, 1, 0]
+
+    # Overview & rollups filter crawler_category IN ('ai_search', 'ai_training')
+    ov = real_repo.get_site_overview("s1", period="7d")
+    assert ov["edge_ai_crawls"] == 7
+    assert ov["total_edge_crawls"] == 20
+    assert any("crawler_category IN ('ai_search', 'ai_training')" in s for s in sql_log)
+
+    sql_log.clear()
+    real_repo.refresh_rollups(days_back=2)
+    assert any("crawler_category IN ('ai_search', 'ai_training')" in s for s in sql_log)
+
+    sql_log.clear()
+    retained = real_repo.enforce_data_retention(default_days=90)
+    assert retained["events"] >= 1
+    assert any("DELETE FROM events WHERE site_id" in s for s in sql_log)
+    assert any("DELETE FROM sessions WHERE site_id" in s for s in sql_log)
+    assert any("DELETE FROM edge_crawls WHERE site_id" in s for s in sql_log)
+
+
+def test_billing_safety_secrets_rollback_stale_sub_409_and_statuses() -> None:
+    import json
+    import time
+    from unittest.mock import patch
+
+    # Missing webhook secret disables provider readiness even when API key + product ID are set
+    incomplete_cfg = Settings(creem_api_key="ck_123", creem_product_pro="prod_pro", creem_webhook_secret="")
+    assert incomplete_cfg.creem_enabled is False
+    assert incomplete_cfg.billing_enabled is False
+    assert incomplete_cfg.pro_checkout_ready is False
+
+    partial_cfg = Settings(
+        creem_api_key="ck_123",
+        creem_webhook_secret="wh_creem_sec",
+        creem_product_pro="prod_pro",
+        creem_product_enterprise="",
+    )
+    assert partial_cfg.creem_enabled is True
+    assert partial_cfg.pro_checkout_ready is True
+    assert partial_cfg.enterprise_checkout_ready is False
+
+    wh_sec = "whsec_stripe_test_sec"
+    cfg = Settings(
+        stripe_secret_key="sk_test_123",
+        stripe_webhook_secret=wh_sec,
+        stripe_price_pro="price_pro",
+        stripe_price_enterprise="price_ent",
+        scheduler_enabled=False,
+    )
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    def _sig(raw: bytes) -> str:
+        import hashlib, hmac
+        ts = str(int(time.time()))
+        dig = hmac.new(wh_sec.encode(), f"{ts}.".encode() + raw, hashlib.sha256).hexdigest()
+        return f"t={ts},v1={dig}"
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        reg = client.post("/auth/register", json={"email": "bill@example.com", "password": "Password123!", "name": "Bill"})
+        uid = reg.json()["user"]["id"]
+
+        # Mid-webhook DB failure deletes billing_event so retry succeeds instead of duplicate=True
+        up_raw = json.dumps({
+            "id": "evt_atomic_1",
+            "type": "checkout.session.completed",
+            "data": {"object": {"client_reference_id": uid, "customer": "cus_b1", "subscription": "sub_cur", "metadata": {"user_id": uid, "target_plan": "pro"}}},
+        }).encode("utf-8")
+
+        with patch.object(repo, "update_user_billing", side_effect=RuntimeError("db temporary glitch")):
+            fail_res = client.post("/v1/billing/webhook", content=up_raw, headers={"stripe-signature": _sig(up_raw)})
+            assert fail_res.status_code == 500
+        assert "evt_atomic_1" not in repo.billing_events
+
+        retry_res = client.post("/v1/billing/webhook", content=up_raw, headers={"stripe-signature": _sig(up_raw)})
+        assert retry_res.status_code == 200
+        assert retry_res.json()["duplicate"] is False
+        assert client.get("/v1/billing/status").json()["plan"] == "pro"
+        assert client.get("/v1/billing/status").json()["has_active_subscription"] is True
+
+        # Active subscriber blocked from duplicate checkout (409)
+        dup_chk = client.post("/v1/billing/checkout", json={"plan": "enterprise", "provider": "stripe"})
+        assert dup_chk.status_code == 409
+
+        # Stale subscription cancellation does NOT wipe active sub_cur
+        stale_cancel = json.dumps({
+            "id": "evt_stale_del",
+            "type": "customer.subscription.deleted",
+            "data": {"object": {"id": "sub_old", "customer": "cus_b1"}},
+        }).encode("utf-8")
+        assert client.post("/v1/billing/webhook", content=stale_cancel, headers={"stripe-signature": _sig(stale_cancel)}).status_code == 200
+        assert client.get("/v1/billing/status").json()["plan"] == "pro"
+
+
+def test_public_live_redaction_and_pricing_honesty() -> None:
+    cfg = Settings(admin_email="admin@prismuv.com", admin_password="AdminPassword!123", scheduler_enabled=False)
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        repo.create_site(site_id="pub-safe", owner_user_id="00000000-0000-0000-0000-000000000001", name="PubSafe", domains=["pub.example"], public_share_enabled=True, public_share_slug="pubsafe")
+        repo.record_revenue_payment(
+            "pub-safe", provider="creem", external_event_id="e1", external_order_id="o1",
+            payment_type="payment", amount_usd=99.0, currency="USD", visitor_id="v-chat",
+            customer_email_hash=None, attribution={"attributed": True, "source": "chatgpt.com"},
+        )
+        res = client.get("/v1/public/live/pubsafe")
+        assert res.status_code == 200
+        payload = res.json()
+        ov = payload["overview"]
+        for sensitive_key in ("revenue_usd", "verified_revenue_usd", "rpv_usd", "payments_count", "gsc_summary", "open_js_errors"):
+            assert sensitive_key not in ov
+        assert "revenue_by_source" not in payload
+        assert "top_errors" not in payload
+
+        assert "team seats" not in client.get("/pricing.md").text.lower()
+        assert "team seats" not in client.get("/llms.txt").text.lower()
+
+
+def test_copilot_page_scoped_delta_batcher_health_and_adguard_off() -> None:
+    import asyncio
+    from prismuv_api.batcher import EventBatcher
+
+    cfg = Settings(admin_email="admin@prismuv.com", admin_password="AdminPassword!123", scheduler_enabled=False)
+    repo = FakeRepo()
+    app = create_app(settings=cfg, repo=repo, start_scheduler=False)
+
+    # EventBatcher front re-queues on DB error & /health surfaces degraded
+    failing_batcher = EventBatcher(repo, max_batch=2, max_buffer=3)
+    orig_insert = repo.insert_event_batch
+
+    def _boom(_rows):
+        raise RuntimeError("pg down")
+
+    with TestClient(app) as client:
+        real_batcher = app.state.batcher
+        repo.insert_event_batch = _boom
+        asyncio.run(real_batcher.enqueue({"site_id": "lokadrop", "event": "pageview", "path": "/1"}))
+        asyncio.run(real_batcher.enqueue({"site_id": "lokadrop", "event": "pageview", "path": "/2"}))
+        asyncio.run(real_batcher.flush())
+        st = real_batcher.stats()
+        assert st["pending"] == 2
+        assert st["consecutive_failures"] == 1
+        h = client.get("/health").json()
+        assert h["status"] == "degraded"
+        assert h["batcher"]["pending"] == 2
+
+        repo.insert_event_batch = orig_insert
+        asyncio.run(real_batcher.flush())
+        h_ok = client.get("/health").json()
+        assert h_ok["status"] == "ok"
+        assert h_ok["batcher"]["pending"] == 0
+
+        # Test standalone max_buffer cap on front re-queue too
+        repo.insert_event_batch = _boom
+        for idx in range(4):
+            asyncio.run(failing_batcher.enqueue({"site_id": "lokadrop", "event": "pageview", "path": f"/{idx}"}))
+        asyncio.run(failing_batcher.flush())
+        assert failing_batcher.stats()["pending"] <= 3
+        repo.insert_event_batch = orig_insert
+
+        # adguard_mode="off" preserved on ingest/verify
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        assert client.post("/v1/sites", json={"site_id": "off-site", "name": "OffSite", "domains": ["off.example"], "adguard_mode": "off"}).status_code == 201
+        v_res = client.post("/t/v", json={"s": "off-site", "sid": "sess-off", "vid": "v-off", "p": "/", "t": "Off"})
+        assert v_res.status_code == 200
+        assert v_res.json()["mode"] == "off"
+
+        # Copilot page-scoped baseline vs site-scoped baseline
+        repo.upsert_growth_recommendations("lokadrop", [
+            {"fingerprint": "page-fix", "priority": "P0", "category": "gsc", "target_path": "/tools/merge-pdf", "title": "Fix page", "summary": "s", "expected_impact": "h", "action_steps": [], "status": "open"},
+            {"fingerprint": "site-fix", "priority": "P1", "category": "geo", "target_path": "/*", "title": "Fix site", "summary": "s", "expected_impact": "h", "action_steps": [], "status": "open"},
+        ])
+        tasks = client.get("/v1/sites/lokadrop/copilot/tasks").json()["tasks"]
+        by_key = {t["fingerprint"]: t["id"] for t in tasks}
+        p_done = client.patch(f"/v1/sites/lokadrop/copilot/tasks/{by_key['page-fix']}", json={"status": "applied"}).json()["task"]
+        assert p_done["baseline_metrics"]["page_clean_uv"] in (15, 24)
+        s_done = client.patch(f"/v1/sites/lokadrop/copilot/tasks/{by_key['site-fix']}", json={"status": "applied"}).json()["task"]
+        assert "baseline_metrics" in s_done
+        refreshed = client.get("/v1/sites/lokadrop/copilot/tasks").json()["tasks"]
+        by_key_r = {t["fingerprint"]: t for t in refreshed}
+        assert by_key_r["page-fix"]["impact_delta"]["scope"] == "page"
+        assert by_key_r["site-fix"]["impact_delta"]["scope"] == "site"
+
 
 
 

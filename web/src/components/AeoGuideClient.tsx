@@ -151,7 +151,7 @@ export function AeoGuideClient({
         <div className="flex flex-wrap gap-3">
           <Link
             href="/geo-audit"
-            onClick={() => trackPublicEvent('pricing_cta_clicked', { source: 'aeo_hero_audit', tier: 'free' })}
+            onClick={() => trackPublicEvent('public_cta_clicked', { source: 'aeo_hero_audit', tier: 'free' })}
             className="btn-emerald"
           >
             {tr('Run Free Live AEO & GEO Audit', '免费实时体检 AEO / GEO 准备度')}

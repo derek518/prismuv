@@ -69,6 +69,7 @@ class Settings(BaseSettings):
     def stripe_enabled(self) -> bool:
         return bool(
             self.stripe_secret_key.strip()
+            and self.stripe_webhook_secret.strip()
             and (self.stripe_price_pro.strip() or self.stripe_price_enterprise.strip())
         )
 
@@ -76,8 +77,37 @@ class Settings(BaseSettings):
     def creem_enabled(self) -> bool:
         return bool(
             self.creem_api_key.strip()
+            and self.creem_webhook_secret.strip()
             and (self.creem_product_pro.strip() or self.creem_product_enterprise.strip())
         )
+
+    @property
+    def pro_checkout_ready(self) -> bool:
+        creem_ok = bool(
+            self.creem_api_key.strip()
+            and self.creem_webhook_secret.strip()
+            and self.creem_product_pro.strip()
+        )
+        stripe_ok = bool(
+            self.stripe_secret_key.strip()
+            and self.stripe_webhook_secret.strip()
+            and self.stripe_price_pro.strip()
+        )
+        return creem_ok or stripe_ok
+
+    @property
+    def enterprise_checkout_ready(self) -> bool:
+        creem_ok = bool(
+            self.creem_api_key.strip()
+            and self.creem_webhook_secret.strip()
+            and self.creem_product_enterprise.strip()
+        )
+        stripe_ok = bool(
+            self.stripe_secret_key.strip()
+            and self.stripe_webhook_secret.strip()
+            and self.stripe_price_enterprise.strip()
+        )
+        return creem_ok or stripe_ok
 
     @property
     def creem_api_base(self) -> str:
@@ -85,7 +115,7 @@ class Settings(BaseSettings):
 
     @property
     def billing_enabled(self) -> bool:
-        return self.creem_enabled or self.stripe_enabled
+        return self.pro_checkout_ready or self.enterprise_checkout_ready
 
     @property
     def dataforseo_enabled(self) -> bool:

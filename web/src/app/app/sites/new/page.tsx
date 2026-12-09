@@ -30,7 +30,7 @@ export default function NewSiteWizardPage() {
   const [adclient, setAdclient] = useState('');
   const [adguardMode, setAdguardMode] = useState<AdGuardMode>('shadow');
   const [goalEvent, setGoalEvent] = useState('tool_run_success');
-  const [publicShare, setPublicShare] = useState(true);
+  const [publicShare, setPublicShare] = useState(false);
   const [showEdgeSecret, setShowEdgeSecret] = useState(false);
 
   const [submitting, setSubmitting] = useState(false);
@@ -260,14 +260,19 @@ export default function NewSiteWizardPage() {
               </div>
             </details>
 
-            <label className="flex items-center gap-2.5 text-[13.5px] text-[var(--ink-secondary)]">
+            <label className="flex items-start gap-2.5 text-[13.5px] text-[var(--ink-secondary)]">
               <input
                 type="checkbox"
                 checked={publicShare}
                 onChange={(e) => setPublicShare(e.target.checked)}
-                className="h-4 w-4 accent-[var(--spec-human)]"
+                className="mt-0.5 h-4 w-4 accent-[var(--spec-human)]"
               />
-              <span>{tr('Enable verifiable public proof board (/live/<slug>)', '自动启用公开可验证增长看板 (/live/<slug>)')}</span>
+              <span>
+                {tr(
+                  'Enable public verifiable proof board (/live/<slug>) — off by default; when enabled, exposes sanitized traffic & crawler metrics publicly without revenue or error details',
+                  '启用公开可验证增长看板 (/live/<slug>) — 默认关闭；开启后将对外展示脱敏后的流量与爬虫统计，不含收入与报错明细'
+                )}
+              </span>
             </label>
 
             <div className="flex items-center justify-between pt-2">
@@ -282,6 +287,11 @@ export default function NewSiteWizardPage() {
         </div>
       ) : (
         <div className="space-y-6">
+          {err && (
+            <div className="rounded-lg border border-[var(--spec-error)]/40 bg-[var(--spec-error)]/10 px-4 py-3 text-[13px] text-[var(--spec-error)]">
+              {err}
+            </div>
+          )}
           <LiveHandshakeRadar siteId={createdSite.site_id} />
 
           {/* Site Credentials */}

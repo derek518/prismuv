@@ -37,8 +37,13 @@ export function AiVisibilityPanel({ site, onCoachRefresh }: AiVisibilityPanelPro
     try {
       const res = await apiFetch<AiVisibilitySummaryResponse>(`/v1/sites/${site.site_id}/ai-visibility/summary?days=30`);
       setSummary(res);
-    } catch {
-      // keep silent on initial load if unready
+      setErrorMsg('');
+    } catch (err: unknown) {
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : tr('Failed to load AI citation monitor', '加载 AI 引用监测数据失败')
+      );
     }
   };
 
@@ -357,8 +362,11 @@ export function AiVisibilityPanel({ site, onCoachRefresh }: AiVisibilityPanelPro
         </div>
       )}
       {errorMsg && (
-        <div className="rounded-md border border-rose-500/30 bg-[var(--spec-bot-soft)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--spec-bot)]">
-          {errorMsg}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-500/30 bg-[var(--spec-bot-soft)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--spec-bot)]">
+          <span>{errorMsg}</span>
+          <button type="button" onClick={() => void loadSummary()} className="underline">
+            {tr('Retry', '重试')}
+          </button>
         </div>
       )}
 

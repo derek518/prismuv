@@ -60,7 +60,10 @@ export function formatRelativeTime(iso: string | null | undefined, lang: 'en' | 
 export function csvExportUrl(
   siteId: string,
   kind: 'pages' | 'sources' | 'crawlers' | 'errors',
-  period: PeriodKey
+  period: PeriodKey,
+  dim?: string
 ): string {
-  return `/v1/sites/${encodeURIComponent(siteId)}/export.csv?kind=${kind}&period=${period}`;
+  const q = new URLSearchParams({ kind, period });
+  if (kind === 'sources' && dim) q.set('dim', dim);
+  return `/v1/sites/${encodeURIComponent(siteId)}/export.csv?${q.toString()}`;
 }

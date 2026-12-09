@@ -8,6 +8,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from uuid import UUID
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from psycopg.rows import dict_row
 from psycopg_pool import ConnectionPool
@@ -98,12 +99,24 @@ def _is_search_engine_noise(domain: str) -> bool:
     return False
 
 
-def resolve_period(period: str, interval: str | None = None) -> tuple[datetime, datetime, datetime, datetime, str]:
+def resolve_period(
+    period: str,
+    interval: str | None = None,
+    tz_name: str | None = None,
+) -> tuple[datetime, datetime, datetime, datetime, str]:
     key = period if period in _ALLOWED_PERIODS else "7d"
     delta, default_interval = _ALLOWED_PERIODS[key]
     now = datetime.now(timezone.utc)
     if key == "today":
-        start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+        tz_obj: timezone | ZoneInfo = timezone.utc
+        clean_tz = str(tz_name or "").strip()
+        if clean_tz and clean_tz.upper() != "UTC":
+            try:
+                tz_obj = ZoneInfo(clean_tz)
+            except (ZoneInfoNotFoundError, Exception):
+                tz_obj = timezone.utc
+        local_now = now.astimezone(tz_obj)
+        start = local_now.replace(hour=0, minute=0, second=0, microsecond=0).astimezone(timezone.utc)
         end = now
     else:
         start = now - delta
@@ -275,6 +288,15 @@ class PrismRepository:
                 (token_hash,),
             )
             conn.commit()
+
+    def revoke_all_user_sessions(self, user_id: str) -> int:
+        with self.pool.connection() as conn:
+            cur = conn.execute(
+                "UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = %s::uuid AND revoked_at IS NULL",
+                (user_id,),
+            )
+            conn.commit()
+            return int(cur.rowcount or 0)
 
     # ---------------- API Tokens ----------------
 
@@ -527,7 +549,21 @@ class PrismRepository:
         return row
 
     def delete_site(self, site_id: str) -> bool:
+        orphan_tables = (
+            "events",
+            "sessions",
+            "edge_crawls",
+            "js_errors",
+            "releases",
+            "rollup_site_daily",
+            "rollup_page_daily",
+            "rollup_crawler_daily",
+            "cluster_flags",
+            "anomaly_reports",
+        )
         with self.pool.connection() as conn:
+            for tbl in orphan_tables:
+                conn.execute(f"DELETE FROM {tbl} WHERE site_id = %s", (site_id,))
             cur = conn.execute("DELETE FROM sites WHERE site_id = %s", (site_id,))
             conn.commit()
             return cur.rowcount > 0
@@ -802,9 +838,16 @@ class PrismRepository:
 
     # ---------------- Fleet & Single-Site Queries ----------------
 
-    def get_fleet_overview(self, user_id: str, period: str = "7d") -> dict[str, Any]:
+    def get_fleet_overview(
+        self,
+        user_id: str,
+        period: str = "7d",
+        scoped_site_id: str | None = None,
+    ) -> dict[str, Any]:
         start, end, _, _, _ = resolve_period(period)
         sites = self.list_sites_for_user(user_id)
+        if scoped_site_id:
+            sites = [s for s in sites if s.get("site_id") == scoped_site_id]
         if not sites:
             return {
                 "period": period,
@@ -926,6 +969,7 @@ class PrismRepository:
                 SELECT site_id, COUNT(*)::int AS crawls
                 FROM edge_crawls
                 WHERE site_id = ANY(%s) AND ts >= %s AND ts <= %s
+                  AND crawler_category IN ('ai_search', 'ai_training')
                 GROUP BY site_id
                 """,
                 (site_ids, start, end),
@@ -1078,7 +1122,7 @@ class PrismRepository:
         site = self.get_site(site_id)
         if not site:
             raise ValueError(f"Unknown site_id: {site_id}")
-        start, end, prev_start, prev_end, _ = resolve_period(period)
+        start, end, prev_start, prev_end, _ = resolve_period(period, tz_name=site.get("timezone"))
         goal_event = site["primary_goal_event"]
 
         with self.pool.connection() as conn:
@@ -1138,7 +1182,8 @@ class PrismRepository:
 
             crawls_row = conn.execute(
                 """
-                SELECT COUNT(*)::int AS edge_ai_crawls
+                SELECT COUNT(*) FILTER (WHERE crawler_category IN ('ai_search', 'ai_training'))::int AS edge_ai_crawls,
+                       COUNT(*)::int AS total_edge_crawls
                 FROM edge_crawls
                 WHERE site_id = %s AND ts >= %s AND ts <= %s
                 """,
@@ -1147,7 +1192,7 @@ class PrismRepository:
 
             prev_crawls_row = conn.execute(
                 """
-                SELECT COUNT(*)::int AS edge_ai_crawls
+                SELECT COUNT(*) FILTER (WHERE crawler_category IN ('ai_search', 'ai_training'))::int AS edge_ai_crawls
                 FROM edge_crawls
                 WHERE site_id = %s AND ts >= %s AND ts < %s
                 """,
@@ -1212,6 +1257,7 @@ class PrismRepository:
         delta_dur_pct = round(((cur_dur - prev_dur) / prev_dur) * 100.0, 1) if prev_dur > 0 else 0.0
 
         cur_crawls = int(crawls_row.get("edge_ai_crawls") or 0)
+        total_edge_crawls = int(crawls_row.get("total_edge_crawls") or cur_crawls)
         prev_crawls = int(prev_crawls_row.get("edge_ai_crawls") or 0)
         delta_crawls_pct = round(((cur_crawls - prev_crawls) / prev_crawls) * 100.0, 1) if prev_crawls > 0 else 0.0
 
@@ -1253,6 +1299,7 @@ class PrismRepository:
             "payments_count": cur_pay_cnt,
             "rpv_usd": rpv_usd,
             "edge_ai_crawls": cur_crawls,
+            "total_edge_crawls": total_edge_crawls,
             "ai_ref_visits": int(cur_ev.get("ai_ref_visits") or 0),
             "open_js_errors": int(err_row.get("open_js_errors") or 0),
             "gsc_summary": self.get_gsc_summary(site_id),
@@ -1265,7 +1312,12 @@ class PrismRepository:
         }
 
     def get_site_timeseries(self, site_id: str, period: str = "7d", interval: str | None = None) -> dict[str, Any]:
-        start, end, _, _, eff_interval = resolve_period(period, interval)
+        site = self.get_site(site_id)
+        start, end, _, _, eff_interval = resolve_period(
+            period,
+            interval,
+            tz_name=site.get("timezone") if site else None,
+        )
         step = "1 hour" if eff_interval == "hour" else "1 day"
         fmt = "%H:00" if eff_interval == "hour" else "%b %d"
 
@@ -1354,7 +1406,7 @@ class PrismRepository:
         if not site:
             return []
         goal_event = site["primary_goal_event"]
-        start, end, _, _, _ = resolve_period(period)
+        start, end, _, _, _ = resolve_period(period, tz_name=site.get("timezone"))
         with self.pool.connection() as conn:
             rows = conn.execute(
                 """
@@ -1365,7 +1417,8 @@ class PrismRepository:
                            COUNT(DISTINCT visitor_id) FILTER (WHERE event = 'pageview' AND verdict = 'clean')::int AS clean_uv,
                            COALESCE(AVG(duration_ms) FILTER (WHERE event = 'page_leave' AND verdict = 'clean'), 0)::int AS avg_duration_ms,
                            COALESCE(AVG(scroll_depth) FILTER (WHERE event = 'page_leave' AND verdict = 'clean'), 0)::int AS avg_scroll,
-                           COUNT(*) FILTER (WHERE event = %s AND verdict = 'clean')::int AS goal_conversions
+                           COUNT(*) FILTER (WHERE event = %s AND verdict = 'clean')::int AS goal_conversions,
+                           COUNT(DISTINCT visitor_id) FILTER (WHERE event = %s AND verdict = 'clean')::int AS goal_visitors
                     FROM events
                     WHERE site_id = %s AND ts >= %s AND ts <= %s
                     GROUP BY path
@@ -1383,13 +1436,14 @@ class PrismRepository:
                 LEFT JOIN page_err e ON e.path = p.path
                 ORDER BY p.clean_uv DESC, p.raw_pv DESC
                 """,
-                (goal_event, site_id, start, end, limit, site_id),
+                (goal_event, goal_event, site_id, start, end, limit, site_id),
             ).fetchall()
 
         out: list[dict[str, Any]] = []
         for r in rows:
             c_uv = int(r["clean_uv"] or 0)
             convs = int(r["goal_conversions"] or 0)
+            g_visitors = int(r.get("goal_visitors") if r.get("goal_visitors") is not None else min(convs, c_uv))
             out.append(
                 {
                     "path": r["path"],
@@ -1399,7 +1453,8 @@ class PrismRepository:
                     "avg_duration_ms": int(r["avg_duration_ms"] or 0),
                     "avg_scroll": int(r["avg_scroll"] or 0),
                     "goal_conversions": convs,
-                    "conversion_rate": round((convs / c_uv) * 100.0, 1) if c_uv > 0 else 0.0,
+                    "goal_visitors": g_visitors,
+                    "conversion_rate": round(min(100.0, (g_visitors / c_uv) * 100.0), 1) if c_uv > 0 else 0.0,
                     "open_js_errors": int(r["open_js_errors"] or 0),
                 }
             )
@@ -1410,7 +1465,7 @@ class PrismRepository:
         if not site:
             return []
         goal_event = site["primary_goal_event"]
-        start, end, _, _, _ = resolve_period(period)
+        start, end, _, _, _ = resolve_period(period, tz_name=site.get("timezone"))
 
         dim_expr_map = {
             "source": "COALESCE(NULLIF(ref_domain, ''), NULLIF(utm_source, ''), '(direct)')",
@@ -1491,20 +1546,24 @@ class PrismRepository:
             elif dim == "ai_ref":
                 rows = conn.execute(
                     """
-                    WITH conv_vids AS (
-                        SELECT DISTINCT visitor_id
+                    WITH conv_sessions AS (
+                        SELECT session_id, MAX(ts) AS last_conv_ts
                         FROM events
                         WHERE site_id = %s AND ts >= %s AND ts <= %s
                           AND event = %s AND verdict = 'clean'
+                        GROUP BY session_id
                     )
                     SELECT e.ai_ref_source AS key,
                            COUNT(DISTINCT e.visitor_id) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean')::int AS clean_uv,
                            COUNT(*) FILTER (WHERE e.event = 'pageview')::int AS raw_pv,
                            COUNT(*) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean')::int AS clean_pv,
-                           COUNT(DISTINCT cv.visitor_id) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean')::int AS conversions,
+                           COUNT(DISTINCT e.visitor_id) FILTER (
+                               WHERE e.event = 'pageview' AND e.verdict = 'clean'
+                                 AND cs.session_id IS NOT NULL AND e.ts <= cs.last_conv_ts
+                           )::int AS conversions,
                            COALESCE(SUM(e.revenue_usd) FILTER (WHERE e.verdict = 'clean'), 0)::float AS revenue_usd
                     FROM events e
-                    LEFT JOIN conv_vids cv ON cv.visitor_id = e.visitor_id
+                    LEFT JOIN conv_sessions cs ON cs.session_id = e.session_id
                     WHERE e.site_id = %s AND e.ts >= %s AND e.ts <= %s AND e.ai_ref_source IS NOT NULL
                     GROUP BY e.ai_ref_source
                     ORDER BY clean_uv DESC
@@ -1520,20 +1579,24 @@ class PrismRepository:
                 )
                 rows = conn.execute(
                     f"""
-                    WITH conv_vids AS (
-                        SELECT DISTINCT visitor_id
+                    WITH conv_sessions AS (
+                        SELECT session_id, MAX(ts) AS last_conv_ts
                         FROM events
                         WHERE site_id = %s AND ts >= %s AND ts <= %s
                           AND event = %s AND verdict = 'clean'
+                        GROUP BY session_id
                     )
                     SELECT {expr} AS key,
                            COUNT(DISTINCT e.visitor_id) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean')::int AS clean_uv,
                            COUNT(*) FILTER (WHERE e.event = 'pageview')::int AS raw_pv,
                            COUNT(*) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean')::int AS clean_pv,
-                           COUNT(DISTINCT cv.visitor_id) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean')::int AS conversions,
+                           COUNT(DISTINCT e.visitor_id) FILTER (
+                               WHERE e.event = 'pageview' AND e.verdict = 'clean'
+                                 AND cs.session_id IS NOT NULL AND e.ts <= cs.last_conv_ts
+                           )::int AS conversions,
                            COALESCE(SUM(e.revenue_usd) FILTER (WHERE e.verdict = 'clean'), 0)::float AS revenue_usd
                     FROM events e
-                    LEFT JOIN conv_vids cv ON cv.visitor_id = e.visitor_id
+                    LEFT JOIN conv_sessions cs ON cs.session_id = e.session_id
                     WHERE e.site_id = %s AND e.ts >= %s AND e.ts <= %s {local_ref_filter}
                     GROUP BY 1
                     HAVING COUNT(DISTINCT e.visitor_id) FILTER (WHERE e.event = 'pageview' AND e.verdict = 'clean') > 0
@@ -1545,6 +1608,7 @@ class PrismRepository:
                 ).fetchall()
 
         verified_rev_by_key: dict[str, float] = {}
+        has_verified_payments = False
         rev_dim_expr = {
             "source": "COALESCE(NULLIF(source, ''), '(direct)')",
             "channel": "COALESCE(NULLIF(channel_group, ''), 'Direct')",
@@ -1560,7 +1624,8 @@ class PrismRepository:
                 rev_rows = conn.execute(
                     f"""
                     SELECT {rev_dim_expr} AS key,
-                           COALESCE(SUM(amount_usd), 0)::float AS rev_usd
+                           COALESCE(SUM(amount_usd), 0)::float AS rev_usd,
+                           COUNT(*)::int AS cnt
                     FROM revenue_payments
                     WHERE site_id = %s AND occurred_at >= %s AND occurred_at <= %s {ai_filter}
                     GROUP BY 1
@@ -1568,6 +1633,8 @@ class PrismRepository:
                     (site_id, start, end),
                 ).fetchall()
             for rr in rev_rows:
+                if int(rr.get("cnt") or 0) > 0:
+                    has_verified_payments = True
                 val = float(rr["rev_usd"] or 0.0)
                 if val != 0.0:
                     verified_rev_by_key[str(rr["key"])] = val
@@ -1577,14 +1644,17 @@ class PrismRepository:
             k = str(r["key"])
             c_uv = int(r["clean_uv"] or 0)
             convs_val = int(r["conversions"] or 0)
-            rev = float(r["revenue_usd"] or 0.0) + verified_rev_by_key.pop(k, 0.0)
+            if rev_dim_expr is not None and has_verified_payments:
+                rev = verified_rev_by_key.pop(k, 0.0)
+            else:
+                rev = float(r["revenue_usd"] or 0.0) + verified_rev_by_key.pop(k, 0.0)
             by_key[k] = {
                 "key": k,
                 "clean_uv": c_uv,
                 "raw_pv": int(r["raw_pv"] or 0),
                 "clean_pv": int(r["clean_pv"] or 0),
                 "conversions": convs_val,
-                "conversion_rate": round((convs_val / c_uv) * 100.0, 1) if c_uv > 0 else 0.0,
+                "conversion_rate": round(min(100.0, (convs_val / c_uv) * 100.0), 1) if c_uv > 0 else 0.0,
                 "revenue_usd": round(rev, 2),
                 "rpv_usd": round(rev / c_uv, 2) if c_uv > 0 else 0.0,
             }
@@ -2028,7 +2098,7 @@ class PrismRepository:
                 LEFT JOIN (
                     SELECT site_id, date_trunc('day', ts)::date AS day, COUNT(*)::int AS crawls
                     FROM edge_crawls
-                    WHERE ts >= %s::timestamptz
+                    WHERE ts >= %s::timestamptz AND crawler_category IN ('ai_search', 'ai_training')
                     GROUP BY 1, 2
                 ) ec ON ec.site_id = s.site_id AND ec.day = d.day
                 LEFT JOIN (
@@ -2370,8 +2440,15 @@ class PrismRepository:
             if r["country"] != "XX"
         ]
 
-    def get_fleet_geo_map(self, user_id: str, period: str = "7d") -> list[dict[str, Any]]:
+    def get_fleet_geo_map(
+        self,
+        user_id: str,
+        period: str = "7d",
+        scoped_site_id: str | None = None,
+    ) -> list[dict[str, Any]]:
         sites = self.list_sites_for_user(user_id)
+        if scoped_site_id:
+            sites = [s for s in sites if s.get("site_id") == scoped_site_id]
         if not sites:
             return []
         site_ids = [s["site_id"] for s in sites]
@@ -2506,6 +2583,7 @@ class PrismRepository:
             return cur.rowcount > 0
 
     def evaluate_funnel(self, site_id: str, funnel_id: str, period: str = "7d") -> dict[str, Any] | None:
+        site = self.get_site(site_id)
         with self.pool.connection() as conn:
             funnel = conn.execute(
                 "SELECT id::text AS id, name, steps FROM funnels WHERE site_id = %s AND id = %s::uuid",
@@ -2513,40 +2591,47 @@ class PrismRepository:
             ).fetchone()
             if not funnel:
                 return None
-            steps: list[str] = list(funnel.get("steps") or [])
-            start, end, _, _, _ = resolve_period(period)
+            steps: list[str] = [str(s).strip() for s in (funnel.get("steps") or []) if str(s).strip()]
+            start, end, _, _, _ = resolve_period(period, tz_name=site.get("timezone") if site else None)
 
             rows = conn.execute(
                 """
-                SELECT visitor_id, event, MIN(ts) AS first_ts
+                SELECT visitor_id, event, ts
                 FROM events
                 WHERE site_id = %s AND verdict = 'clean' AND ts >= %s AND ts <= %s AND event = ANY(%s)
-                GROUP BY visitor_id, event
+                ORDER BY visitor_id, ts ASC
                 """,
                 (site_id, start, end, steps),
             ).fetchall()
 
-        by_visitor: dict[str, dict[str, datetime]] = {}
+        timeline_by_visitor: dict[str, list[tuple[str, datetime]]] = {}
         for r in rows:
-            by_visitor.setdefault(r["visitor_id"], {})[r["event"]] = r["first_ts"]
+            timeline_by_visitor.setdefault(r["visitor_id"], []).append((r["event"], r["ts"]))
+
+        # Walk sequential chronological timestamps per visitor so repeated step names (e.g. A -> B -> A -> C) match properly
+        cursor_by_visitor: dict[str, datetime | None] = {vid: None for vid in timeline_by_visitor}
+        idx_by_visitor: dict[str, int] = {vid: 0 for vid in timeline_by_visitor}
 
         results = []
-        eligible = set(by_visitor.keys())
         base_count = 0
         prev_count = 0
 
         for idx, step_event in enumerate(steps):
-            next_eligible: set[str] = set()
-            for vid in eligible:
-                ev_map = by_visitor[vid]
-                if step_event not in ev_map:
-                    continue
-                if idx == 0:
-                    next_eligible.add(vid)
-                else:
-                    prev_step = steps[idx - 1]
-                    if prev_step in ev_map and ev_map[step_event] >= ev_map[prev_step]:
-                        next_eligible.add(vid)
+            next_eligible: dict[str, datetime | None] = {}
+            for vid, prev_ts in cursor_by_visitor.items():
+                events_seq = timeline_by_visitor[vid]
+                pos = idx_by_visitor[vid]
+                matched_ts: datetime | None = None
+                while pos < len(events_seq):
+                    ev_name, ev_ts = events_seq[pos]
+                    if ev_name == step_event and (prev_ts is None or ev_ts >= prev_ts):
+                        matched_ts = ev_ts
+                        idx_by_visitor[vid] = pos + 1
+                        break
+                    pos += 1
+                if matched_ts is not None:
+                    next_eligible[vid] = matched_ts
+
             cnt = len(next_eligible)
             if idx == 0:
                 base_count = cnt
@@ -2563,13 +2648,14 @@ class PrismRepository:
                     "drop_off_pct": drop_off,
                 }
             )
-            eligible = next_eligible
+            cursor_by_visitor = next_eligible
             prev_count = cnt
 
         return {"funnel": {"id": funnel["id"], "name": funnel["name"], "steps": steps}, "period": period, "results": results}
 
     def list_goals_with_stats(self, site_id: str, period: str = "7d") -> list[dict[str, Any]]:
-        start, end, _, _, _ = resolve_period(period)
+        site = self.get_site(site_id)
+        start, end, _, _, _ = resolve_period(period, tz_name=site.get("timezone") if site else None)
         with self.pool.connection() as conn:
             goals = conn.execute(
                 """
@@ -3163,6 +3249,8 @@ class PrismRepository:
         subscription_status: str | None = None,
         plan_period_end: datetime | None = None,
         clear_subscription: bool = False,
+        clear_stripe_subscription: bool = False,
+        clear_creem_subscription: bool = False,
     ) -> dict[str, Any] | None:
         clauses: list[str] = []
         vals: list[Any] = []
@@ -3182,10 +3270,14 @@ class PrismRepository:
             clauses.append("stripe_subscription_id = NULL")
             clauses.append("creem_subscription_id = NULL")
         else:
-            if stripe_subscription_id is not None:
+            if clear_stripe_subscription:
+                clauses.append("stripe_subscription_id = NULL")
+            elif stripe_subscription_id is not None:
                 clauses.append("stripe_subscription_id = %s")
                 vals.append(stripe_subscription_id)
-            if creem_subscription_id is not None:
+            if clear_creem_subscription:
+                clauses.append("creem_subscription_id = NULL")
+            elif creem_subscription_id is not None:
                 clauses.append("creem_subscription_id = %s")
                 vals.append(creem_subscription_id)
         if subscription_status is not None:
@@ -3232,6 +3324,11 @@ class PrismRepository:
             ).fetchone()
             conn.commit()
         return row is not None
+
+    def delete_billing_event(self, stripe_event_id: str) -> None:
+        with self.pool.connection() as conn:
+            conn.execute("DELETE FROM billing_events WHERE stripe_event_id = %s", (stripe_event_id,))
+            conn.commit()
 
     def get_user_usage(self, user_id: str) -> dict[str, Any]:
         month_start = datetime.now(timezone.utc).replace(day=1, hour=0, minute=0, second=0, microsecond=0)
@@ -4515,8 +4612,9 @@ class PrismRepository:
 
     def resolve_visitor_attribution(self, site_id: str, visitor_id: str | None) -> dict[str, Any]:
         default_attr: dict[str, Any] = {
-            "source": "(direct)",
-            "channel_group": "Direct",
+            "attributed": False,
+            "source": "(unattributed)",
+            "channel_group": "Unattributed",
             "ai_ref_source": None,
             "country": "XX",
             "entry_page": "/",
@@ -4535,8 +4633,7 @@ class PrismRepository:
                        COALESCE(NULLIF(channel_group, ''), 'Direct') AS channel_group,
                        ai_ref_source,
                        COALESCE(NULLIF(country, ''), 'XX') AS country,
-                       COALESCE(NULLIF(entry_page, ''), '/') AS entry_page,
-                       utm_source, utm_campaign
+                       COALESCE(NULLIF(entry_page, ''), '/') AS entry_page
                 FROM sessions
                 WHERE site_id = %s AND visitor_id = %s
                 ORDER BY (source IS NOT NULL AND source <> '(direct)') DESC, started_at ASC
@@ -4544,8 +4641,6 @@ class PrismRepository:
                 """,
                 (site_id, vid),
             ).fetchone()
-            if sess:
-                return dict(sess)
             ev = conn.execute(
                 """
                 SELECT COALESCE(NULLIF(ref_domain, ''), NULLIF(utm_source, ''), '(direct)') AS source,
@@ -4555,14 +4650,22 @@ class PrismRepository:
                        COALESCE(NULLIF(path, ''), '/') AS entry_page,
                        utm_source, utm_campaign
                 FROM events
-                WHERE site_id = %s AND visitor_id = %s
+                WHERE site_id = %s AND visitor_id = %s AND verdict = 'clean'
                 ORDER BY (ref_domain IS NOT NULL OR utm_source IS NOT NULL) DESC, ts ASC
                 LIMIT 1
                 """,
                 (site_id, vid),
             ).fetchone()
+            if sess:
+                merged = dict(sess)
+                merged["utm_source"] = ev.get("utm_source") if ev else None
+                merged["utm_campaign"] = ev.get("utm_campaign") if ev else None
+                merged["attributed"] = True
+                return merged
             if ev:
-                return dict(ev)
+                out_ev = dict(ev)
+                out_ev["attributed"] = True
+                return out_ev
         return default_attr
 
     def record_revenue_payment(
@@ -4631,7 +4734,8 @@ class PrismRepository:
         return True, {**row, "occurred_at": row["occurred_at"].isoformat()}
 
     def get_site_revenue_summary(self, site_id: str, period: str = "30d") -> dict[str, Any]:
-        start, end, _, _, _ = resolve_period(period)
+        site = self.get_site(site_id)
+        start, end, _, _, _ = resolve_period(period, tz_name=site.get("timezone") if site else None)
         with self.pool.connection() as conn:
             ev_uv_row = conn.execute(
                 """
@@ -4648,12 +4752,29 @@ class PrismRepository:
                        COALESCE(ABS(SUM(amount_usd) FILTER (WHERE amount_usd < 0)), 0)::float AS refunds_usd,
                        COUNT(*) FILTER (WHERE amount_usd > 0)::int AS payments_count,
                        COUNT(*) FILTER (WHERE amount_usd < 0)::int AS refunds_count,
-                       COUNT(*) FILTER (WHERE amount_usd > 0 AND visitor_id IS NOT NULL AND visitor_id <> '')::int AS attributed_payments
+                       COUNT(*) FILTER (
+                           WHERE amount_usd > 0
+                             AND visitor_id IS NOT NULL
+                             AND visitor_id <> ''
+                             AND COALESCE(NULLIF(source, ''), '(unattributed)') <> '(unattributed)'
+                       )::int AS attributed_payments
                 FROM revenue_payments
                 WHERE site_id = %s AND occurred_at >= %s AND occurred_at <= %s
                 """,
                 (site_id, start, end),
             ).fetchone() or {}
+            currency_rows = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(currency, ''), 'USD') AS currency,
+                       COALESCE(SUM(amount_usd), 0)::float AS net_amount,
+                       COUNT(*) FILTER (WHERE amount_usd > 0)::int AS payments
+                FROM revenue_payments
+                WHERE site_id = %s AND occurred_at >= %s AND occurred_at <= %s
+                GROUP BY 1
+                ORDER BY net_amount DESC
+                """,
+                (site_id, start, end),
+            ).fetchall()
 
             src_rev_rows = conn.execute(
                 """
@@ -4711,7 +4832,7 @@ class PrismRepository:
                 """
                 SELECT id::text AS id, provider, external_order_id, payment_type,
                        amount_usd::float AS amount_usd, currency,
-                       (visitor_id IS NOT NULL AND visitor_id <> '') AS attributed,
+                       (visitor_id IS NOT NULL AND visitor_id <> '' AND COALESCE(NULLIF(source, ''), '(unattributed)') <> '(unattributed)') AS attributed,
                        source, channel_group, ai_ref_source, country, entry_page, occurred_at
                 FROM revenue_payments
                 WHERE site_id = %s AND occurred_at >= %s AND occurred_at <= %s
@@ -4737,6 +4858,15 @@ class PrismRepository:
             "attributed_pct": round((attr_cnt / pay_cnt) * 100.0, 1) if pay_cnt > 0 else 0.0,
             "clean_uv": clean_uv,
             "rpv_usd": round(verified_rev / clean_uv, 4) if clean_uv > 0 else 0.0,
+            "currencies": [
+                {
+                    "currency": str(cr["currency"]).upper(),
+                    "net_amount": round(float(cr["net_amount"] or 0.0), 2),
+                    "payments": int(cr["payments"] or 0),
+                }
+                for cr in currency_rows
+            ],
+            "mixed_currencies": len({str(cr["currency"]).upper() for cr in currency_rows}) > 1,
             "by_source": [
                 {
                     "source": r["source"],
@@ -5357,3 +5487,34 @@ class PrismRepository:
             )
             conn.commit()
             return int(cur.rowcount or 0)
+
+    def enforce_data_retention(self, default_days: int = 90) -> dict[str, int]:
+        """Enforce plan-based retention windows (free=30d, pro=90d, enterprise=365d) on raw telemetry."""
+        from prismuv_api.plans import get_plan_limits
+
+        deleted = {"events": 0, "sessions": 0, "edge_crawls": 0}
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT s.site_id, COALESCE(u.plan, 'free') AS owner_plan
+                FROM sites s
+                LEFT JOIN users u ON u.id = s.owner_user_id
+                """
+            ).fetchall()
+            now_utc = datetime.now(timezone.utc)
+            for row in rows:
+                sid = row["site_id"]
+                plan_days = int(get_plan_limits(row.get("owner_plan")).get("retention_days") or default_days or 90)
+                if default_days > 0:
+                    eff_days = min(plan_days, default_days) if plan_days == 90 else plan_days
+                else:
+                    eff_days = plan_days
+                cutoff = now_utc - timedelta(days=max(7, eff_days))
+                c_ev = conn.execute("DELETE FROM events WHERE site_id = %s AND ts < %s", (sid, cutoff))
+                c_ss = conn.execute("DELETE FROM sessions WHERE site_id = %s AND started_at < %s", (sid, cutoff))
+                c_ec = conn.execute("DELETE FROM edge_crawls WHERE site_id = %s AND ts < %s", (sid, cutoff))
+                deleted["events"] += int(c_ev.rowcount or 0)
+                deleted["sessions"] += int(c_ss.rowcount or 0)
+                deleted["edge_crawls"] += int(c_ec.rowcount or 0)
+            conn.commit()
+        return deleted

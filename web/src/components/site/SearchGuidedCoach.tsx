@@ -26,20 +26,29 @@ export function SearchGuidedCoach({
   const [coach, setCoach] = useState<SearchCoachResponse | null>(null);
   const [savingAp, setSavingAp] = useState(false);
   const [apError, setApError] = useState('');
+  const [loadErr, setLoadErr] = useState('');
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     let active = true;
+    setLoadErr('');
     apiFetch<SearchCoachResponse>(`/v1/sites/${siteId}/search-intel/coach`)
       .then((res) => {
-        if (active) setCoach(res);
+        if (active) {
+          setCoach(res);
+          setLoadErr('');
+        }
       })
-      .catch(() => {
-        if (active) setCoach(null);
+      .catch((err: unknown) => {
+        if (active) {
+          setCoach(null);
+          setLoadErr(err instanceof Error ? err.message : tr('Failed to load search coach', '加载搜索向导失败'));
+        }
       });
     return () => {
       active = false;
     };
-  }, [siteId, refreshKey]);
+  }, [siteId, refreshKey, reloadTick, tr]);
 
   async function handlePatchAutopilot(
     patch: Partial<Pick<SearchAutopilotStatus, 'enabled' | 'weekly_geo_sitemap' | 'paid_intel_enabled'>>
@@ -60,6 +69,25 @@ export function SearchGuidedCoach({
     }
   }
 
+  if (loadErr && !coach) {
+    return (
+      <section className="panel flex flex-wrap items-center justify-between gap-3 border-rose-500/35 bg-[var(--spec-bot-soft)]/30 p-4">
+        <div className="text-[12.5px] text-[var(--spec-bot)]">
+          {tr('Guided Search Coach failed to load:', '智能引导加载失败：')} {loadErr}
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setLoadErr('');
+            setReloadTick((v) => v + 1);
+          }}
+          className="btn-secondary text-[12px]"
+        >
+          {tr('Retry', '重试')}
+        </button>
+      </section>
+    );
+  }
   if (!coach) return null;
 
   const act = coach.primary_action;

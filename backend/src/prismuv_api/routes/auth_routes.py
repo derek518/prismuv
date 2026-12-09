@@ -87,6 +87,15 @@ def build_auth_dependencies(repo: PrismRepository, settings: Settings):
     return resolve_optional_user, require_user, require_site_access
 
 
+def _sanitize_next_path(raw_next: str | None) -> str:
+    candidate = str(raw_next or "").strip()
+    if not candidate or not candidate.startswith("/app"):
+        return "/app"
+    if candidate.startswith("//") or "\\" in candidate or any(ord(ch) < 32 for ch in candidate):
+        return "/app"
+    return candidate[:300]
+
+
 def create_auth_router(repo: PrismRepository, settings: Settings, resolve_optional_user, require_user) -> APIRouter:
     router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -111,7 +120,10 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
         }
 
     @router.get("/google/start")
-    def google_start(format: str | None = Query(default=None)):
+    def google_start(
+        format: str | None = Query(default=None),
+        next: str | None = Query(default=None),
+    ):
         if not settings.google_oauth_enabled:
             if format == "json":
                 raise HTTPException(
@@ -124,9 +136,10 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
         code_verifier = secrets.token_urlsafe(48)
         digest = hashlib.sha256(code_verifier.encode("ascii")).digest()
         code_challenge = base64.urlsafe_b64encode(digest).decode("ascii").rstrip("=")
+        safe_next = _sanitize_next_path(next)
 
         signed = sign_ephemeral_payload(
-            {"state": state, "cv": code_verifier, "exp": int(time.time()) + 600},
+            {"state": state, "cv": code_verifier, "next": safe_next, "exp": int(time.time()) + 600},
             settings.session_secret,
         )
         params = urlencode(
@@ -274,6 +287,20 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
         sub = str(profile.get("sub") or "").strip()
         if not email or not sub:
             return RedirectResponse(url="/login?error=email_missing", status_code=302)
+        if profile.get("email_verified") is not True:
+            resp = RedirectResponse(url="/login?error=email_unverified", status_code=302)
+            resp.delete_cookie(PKCE_COOKIE, path="/auth/google")
+            return resp
+
+        existing_user = repo.get_user_by_email(email)
+        had_password_without_google = False
+        if existing_user:
+            existing_sub = str(existing_user.get("google_sub") or "").strip()
+            if existing_sub and existing_sub != sub:
+                resp = RedirectResponse(url="/login?error=google_sub_mismatch", status_code=302)
+                resp.delete_cookie(PKCE_COOKIE, path="/auth/google")
+                return resp
+            had_password_without_google = bool(existing_user.get("password_hash") and not existing_sub)
 
         user = repo.upsert_google_user(
             email=email,
@@ -282,10 +309,16 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
             google_sub=sub,
             is_admin=(email == settings.admin_email.strip().lower()),
         )
+        if had_password_without_google:
+            revoke_all = getattr(repo, "revoke_all_user_sessions", None)
+            if callable(revoke_all):
+                revoke_all(user["id"])
+
         raw_session, _ = generate_session_token()
         repo.create_user_session(user["id"], raw_session)
 
-        resp = RedirectResponse(url="/app", status_code=302)
+        target_next = _sanitize_next_path(ephem.get("next"))
+        resp = RedirectResponse(url=target_next, status_code=302)
         resp.delete_cookie(PKCE_COOKIE, path="/auth/google")
         _set_session_cookie(resp, raw_session)
         return resp

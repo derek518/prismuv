@@ -694,19 +694,78 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
         if not site:
             raise HTTPException(status_code=404, detail="Public board not found or disabled")
         site_id = site["site_id"]
-        overview = repo.get_site_overview(site_id, period=period)
+        overview_raw = repo.get_site_overview(site_id, period=period)
         timeseries = repo.get_site_timeseries(site_id, period=period)
-        pages = repo.get_site_pages(site_id, period=period, limit=10)
-        countries = repo.get_site_breakdown(site_id, period=period, dim="country", limit=10)
-        sources = repo.get_site_breakdown(site_id, period=period, dim="channel", limit=8)
+        pages_raw = repo.get_site_pages(site_id, period=period, limit=10)
+        countries_raw = repo.get_site_breakdown(site_id, period=period, dim="country", limit=10)
+        sources_raw = repo.get_site_breakdown(site_id, period=period, dim="channel", limit=8)
         crawlers = repo.get_site_crawlers(site_id, period=period)
+
+        # Explicitly strip private business/revenue/GSC/error fields on anonymous public boards
+        safe_site = {
+            k: site[k]
+            for k in (
+                "site_id",
+                "name",
+                "domains",
+                "timezone",
+                "group_tag",
+                "adguard_mode",
+                "public_share_slug",
+                "public_share_enabled",
+                "primary_goal_event",
+            )
+            if k in site
+        }
+        safe_overview = {
+            k: overview_raw[k]
+            for k in (
+                "site_id",
+                "period",
+                "primary_goal_event",
+                "clean_uv",
+                "raw_pv",
+                "clean_pv",
+                "crawler_pv",
+                "suspect_pv",
+                "bot_pv",
+                "sessions",
+                "purity_pct",
+                "bounce_rate",
+                "avg_duration_ms",
+                "goal_conversions",
+                "goal_visitors",
+                "conversion_rate",
+                "edge_ai_crawls",
+                "ai_ref_visits",
+                "delta_clean_uv_pct",
+                "delta_purity_pts",
+                "delta_conversion_pts",
+                "delta_ai_crawls_pct",
+                "delta_avg_duration_pct",
+            )
+            if k in overview_raw
+        }
+        safe_pages = [
+            {k: v for k, v in p.items() if k != "open_js_errors"}
+            for p in pages_raw
+        ]
+        safe_countries = [
+            {k: v for k, v in c.items() if k not in {"revenue_usd", "rpv_usd"}}
+            for c in countries_raw
+        ]
+        safe_channels = [
+            {k: v for k, v in ch.items() if k not in {"revenue_usd", "rpv_usd"}}
+            for ch in sources_raw
+        ]
+
         return {
-            "site": site,
-            "overview": overview,
+            "site": safe_site,
+            "overview": safe_overview,
             "timeseries": timeseries,
-            "top_pages": pages,
-            "top_countries": countries,
-            "top_channels": sources,
+            "top_pages": safe_pages,
+            "top_countries": safe_countries,
+            "top_channels": safe_channels,
             "ai_crawlers": crawlers.get("edge_crawlers", [])[:6],
         }
 

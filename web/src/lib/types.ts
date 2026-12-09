@@ -131,6 +131,7 @@ export interface SiteOverviewResponse {
   payments_count?: number;
   rpv_usd?: number;
   edge_ai_crawls: number;
+  total_edge_crawls?: number;
   ai_ref_visits: number;
   open_js_errors: number;
   gsc_summary?: GscSummary;
@@ -586,12 +587,14 @@ export interface BillingStatusResponse {
   billing_provider?: string;
   subscription_status: string;
   plan_period_end: string | null;
+  has_active_subscription?: boolean;
   has_stripe_customer: boolean;
   has_creem_customer?: boolean;
   has_billing_portal?: boolean;
   stripe_enabled: boolean;
   creem_enabled?: boolean;
   billing_enabled?: boolean;
+  available_plans?: { pro: boolean; enterprise: boolean };
   active_providers?: ('creem' | 'stripe')[];
   enforce_quotas: boolean;
   limits: PlanTierInfo;
@@ -633,6 +636,8 @@ export interface RevenueSummaryResponse {
   attributed_pct: number;
   clean_uv: number;
   rpv_usd: number;
+  currencies?: { currency: string; net_amount: number; payments: number }[];
+  mixed_currencies?: boolean;
   by_source: { source: string; revenue_usd: number; payments: number; clean_uv: number; rpv_usd: number }[];
   by_channel: { channel: string; revenue_usd: number; payments: number; clean_uv: number; rpv_usd: number }[];
   recent_payments: {
@@ -697,6 +702,7 @@ export interface GeoTrendResponse {
 }
 
 export interface GrowthTaskImpactDelta {
+  scope?: 'page' | 'site';
   clean_uv_delta: number;
   conversion_rate_delta: number;
   geo_score_delta: number | null;

@@ -50,9 +50,22 @@ export function SiteGeoAuditTab({ site, onCoachRefresh }: SiteGeoAuditTabProps) 
             setAuditUrl(hp.url);
           }
         }
+      } else {
+        setAuditErr(
+          aRes.reason instanceof Error
+            ? aRes.reason.message
+            : tr('Failed to load GEO audit history', '加载 GEO 体检历史失败')
+        );
       }
       if (gtRes.status === 'fulfilled') {
         setGeoTrend(gtRes.value);
+      } else {
+        setAuditErr((prev) =>
+          prev ||
+          (gtRes.reason instanceof Error
+            ? gtRes.reason.message
+            : tr('Failed to load GEO score trend', '加载 GEO 趋势失败'))
+        );
       }
     });
     return () => {
@@ -82,7 +95,11 @@ export function SiteGeoAuditTab({ site, onCoachRefresh }: SiteGeoAuditTabProps) 
       onCoachRefresh?.();
       apiFetch<GeoTrendResponse>(`/v1/sites/${site.site_id}/geo/trend?days=90`)
         .then((gt) => setGeoTrend(gt))
-        .catch(() => {});
+        .catch((err: unknown) => {
+          setAuditErr((prev) =>
+            prev || (err instanceof Error ? err.message : tr('Failed to refresh GEO trend', '刷新 GEO 趋势失败'))
+          );
+        });
     } catch (err: unknown) {
       setAuditErr(err instanceof Error ? err.message : tr('Audit failed', '体检请求失败'));
     } finally {

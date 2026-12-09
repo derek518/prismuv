@@ -138,6 +138,13 @@ def _require_write_token(user: dict[str, Any]) -> None:
         raise HTTPException(status_code=403, detail="Read-only API token cannot mutate resources")
 
 
+def _require_account_scope(user: dict[str, Any], *, write: bool = False) -> None:
+    if write and user.get("token_scope") == "read":
+        raise HTTPException(status_code=403, detail="Read-only API token cannot mutate resources")
+    if user.get("scoped_site_id"):
+        raise HTTPException(status_code=403, detail="Site-scoped API token cannot access account-level resources")
+
+
 _RESERVED_SITE_IDS = {
     "new",
     "settings",
@@ -438,26 +445,38 @@ def create_sites_router(
         period: str = Query(default="7d"),
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
-        return repo.get_fleet_overview(user["id"], period=period)
+        scoped_sid = user.get("scoped_site_id")
+        try:
+            return repo.get_fleet_overview(user["id"], period=period, scoped_site_id=scoped_sid)
+        except TypeError:
+            return repo.get_fleet_overview(user["id"], period=period)
 
     @router.get("/fleet/geo")
     def fleet_geo(
         period: str = Query(default="7d"),
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
-        return {"period": period, "countries": repo.get_fleet_geo_map(user["id"], period=period)}
+        scoped_sid = user.get("scoped_site_id")
+        try:
+            countries = repo.get_fleet_geo_map(user["id"], period=period, scoped_site_id=scoped_sid)
+        except TypeError:
+            countries = repo.get_fleet_geo_map(user["id"], period=period)
+        return {"period": period, "countries": countries}
 
     @router.get("/sites")
     def list_sites(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
-        return {"sites": [_sanitize_site_for_user(s, user) for s in repo.list_sites_for_user(user["id"])]}
+        all_sites = repo.list_sites_for_user(user["id"])
+        scoped_sid = user.get("scoped_site_id")
+        if scoped_sid:
+            all_sites = [s for s in all_sites if s.get("site_id") == scoped_sid]
+        return {"sites": [_sanitize_site_for_user(s, user) for s in all_sites]}
 
     @router.post("/sites", status_code=201)
     def create_site(
         body: CreateSiteRequest,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
-        if user.get("token_scope") == "read":
-            raise HTTPException(status_code=403, detail="Read-only API token cannot create sites")
+        _require_account_scope(user, write=True)
         check_quota_or_402(
             user,
             settings,
@@ -810,14 +829,16 @@ def create_sites_router(
         site_id: str,
         period: str = Query(default="7d"),
         kind: Literal["pages", "sources", "crawlers", "errors"] = Query(default="pages"),
+        dim: str = Query(default="source"),
         user: dict[str, Any] = Depends(require_user),
     ) -> Response:
         require_site_access(site_id, user, write=False)
         buf = io.StringIO()
         writer = csv.writer(buf)
+        safe_dim = (dim or "source").strip()
         if kind == "pages":
             writer.writerow(["path", "clean_uv", "clean_pv", "raw_pv", "avg_duration_ms", "avg_scroll", "goal_conversions", "conversion_rate", "open_js_errors"])
-            for p in repo.get_site_pages(site_id, period=period, limit=200):
+            for p in repo.get_site_pages(site_id, period=period, limit=2000):
                 writer.writerow([
                     p.get("path"),
                     p.get("clean_uv"),
@@ -830,8 +851,9 @@ def create_sites_router(
                     p.get("open_js_errors"),
                 ])
         elif kind == "sources":
-            writer.writerow(["source", "clean_uv", "clean_pv", "raw_pv", "conversions", "conversion_rate", "revenue_usd"])
-            for row in repo.get_site_breakdown(site_id, period=period, dim="source", limit=200):
+            col_name = "source" if safe_dim == "source" else re.sub(r"[^a-z0-9_]", "_", safe_dim.lower()) or "source"
+            writer.writerow([col_name, "clean_uv", "clean_pv", "raw_pv", "conversions", "conversion_rate", "revenue_usd"])
+            for row in repo.get_site_breakdown(site_id, period=period, dim=safe_dim, limit=2000):
                 writer.writerow([
                     row.get("key"),
                     row.get("clean_uv"),
@@ -864,7 +886,8 @@ def create_sites_router(
                     row.get("last_seen_at"),
                 ])
 
-        filename = f"prismuv-{site_id}-{kind}-{period}.csv"
+        suffix = kind if kind != "sources" or safe_dim == "source" else f"sources-{re.sub(r'[^a-z0-9_-]', '', safe_dim.lower())}"
+        filename = f"prismuv-{site_id}-{suffix}-{period}.csv"
         return Response(
             content=buf.getvalue(),
             media_type="text/csv; charset=utf-8",
@@ -1195,6 +1218,7 @@ def create_sites_router(
 
     @router.get("/webhooks")
     def list_webhooks(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
+        _require_account_scope(user, write=False)
         return {"webhooks": repo.list_webhooks(user["id"])}
 
     @router.post("/webhooks", status_code=201)
@@ -1202,7 +1226,7 @@ def create_sites_router(
         body: CreateWebhookRequest,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
-        _require_write_token(user)
+        _require_account_scope(user, write=True)
         check_quota_or_402(
             user,
             settings,
@@ -1229,7 +1253,7 @@ def create_sites_router(
         body: UpdateWebhookRequest,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
-        _require_write_token(user)
+        _require_account_scope(user, write=True)
         updated = repo.update_webhook(user["id"], webhook_id, body.enabled)
         if not updated:
             raise HTTPException(status_code=404, detail="Webhook not found")
@@ -1240,7 +1264,7 @@ def create_sites_router(
         webhook_id: str,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
-        _require_write_token(user)
+        _require_account_scope(user, write=True)
         if not repo.delete_webhook(user["id"], webhook_id):
             raise HTTPException(status_code=404, detail="Webhook not found")
         return {"deleted": True}
@@ -1250,7 +1274,7 @@ def create_sites_router(
         webhook_id: str,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
-        _require_write_token(user)
+        _require_account_scope(user, write=True)
         hook = repo.get_webhook(user["id"], webhook_id)
         if not hook:
             raise HTTPException(status_code=404, detail="Webhook not found")
@@ -1267,6 +1291,7 @@ def create_sites_router(
 
     @router.get("/tokens")
     def list_tokens(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
+        _require_account_scope(user, write=False)
         return {"tokens": repo.list_api_tokens(user["id"])}
 
     @router.post("/tokens", status_code=201)
@@ -1274,6 +1299,7 @@ def create_sites_router(
         body: CreateTokenRequest,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
+        _require_account_scope(user, write=True)
         if body.site_id:
             require_site_access(body.site_id, user, write=False)
         raw, prefix, tok_hash = generate_api_token()
@@ -1292,6 +1318,7 @@ def create_sites_router(
         token_id: str,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
+        _require_account_scope(user, write=True)
         ok = repo.revoke_api_token(user["id"], token_id)
         if not ok:
             raise HTTPException(status_code=404, detail="Token not found")

@@ -19,7 +19,7 @@ export function VsPlausibleClient({
   const [copiedKey, setCopiedKey] = useState('');
 
   const trackCta = (tier: string) => {
-    trackPublicEvent('pricing_cta_clicked', { source: 'vs_plausible', tier });
+    trackPublicEvent('public_cta_clicked', { source: 'vs_plausible', tier });
   };
 
   const copyText = (key: string, text: string) => {
@@ -82,9 +82,9 @@ export function VsPlausibleClient({
     },
     {
       dim: tr('MCP Server & AI Coding Workflow', 'MCP 与 AI 编程助手协作'),
-      prism: tr('Native 36-tool prismuv-mcp server, /docs/prismuv-skill.md & Growth Copilot work orders', '原生 36 项 MCP 工具、Agent Skill 文档与 Growth Copilot 自动出单'),
-      plausible: tr('REST Stats API v2; no official MCP or Copilot remediation workflow', '仅提供统计 REST API，无原生 MCP 或优化闭环'),
-      umami: tr('REST API; no native MCP server or GEO remediation generator', '仅提供常规 REST API'),
+      prism: tr('36-tool prismuv-mcp (analytics + GEO + Copilot) + SKILL.md work orders', '内置 36 项统计/GEO/Copilot MCP 工具 + Agent Skill 修单闭环'),
+      plausible: tr('Stats API v2 & official Plausible MCP (stats only; no AdGuard or GEO Copilot)', '提供统计 REST API 与官方 MCP（侧重流量统计，无广告风控与 GEO 修单）'),
+      umami: tr('REST API & official Umami MCP (analytics only; no GEO remediation loop)', '提供 REST API 与官方 MCP（侧重行为统计，无 GEO 体检闭环）'),
       ga4: tr('Complex GA4 Data API with OAuth & quota management', '接口与 OAuth 鉴权较重，AI 助手极难零配置接通'),
     },
     {

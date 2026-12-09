@@ -43,23 +43,58 @@ export function SiteFunnelsTab({ siteId, period, pages = [] }: SiteFunnelsTabPro
   const [showNewGoal, setShowNewGoal] = useState(false);
   const [fallbackPages, setFallbackPages] = useState<SitePageRow[]>([]);
   const [notice, setNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
+  const [loadErr, setLoadErr] = useState('');
 
   const loadMeta = async () => {
-    const [fRes, gRes, cRes, rRes] = await Promise.all([
+    const [fRes, gRes, cRes, rRes] = await Promise.allSettled([
       apiFetch<{ funnels: FunnelConfig[] }>(`/v1/sites/${siteId}/funnels`),
       apiFetch<{ goals: GoalRow[] }>(`/v1/sites/${siteId}/goals?period=${period}`),
-      apiFetch<{ connectors: PaymentConnectorRow[] }>(`/v1/sites/${siteId}/revenue/connectors`).catch(() => ({ connectors: [] })),
-      apiFetch<RevenueSummaryResponse>(`/v1/sites/${siteId}/revenue/summary?period=${period}`).catch(() => null),
+      apiFetch<{ connectors: PaymentConnectorRow[] }>(`/v1/sites/${siteId}/revenue/connectors`),
+      apiFetch<RevenueSummaryResponse>(`/v1/sites/${siteId}/revenue/summary?period=${period}`),
     ]);
-    setFunnels(fRes.funnels);
-    setGoals(gRes.goals);
-    setConnectors(cRes.connectors || []);
-    setRevSummary(rRes);
-    if (fRes.funnels.length > 0) {
-      setSelectedId((prev) => (fRes.funnels.some((x) => x.id === prev) ? prev : fRes.funnels[0].id));
+    const failures: string[] = [];
+
+    if (fRes.status === 'fulfilled') {
+      setFunnels(fRes.value.funnels);
+      if (fRes.value.funnels.length > 0) {
+        setSelectedId((prev) => (fRes.value.funnels.some((x) => x.id === prev) ? prev : fRes.value.funnels[0].id));
+      } else {
+        setSelectedId('');
+        setReport(null);
+      }
     } else {
-      setSelectedId('');
-      setReport(null);
+      failures.push('funnels');
+    }
+
+    if (gRes.status === 'fulfilled') {
+      setGoals(gRes.value.goals);
+    } else {
+      failures.push('goals');
+    }
+
+    if (cRes.status === 'fulfilled') {
+      setConnectors(cRes.value.connectors || []);
+    } else {
+      setConnectors([]);
+      failures.push('connectors');
+    }
+
+    if (rRes.status === 'fulfilled') {
+      setRevSummary(rRes.value);
+    } else {
+      setRevSummary(null);
+      failures.push('revenue');
+    }
+
+    if (failures.length > 0) {
+      setLoadErr(
+        tr(
+          `Partial load failure (${failures.join(', ')}).`,
+          `部分模块数据加载失败（${failures.join(', ')}）。`
+        )
+      );
+    } else {
+      setLoadErr('');
     }
   };
 
@@ -67,11 +102,15 @@ export function SiteFunnelsTab({ siteId, period, pages = [] }: SiteFunnelsTabPro
     try {
       setOrigin(window.location.origin);
     } catch {}
-    loadMeta().catch(() => {});
+    loadMeta().catch((err: unknown) => {
+      setLoadErr(err instanceof Error ? err.message : tr('Failed to load funnels & revenue', '加载漏斗与营收数据失败'));
+    });
     if (pages.length === 0) {
       apiFetch<{ pages: SitePageRow[] }>(`/v1/sites/${siteId}/pages?period=${period}&limit=12`)
         .then((res) => setFallbackPages(res.pages || []))
-        .catch(() => {});
+        .catch((err: unknown) => {
+          setLoadErr((prev) => prev || (err instanceof Error ? err.message : tr('Failed to load page drop-off metrics', '加载页面流失数据失败')));
+        });
     }
   }, [siteId, period, pages.length]);
 
@@ -119,7 +158,9 @@ export function SiteFunnelsTab({ siteId, period, pages = [] }: SiteFunnelsTabPro
     if (!selectedId) return;
     apiFetch<FunnelReport>(`/v1/sites/${siteId}/funnels/${selectedId}/report?period=${period}`)
       .then((res) => setReport(res))
-      .catch(() => {});
+      .catch((err: unknown) => {
+        setLoadErr((prev) => prev || (err instanceof Error ? err.message : tr('Failed to load funnel report', '加载漏斗步骤明细失败')));
+      });
   }, [siteId, selectedId, period]);
 
   const handleCreateFunnel = async (e: React.FormEvent) => {
@@ -649,6 +690,14 @@ export function SiteFunnelsTab({ siteId, period, pages = [] }: SiteFunnelsTabPro
 
   return (
     <div className="space-y-6">
+      {loadErr && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-500/35 bg-[var(--spec-bot-soft)] px-4 py-2.5 text-[13px] font-medium text-[var(--spec-bot)]">
+          <span>{loadErr}</span>
+          <button type="button" onClick={() => void loadMeta()} className="underline">
+            {tr('Retry', '重试')}
+          </button>
+        </div>
+      )}
       {notice && (
         <div
           className={`rounded-md border px-4 py-2.5 text-[13px] font-medium ${

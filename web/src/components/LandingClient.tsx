@@ -13,12 +13,14 @@ import {
   Globe2,
   Languages,
   LogOut,
+  Menu,
   Pause,
   Play,
   Radar,
   ShieldCheck,
   Sparkles,
   Terminal,
+  X,
   Zap,
 } from 'lucide-react';
 import { PrismMark } from '@/components/PrismMark';
@@ -60,6 +62,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
   const [tickerIdx, setTickerIdx] = useState(0);
   const [tickerPaused, setTickerPaused] = useState(false);
   const [tickerHovered, setTickerHovered] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
     try {
@@ -199,9 +202,9 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     },
     {
       label: tr('AI Agent Ecosystem (MCP + SKILL.md + /llms.txt)', '面向 AI 编程助手的开放体系'),
-      prism: tr('36 MCP tools + Growth Copilot + SKILL.md + Markdown API', '内置 36 项 MCP 工具 + Growth Copilot + SKILL.md + OpenAPI'),
+      prism: tr('36 GEO/analytics/Copilot MCP tools + SKILL.md + work-order fixes', '内置 36 项监测/GEO/Copilot MCP 工具 + SKILL.md + 自动修单'),
       ga4: tr('Heavy OAuth + complex Data API', '鉴权极重，AI 极难自配'),
-      lite: tr('REST API only, no native MCP/Skill', '无原生 MCP 或 Agent Skill'),
+      lite: tr('Stats API/MCP without AdGuard or GEO Copilot', '提供基础统计 API/MCP，缺少广告风控与 GEO 修单闭环'),
     },
   ];
 
@@ -252,6 +255,15 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             </div>
 
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                aria-expanded={mobileMenuOpen}
+                aria-label={tr('Open navigation menu', '打开站点导航')}
+                className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 px-2.5 text-[var(--chamber-ink)] hover:bg-white/10 lg:hidden"
+              >
+                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              </button>
               <button
                 type="button"
                 onClick={toggleLang}
@@ -309,6 +321,65 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               </Link>
             </div>
           </header>
+
+          {mobileMenuOpen && (
+            <nav
+              aria-label={tr('Mobile navigation', '移动端导航')}
+              className="mt-2 grid grid-cols-2 gap-1.5 rounded-2xl border border-white/15 bg-[#071120]/95 p-3 text-[13px] font-medium text-[#CFE0E5] shadow-2xl backdrop-blur-xl lg:hidden"
+            >
+              <a
+                href="#pricing"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex min-h-[40px] items-center rounded-lg px-3 py-2 hover:bg-white/10 hover:text-white"
+              >
+                {tr('Pricing ($0 / $19)', '价格方案 ($0 / $19)')}
+              </a>
+              <a
+                href="#spectrum"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex min-h-[40px] items-center rounded-lg px-3 py-2 hover:bg-white/10 hover:text-white"
+              >
+                {tr('Live Demo', '效果演示')}
+              </a>
+              <Link
+                href="/geo-audit"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex min-h-[40px] items-center rounded-lg px-3 py-2 hover:bg-white/10 hover:text-white"
+              >
+                {tr('Free GEO Audit', '免费 GEO 体检')}
+              </Link>
+              <Link
+                href="/ai-visibility"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex min-h-[40px] items-center rounded-lg px-3 py-2 hover:bg-white/10 hover:text-white"
+              >
+                {tr('AI Visibility', 'AI 可见性')}
+              </Link>
+              <Link
+                href="/vs/plausible"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex min-h-[40px] items-center rounded-lg px-3 py-2 hover:bg-white/10 hover:text-white"
+              >
+                {tr('vs Plausible', '竞品对比')}
+              </Link>
+              <Link
+                href="/docs"
+                onClick={() => setMobileMenuOpen(false)}
+                className="inline-flex min-h-[40px] items-center rounded-lg px-3 py-2 hover:bg-white/10 hover:text-white"
+              >
+                {tr('Docs & MCP', '接入文档')}
+              </Link>
+              {!currentUser && (
+                <Link
+                  href="/login"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="col-span-2 inline-flex min-h-[40px] items-center justify-center rounded-lg border border-white/15 bg-white/5 px-3 py-2 font-semibold text-[#10F5A0] hover:bg-white/10"
+                >
+                  {tr('Sign In / Create Account', '登录或免费注册')}
+                </Link>
+              )}
+            </nav>
+          )}
         </div>
       </div>
 
@@ -1088,7 +1159,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   </ul>
                 </div>
                 <Link
-                  href={currentUser ? '/app/settings#billing' : '/login?mode=signup&next=/app/settings'}
+                  href={currentUser ? '/app/settings?plan=pro#billing' : '/login?mode=signup&next=%2Fapp%2Fsettings%3Fplan%3Dpro%23billing'}
                   onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'pro' })}
                   className="btn-emerald mt-6 w-full"
                 >
@@ -1112,7 +1183,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   </ul>
                 </div>
                 <Link
-                  href={currentUser ? '/app/settings#billing' : '/login?mode=signup&next=/app/settings'}
+                  href={currentUser ? '/app/settings?plan=enterprise#billing' : '/login?mode=signup&next=%2Fapp%2Fsettings%3Fplan%3Denterprise%23billing'}
                   onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'enterprise' })}
                   className="btn-secondary mt-6 w-full"
                 >

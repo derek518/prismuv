@@ -47,28 +47,67 @@ def _summarize_tasks(tasks: list[dict[str, Any]]) -> dict[str, int]:
     }
 
 
+def _is_specific_path(target_path: str | None) -> bool:
+    clean = str(target_path or "").strip()
+    return bool(clean and clean.startswith("/") and "*" not in clean)
+
+
+def _page_metrics_map(repo: PrismRepository, site_id: str) -> dict[str, dict[str, Any]]:
+    try:
+        rows = repo.get_site_pages(site_id, period="7d", limit=200)
+    except Exception:
+        return {}
+    return {
+        str(r.get("path") or "/"): {
+            "clean_uv": int(r.get("clean_uv") or 0),
+            "conversion_rate": float(r.get("conversion_rate") or 0.0),
+            "open_js_errors": int(r.get("open_js_errors") or 0),
+        }
+        for r in rows
+    }
+
+
 def _attach_impact(
     tasks: list[dict[str, Any]],
     current_metrics: dict[str, Any],
+    *,
+    page_metrics: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
+    pmap = page_metrics or {}
     for t in tasks:
         item = dict(t)
         base = item.get("baseline_metrics") or {}
         if item.get("status") == "applied" and isinstance(base, dict) and base:
-            item["impact_delta"] = {
-                "clean_uv_delta": int(current_metrics.get("clean_uv") or 0) - int(base.get("clean_uv") or 0),
-                "conversion_rate_delta": round(
+            t_path = str(item.get("target_path") or "").strip()
+            use_page_scope = _is_specific_path(t_path) and "page_clean_uv" in base
+            if use_page_scope:
+                cur_page = pmap.get(t_path) or {"clean_uv": 0, "conversion_rate": 0.0, "open_js_errors": 0}
+                uv_delta = int(cur_page.get("clean_uv") or 0) - int(base.get("page_clean_uv") or 0)
+                conv_delta = round(
+                    float(cur_page.get("conversion_rate") or 0.0) - float(base.get("page_conversion_rate") or 0.0),
+                    2,
+                )
+                err_delta = int(cur_page.get("open_js_errors") or 0) - int(base.get("page_open_js_errors") or 0)
+                scope = "page"
+            else:
+                uv_delta = int(current_metrics.get("clean_uv") or 0) - int(base.get("clean_uv") or 0)
+                conv_delta = round(
                     float(current_metrics.get("conversion_rate") or 0.0) - float(base.get("conversion_rate") or 0.0),
                     2,
-                ),
+                )
+                err_delta = int(current_metrics.get("open_js_errors") or 0) - int(base.get("open_js_errors") or 0)
+                scope = "site"
+            item["impact_delta"] = {
+                "scope": scope,
+                "clean_uv_delta": uv_delta,
+                "conversion_rate_delta": conv_delta,
                 "geo_score_delta": (
                     int(current_metrics["geo_score"]) - int(base["geo_score"])
                     if current_metrics.get("geo_score") is not None and base.get("geo_score") is not None
                     else None
                 ),
-                "open_js_errors_delta": int(current_metrics.get("open_js_errors") or 0)
-                - int(base.get("open_js_errors") or 0),
+                "open_js_errors_delta": err_delta,
             }
         else:
             item["impact_delta"] = None
@@ -102,16 +141,24 @@ def _latest_task_timestamp(tasks: list[dict[str, Any]]) -> str | None:
     return max(stamps) if stamps else None
 
 
-def _current_snapshot(repo: PrismRepository, site_id: str) -> dict[str, Any]:
+def _current_snapshot(repo: PrismRepository, site_id: str, *, target_path: str | None = None) -> dict[str, Any]:
     ov = repo.get_site_overview(site_id, period="7d")
     hp_audit = _resolve_homepage_audit(repo, site_id)
-    return {
+    snap: dict[str, Any] = {
         "clean_uv": int(ov.get("clean_uv") or 0),
         "conversion_rate": float(ov.get("conversion_rate") or 0.0),
         "open_js_errors": int(ov.get("open_js_errors") or 0),
         "geo_score": hp_audit.get("overall_score") if hp_audit else None,
         "geo_audit_path": (hp_audit.get("path") or "/") if hp_audit else None,
     }
+    if _is_specific_path(target_path):
+        pmap = _page_metrics_map(repo, site_id)
+        pg = pmap.get(str(target_path).strip()) or {"clean_uv": 0, "conversion_rate": 0.0, "open_js_errors": 0}
+        snap["target_path"] = str(target_path).strip()
+        snap["page_clean_uv"] = int(pg["clean_uv"])
+        snap["page_conversion_rate"] = float(pg["conversion_rate"])
+        snap["page_open_js_errors"] = int(pg["open_js_errors"])
+    return snap
 
 
 def create_copilot_router(
@@ -132,10 +179,11 @@ def create_copilot_router(
         all_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
         summary = _summarize_tasks(all_tasks)
         current = _current_snapshot(repo, site_id)
+        pmap = _page_metrics_map(repo, site_id)
         filtered = all_tasks if status == "all" else [t for t in all_tasks if t.get("status") == status]
         return {
             "site_id": site_id,
-            "tasks": _attach_impact(filtered, current),
+            "tasks": _attach_impact(filtered, current, page_metrics=pmap),
             "summary": summary,
             "current_metrics": current,
             "last_refreshed_at": _latest_task_timestamp(all_tasks),
@@ -180,11 +228,12 @@ def create_copilot_router(
         generated_count = repo.upsert_growth_recommendations(site_id, items, prune_stale_open=True)
         all_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
         current = _current_snapshot(repo, site_id)
+        pmap = _page_metrics_map(repo, site_id)
         return {
             "site_id": site_id,
             "generated_count": generated_count,
             "install_check": install_check,
-            "tasks": _attach_impact(all_tasks, current),
+            "tasks": _attach_impact(all_tasks, current, page_metrics=pmap),
             "summary": _summarize_tasks(all_tasks),
             "current_metrics": current,
             "last_refreshed_at": _latest_task_timestamp(all_tasks),
@@ -255,13 +304,14 @@ def create_copilot_router(
         generated_count = repo.upsert_growth_recommendations(site_id, items, prune_stale_open=True)
         all_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
         current = _current_snapshot(repo, site_id)
+        pmap = _page_metrics_map(repo, site_id)
         return {
             "site_id": site_id,
             "gsc_synced_rows": gsc_synced_rows,
             "keywords_checked": keywords_checked,
             "generated_count": generated_count,
             "warnings": warnings,
-            "tasks": _attach_impact(all_tasks, current),
+            "tasks": _attach_impact(all_tasks, current, page_metrics=pmap),
             "summary": _summarize_tasks(all_tasks),
             "current_metrics": current,
             "last_refreshed_at": _latest_task_timestamp(all_tasks),
@@ -276,7 +326,10 @@ def create_copilot_router(
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
         require_site_access(site_id, user, write=True)
-        baseline = _current_snapshot(repo, site_id) if body.status == "applied" else None
+        existing_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
+        target_rec = next((t for t in existing_tasks if str(t.get("id")) == str(task_id)), None)
+        target_path = str(target_rec.get("target_path") or "") if target_rec else None
+        baseline = _current_snapshot(repo, site_id, target_path=target_path) if body.status == "applied" else None
         updated = repo.update_growth_recommendation(
             site_id,
             task_id,
@@ -287,7 +340,8 @@ def create_copilot_router(
         if not updated:
             raise HTTPException(status_code=404, detail="Growth task not found")
         current = _current_snapshot(repo, site_id)
-        return {"task": _attach_impact([updated], current)[0], "current_metrics": current}
+        pmap = _page_metrics_map(repo, site_id)
+        return {"task": _attach_impact([updated], current, page_metrics=pmap)[0], "current_metrics": current}
 
     @router.delete("/sites/{site_id}/copilot/tasks/{task_id}")
     def remove_copilot_task(

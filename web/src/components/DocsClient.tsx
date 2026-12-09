@@ -102,7 +102,7 @@ function CodeSlab({
           {copied === id ? tr('Copied', '已复制') : tr('Copy', '复制')}
         </button>
       </div>
-      <pre className="overflow-x-auto bg-[#050914] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
+      <pre tabIndex={0} className="overflow-x-auto bg-[#050914] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
         {code}
       </pre>
     </div>
@@ -371,7 +371,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
                 )}
               </p>
 
-              <pre className="overflow-x-auto rounded-lg border border-white/10 bg-[#04070E] p-4 font-mono text-[13px] text-[#10F5A0]">
+              <pre tabIndex={0} className="overflow-x-auto rounded-lg border border-white/10 bg-[#04070E] p-4 font-mono text-[13px] text-[#10F5A0]">
                 {singleLine}
               </pre>
             </div>
@@ -465,7 +465,7 @@ curl -H "Authorization: Bearer prism_live_YOUR_TOKEN" \\
                   {copied === 'ai-prompt' ? tr('Copied Prompt', '已复制指令') : tr('Copy AI Prompt', '一键复制 AI 指令')}
                 </button>
               </div>
-              <pre className="overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-4 font-mono text-[12.5px] leading-relaxed text-[var(--ink-primary)]">
+              <pre tabIndex={0} className="overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-4 font-mono text-[12.5px] leading-relaxed text-[var(--ink-primary)]">
                 {aiPrompt}
               </pre>
             </div>

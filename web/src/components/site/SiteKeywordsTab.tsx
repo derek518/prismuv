@@ -151,6 +151,7 @@ export function SiteKeywordsTab({
   const [kwPath, setKwPath] = useState('/');
   const [kwIntent, setKwIntent] = useState<'commercial' | 'informational' | 'transactional' | 'navigational'>('commercial');
   const [kwNotice, setKwNotice] = useState('');
+  const [kwError, setKwError] = useState('');
   const [busyAction, setBusyAction] = useState('');
 
   const [expandedRowKey, setExpandedRowKey] = useState<string>('');
@@ -238,7 +239,15 @@ export function SiteKeywordsTab({
         });
       }
     } catch {}
-    loadKeywordsState().catch(() => {});
+    loadKeywordsState()
+      .then(() => setKwError(''))
+      .catch((err: unknown) => {
+        setKwError(
+          err instanceof Error
+            ? err.message
+            : tr('Failed to load keyword & search intelligence', '加载关键词与搜索曝光数据失败')
+        );
+      });
   }, [site.site_id, period]);
 
   useEffect(() => {
@@ -251,8 +260,15 @@ export function SiteKeywordsTab({
       .then((res) => {
         if (active) setKwHistory(res);
       })
-      .catch(() => {
-        if (active) setKwHistory(null);
+      .catch((err: unknown) => {
+        if (active) {
+          setKwHistory(null);
+          setKwError(
+            err instanceof Error
+              ? err.message
+              : tr('Failed to load keyword rank history', '加载关键词历史排名曲线失败')
+          );
+        }
       });
     return () => {
       active = false;
@@ -925,6 +941,24 @@ export function SiteKeywordsTab({
               {tr('Open Search Console', '前往 Search Console')}
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
+          </div>
+        )}
+
+        {kwError && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-500/40 bg-[var(--spec-bot-soft)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--spec-bot)]">
+            <span>{kwError}</span>
+            <button
+              type="button"
+              onClick={() => {
+                setKwError('');
+                void loadKeywordsState().catch((err: unknown) => {
+                  setKwError(err instanceof Error ? err.message : tr('Reload failed', '重新加载失败'));
+                });
+              }}
+              className="underline"
+            >
+              {tr('Retry', '重试')}
+            </button>
           </div>
         )}
 

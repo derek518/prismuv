@@ -171,6 +171,7 @@ export function CommandPalette({
                   key={item.id}
                   type="button"
                   onMouseEnter={() => setSelectedIndex(idx)}
+                  onFocus={() => setSelectedIndex(idx)}
                   onClick={() => {
                     item.run();
                     onClose();

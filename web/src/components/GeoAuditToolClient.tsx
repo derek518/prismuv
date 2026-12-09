@@ -418,7 +418,7 @@ export function GeoAuditToolClient({
                   </button>
                   <Link
                     href="/app/sites/new"
-                    onClick={() => trackPublicEvent('pricing_cta_clicked', { source: 'geo_audit_result', tier: 'free_signup' })}
+                    onClick={() => trackPublicEvent('public_cta_clicked', { source: 'geo_audit_result', tier: 'free_signup' })}
                     className="btn-emerald px-3.5 py-1.5 text-[12px]"
                   >
                     {tr('Monitor Site Free ->', '免费追踪该站 ->')}
@@ -774,7 +774,7 @@ export function GeoAuditToolClient({
         <div className="flex flex-wrap gap-3">
           <Link
             href="/app/sites/new"
-            onClick={() => trackPublicEvent('pricing_cta_clicked', { source: 'geo_audit_bottom', tier: 'free' })}
+            onClick={() => trackPublicEvent('public_cta_clicked', { source: 'geo_audit_bottom', tier: 'free' })}
             className="btn-emerald"
           >
             {tr('Start Free Workspace', '免费创建工作区')}

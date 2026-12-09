@@ -20,6 +20,12 @@ export default function WorkspaceSettingsPage() {
   const [billingProvider, setBillingProvider] = useState<'auto' | 'creem' | 'stripe'>('auto');
   const [billingNotice, setBillingNotice] = useState('');
   const [billingBusy, setBillingBusy] = useState('');
+  const [requestedPlan, setRequestedPlan] = useState<'pro' | 'enterprise' | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [billingErr, setBillingErr] = useState('');
+  const [sitesErr, setSitesErr] = useState('');
+  const [tokensErr, setTokensErr] = useState('');
+  const [webhooksErr, setWebhooksErr] = useState('');
   const [origin, setOrigin] = useState('https://prismuv.com');
 
   const [tokName, setTokName] = useState('');
@@ -38,30 +44,67 @@ export default function WorkspaceSettingsPage() {
   const [copied, setCopied] = useState('');
 
   const loadAll = async () => {
-    const [meRes, sitesRes, tokRes, whRes, bilRes] = await Promise.all([
-      apiFetch<{ user: UserProfile }>('/auth/me'),
-      apiFetch<{ sites: SiteConfig[] }>('/v1/sites'),
-      apiFetch<{ tokens: ApiTokenRow[] }>('/v1/tokens'),
-      apiFetch<{ webhooks: WebhookConfig[] }>('/v1/webhooks'),
-      apiFetch<BillingStatusResponse>('/v1/billing/status'),
-    ]);
-    setUser(meRes.user);
-    setSites(sitesRes.sites);
-    setTokens(tokRes.tokens);
-    setWebhooks(whRes.webhooks);
-    setBilling(bilRes);
+    try {
+      const [meRes, sitesRes, tokRes, whRes, bilRes] = await Promise.allSettled([
+        apiFetch<{ user: UserProfile }>('/auth/me'),
+        apiFetch<{ sites: SiteConfig[] }>('/v1/sites'),
+        apiFetch<{ tokens: ApiTokenRow[] }>('/v1/tokens'),
+        apiFetch<{ webhooks: WebhookConfig[] }>('/v1/webhooks'),
+        apiFetch<BillingStatusResponse>('/v1/billing/status'),
+      ]);
+
+      if (meRes.status === 'rejected') {
+        if (meRes.reason instanceof Error && meRes.reason.message === 'UNAUTHORIZED') {
+          router.replace('/login');
+          return;
+        }
+      } else {
+        setUser(meRes.value.user);
+      }
+
+      if (sitesRes.status === 'fulfilled') {
+        setSites(sitesRes.value.sites);
+        setSitesErr('');
+      } else {
+        setSitesErr(sitesRes.reason instanceof Error ? sitesRes.reason.message : tr('Failed to load sites', '加载站点列表失败'));
+      }
+
+      if (tokRes.status === 'fulfilled') {
+        setTokens(tokRes.value.tokens);
+        setTokensErr('');
+      } else {
+        setTokensErr(tokRes.reason instanceof Error ? tokRes.reason.message : tr('Failed to load API tokens', '加载 API 密钥列表失败'));
+      }
+
+      if (whRes.status === 'fulfilled') {
+        setWebhooks(whRes.value.webhooks);
+        setWebhooksErr('');
+      } else {
+        setWebhooksErr(whRes.reason instanceof Error ? whRes.reason.message : tr('Failed to load webhooks', '加载 Webhook 列表失败'));
+      }
+
+      if (bilRes.status === 'fulfilled') {
+        setBilling(bilRes.value);
+        setBillingErr('');
+      } else {
+        setBillingErr(bilRes.reason instanceof Error ? bilRes.reason.message : tr('Failed to load billing status', '加载套餐账单状态失败'));
+      }
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
     try {
       setOrigin(window.location.origin);
-      const q = new URLSearchParams(window.location.search).get('billing');
+      const sp = new URLSearchParams(window.location.search);
+      const q = sp.get('billing');
+      const p = sp.get('plan');
+      if (p === 'pro' || p === 'enterprise') setRequestedPlan(p);
       if (q === 'success') setBillingNotice(tr('Subscription checkout completed. Updating plan...', '订阅付款已完成，套餐正在刷新生效。'));
       if (q === 'cancelled') setBillingNotice(tr('Checkout cancelled.', '已取消支付跳转。'));
     } catch {}
-    loadAll().catch((e: Error) => {
-      if (e.message === 'UNAUTHORIZED') router.replace('/login');
-    });
+    void loadAll();
   }, [router]);
 
   const startCheckout = async (planId: 'pro' | 'enterprise') => {
@@ -179,7 +222,9 @@ export default function WorkspaceSettingsPage() {
           ? tr(`Delivered (HTTP ${res.status_code})`, `投递成功 (HTTP ${res.status_code})`)
           : tr(`Delivery status ${res.status_code}: ${res.error}`, `投递未确认: HTTP ${res.status_code} ${res.error}`)
       );
-      loadAll().catch(() => {});
+      loadAll().catch((e: unknown) => {
+        setWhNotice(e instanceof Error ? e.message : tr('Failed to refresh webhook status', '刷新告警通道状态失败'));
+      });
     } catch (err: unknown) {
       setWhNotice(err instanceof Error ? err.message : 'Test failed');
     }
@@ -227,7 +272,7 @@ export default function WorkspaceSettingsPage() {
         '管理 Pro / Enterprise 订阅方案与配额用量，以及 API 密钥和实时告警通道。'
       )}
     >
-      {!billing ? (
+      {loading ? (
         <div key="settings-loading" className="animate-pulse space-y-6" aria-busy="true" aria-label={tr('Loading plan and settings', '加载订阅套餐与设置')}>
           <section className="panel space-y-5 p-5 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
@@ -269,6 +314,22 @@ export default function WorkspaceSettingsPage() {
       <div key="settings-loaded" className="space-y-6">
         {/* 0. Plan, Quotas & Billing */}
         <section id="billing" className="panel space-y-5 p-5 sm:p-6">
+          {!billing ? (
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-[15px] font-semibold text-[var(--ink-primary)]">
+                  {tr('Billing & Plan Quotas Unavailable', '套餐与账单信息暂未就绪')}
+                </div>
+                <p className="mt-1 text-[12.5px] text-[var(--spec-bot)]">
+                  {billingErr || tr('Unable to load subscription and quota status.', '无法读取当前套餐与配额用量。')}
+                </p>
+              </div>
+              <button type="button" onClick={() => void loadAll()} className="btn-secondary text-[12px]">
+                {tr('Retry', '重试加载')}
+              </button>
+            </div>
+          ) : (
+            <>
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-4">
               <div className="flex items-center gap-2.5">
                 <CreditCard className="h-5 w-5 text-[var(--spec-human)]" />
@@ -288,6 +349,16 @@ export default function WorkspaceSettingsPage() {
                 <span className="rounded-full bg-[var(--spec-human-soft)] px-3 py-1 font-mono text-[12px] font-bold uppercase text-[var(--spec-human)]">
                   {billing.limits.label} ({billing.plan})
                 </span>
+                {billing.subscription_status && billing.subscription_status !== 'inactive' && (
+                  <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--ink-secondary)]">
+                    {billing.subscription_status}
+                  </span>
+                )}
+                {billing.plan_period_end && (
+                  <span className="font-mono text-[11px] text-[var(--ink-muted)]">
+                    {tr('Period ends', '周期截止')}: {new Date(billing.plan_period_end).toLocaleDateString(lang === 'zh' ? 'zh-CN' : 'en-US')}
+                  </span>
+                )}
                 {billing.role === 'admin' && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-[var(--spec-crawler-soft)] px-2.5 py-1 font-mono text-[11px] font-semibold text-[var(--spec-crawler)]">
                     <ShieldCheck className="h-3.5 w-3.5" />
@@ -373,18 +444,32 @@ export default function WorkspaceSettingsPage() {
             <div className="grid gap-4 md:grid-cols-3">
               {billing.plans.map((tier) => {
                 const isCurrent = billing.plan === tier.id;
+                const isRequested = requestedPlan === tier.id && !isCurrent;
+                const planKey = tier.id === 'enterprise' ? 'enterprise' : 'pro';
+                const tierAvailable = billing.available_plans
+                  ? billing.available_plans[planKey]
+                  : Boolean(billing.billing_enabled ?? billing.stripe_enabled);
                 return (
                   <div
                     key={tier.id}
                     className={`flex flex-col justify-between rounded-md border p-4 ${
                       isCurrent
                         ? 'border-[var(--spec-human)] bg-[var(--bg-inset)]'
-                        : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]'
+                        : isRequested
+                          ? 'border-[var(--spec-crawler)] bg-[var(--spec-crawler-soft)]/25'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-surface)]'
                     }`}
                   >
                     <div>
-                      <div className="flex items-center justify-between">
-                        <span className="font-semibold text-[var(--ink-primary)]">{tier.label}</span>
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-semibold text-[var(--ink-primary)]">{tier.label}</span>
+                          {isRequested && (
+                            <span className="rounded bg-[var(--spec-crawler-soft)] px-1.5 py-0.5 font-mono text-[10px] font-semibold text-[var(--spec-crawler)]">
+                              {tr('Selected', '预选')}
+                            </span>
+                          )}
+                        </div>
                         <span className="font-display tabular text-[1.1rem] font-bold">
                           ${tier.price_usd}
                           {tier.price_usd > 0 && <span className="text-[11.5px] font-normal text-[var(--ink-muted)]">/mo</span>}
@@ -410,11 +495,29 @@ export default function WorkspaceSettingsPage() {
                         <div className="py-1.5 text-center text-[12px] text-[var(--ink-muted)]">
                           {tr('Core Free Tier', '基础免费档位')}
                         </div>
-                      ) : (billing.billing_enabled ?? billing.stripe_enabled) ? (
+                      ) : billing.has_active_subscription ? (
+                        billing.has_billing_portal ? (
+                          <button
+                            type="button"
+                            disabled={billingBusy === 'portal'}
+                            onClick={openPortal}
+                            className="btn-secondary w-full justify-center text-[12px]"
+                          >
+                            {tr('Switch Plan in Billing Portal', '前往账单中心变更套餐')}
+                          </button>
+                        ) : (
+                          <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-center text-[11px] text-[var(--ink-muted)]">
+                            {tr(
+                              'Active subscription in progress — manage or cancel before switching',
+                              '当前已有生效订阅，请先在账单门户管理或退订后再切换档位'
+                            )}
+                          </div>
+                        )
+                      ) : tierAvailable ? (
                         <button
                           type="button"
                           disabled={billingBusy === tier.id}
-                          onClick={() => startCheckout(tier.id === 'enterprise' ? 'enterprise' : 'pro')}
+                          onClick={() => startCheckout(planKey)}
                           className="btn-primary w-full justify-center text-[12px]"
                         >
                           {billingBusy === tier.id
@@ -439,7 +542,7 @@ export default function WorkspaceSettingsPage() {
                         <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1.5 text-center text-[11px] text-[var(--ink-muted)]">
                           {tr(
                             'Set CREEM_API_KEY + CREEM_PRODUCT_* (or STRIPE_*) env to activate',
-                            '在服务端配置 CREEM_API_KEY + CREEM_PRODUCT_*（或 STRIPE_*）即可开通收款'
+                            '在服务端配置对应档位的 Creem / Stripe 商品环境变量后即可开通'
                           )}
                         </div>
                       )}
@@ -448,10 +551,20 @@ export default function WorkspaceSettingsPage() {
                 );
               })}
             </div>
+            </>
+          )}
         </section>
 
         {/* 1. Scoped API Tokens */}
         <section className="panel space-y-4 p-5 sm:p-6">
+          {(tokensErr || sitesErr) && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-500/40 bg-[var(--spec-bot-soft)] px-3.5 py-2 text-[12.5px] text-[var(--spec-bot)]">
+              <span>{tokensErr || sitesErr}</span>
+              <button type="button" onClick={() => void loadAll()} className="underline">
+                {tr('Retry', '重试')}
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
             <div className="flex items-center gap-2">
               <KeyRound className="h-5 w-5 text-[var(--spec-human)]" />
@@ -557,6 +670,14 @@ export default function WorkspaceSettingsPage() {
 
         {/* 2. Webhook Alert Channels */}
         <section className="panel space-y-4 p-5 sm:p-6">
+          {webhooksErr && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-500/40 bg-[var(--spec-bot-soft)] px-3.5 py-2 text-[12.5px] text-[var(--spec-bot)]">
+              <span>{webhooksErr}</span>
+              <button type="button" onClick={() => void loadAll()} className="underline">
+                {tr('Retry', '重试')}
+              </button>
+            </div>
+          )}
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
             <div className="flex items-center gap-2">
               <BellRing className="h-5 w-5 text-[var(--spec-crawler)]" />

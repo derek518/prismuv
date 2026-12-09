@@ -323,6 +323,7 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
           <input
             value={verifyUrl}
             onChange={(e) => setVerifyUrl(e.target.value)}
+            aria-label={tr('Page URL to verify SDK installation', '要校验接入状态的页面网址')}
             className="min-w-[240px] flex-1 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3 py-2 font-mono text-[12.5px] outline-none"
           />
           <button type="submit" disabled={verifying} className="btn-primary shrink-0 text-[12px]">
@@ -437,7 +438,7 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
               {copied === 'site-snip' ? tr('Copied', '已复制') : tr('Copy Snippet', '复制代码')}
             </button>
           </div>
-          <pre className="max-h-[460px] overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] bg-[#040A14] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
+          <pre tabIndex={0} className="max-h-[460px] overflow-x-auto whitespace-pre-wrap break-words [overflow-wrap:anywhere] bg-[#040A14] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
             {snippet}
           </pre>
         </div>

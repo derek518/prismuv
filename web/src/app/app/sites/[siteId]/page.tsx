@@ -150,7 +150,10 @@ const MORE_DIMS: { key: string; en: string; zh: string }[] = [
 function DeltaBadge({ value, unit = '%' }: { value?: number | null; unit?: string }) {
   const { tr } = useI18n();
   const vsPrev = tr('vs prev', '较上周期');
-  if (value == null || Math.abs(value) < 0.05) {
+  if (value == null) {
+    return <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">—</span>;
+  }
+  if (Math.abs(value) < 0.05) {
     return <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">{tr('Flat vs prev', '较上期持平')}</span>;
   }
   const positive = value > 0;
@@ -204,6 +207,7 @@ export default function SiteObservatoryPage({
   const [copiedPromptId, setCopiedPromptId] = useState('');
 
   const [loadWarning, setLoadWarning] = useState('');
+  const [overviewError, setOverviewError] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
   const [proofOpen, setProofOpen] = useState(false);
   const [pinModalOpen, setPinModalOpen] = useState(false);
@@ -345,13 +349,17 @@ export default function SiteObservatoryPage({
   useEffect(() => {
     let active = true;
     setLoadWarning('');
+    setOverviewError(false);
 
     type SettledTask = { label: string; p: Promise<void> };
     const tasks: SettledTask[] = [
       {
         label: 'overview',
         p: apiFetch<SiteOverviewResponse>(`/v1/sites/${siteId}/overview?period=${period}`).then((ovRes) => {
-          if (active) setOverview(ovRes);
+          if (active) {
+            setOverview(ovRes);
+            setOverviewError(false);
+          }
         }),
       },
     ];
@@ -423,6 +431,10 @@ export default function SiteObservatoryPage({
             return;
           }
           failedLabels.push(tasks[i].label);
+          if (tasks[i].label === 'overview') {
+            setOverviewError(true);
+            setOverview(null);
+          }
         }
       }
       if (failedLabels.length > 0) {
@@ -447,11 +459,15 @@ export default function SiteObservatoryPage({
       .then((res) => {
         if (active) setBreakdown(res.items || []);
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg = err instanceof Error ? err.message : tr('Failed to load breakdown', '来源维度数据加载失败');
+        setLoadWarning((prev) => prev || tr(`Breakdown request failed (${msg}).`, `维度明细加载异常（${msg}）。`));
+      });
     return () => {
       active = false;
     };
-  }, [siteId, period, dim, tab, liveOpen]);
+  }, [siteId, period, dim, tab, liveOpen, refreshTick, tr]);
 
   useEffect(() => {
     if (tab !== 'overview' || liveOpen) return;
@@ -460,11 +476,15 @@ export default function SiteObservatoryPage({
       .then((res) => {
         if (active) setTechRows(res.items || []);
       })
-      .catch(() => {});
+      .catch((err: unknown) => {
+        if (!active) return;
+        const msg = err instanceof Error ? err.message : tr('Failed to load device metrics', '设备分布加载失败');
+        setLoadWarning((prev) => prev || tr(`Device breakdown failed (${msg}).`, `终端维度加载异常（${msg}）。`));
+      });
     return () => {
       active = false;
     };
-  }, [siteId, period, techDim, tab, liveOpen]);
+  }, [siteId, period, techDim, tab, liveOpen, refreshTick, tr]);
 
   const handleOneClickGrowthRefresh = async () => {
     setRefreshingGrowth(true);
@@ -590,14 +610,20 @@ export default function SiteObservatoryPage({
   );
 
   const showPeriodSelector =
-    liveOpen ||
-    tab === 'overview' ||
-    tab === 'revenue' ||
-    (tab === 'ops' && (opsSub === 'ivt' || opsSub === 'health')) ||
-    (tab === 'search' && searchSub === 'ai');
+    !liveOpen &&
+    (tab === 'overview' ||
+      tab === 'revenue' ||
+      (tab === 'ops' && (opsSub === 'ivt' || opsSub === 'health')) ||
+      (tab === 'search' && searchSub === 'ai'));
 
   const actions = (
     <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2 lg:flex-nowrap">
+      {liveOpen && (
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-[var(--spec-human)]/35 bg-[var(--spec-human-soft)] px-2.5 py-1 font-mono text-[11.5px] font-semibold text-[var(--spec-human)]">
+          <span className="h-2 w-2 rounded-full bg-[var(--spec-human)]" />
+          {tr('Live · Last 30m', '实时 · 近 30 分钟')}
+        </span>
+      )}
       {showPeriodSelector && (
         <div className="inline-flex shrink-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-0.5 text-[12px]">
           {PERIODS.map((p) => (
@@ -741,11 +767,19 @@ export default function SiteObservatoryPage({
               <div className="p-3.5">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Verified Human UV', '真实人类 UV')}</div>
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
-                  <AnimatedNumber value={overview?.clean_uv ?? 0} />
+                  {overview && !overviewError ? (
+                    <AnimatedNumber value={overview.clean_uv} />
+                  ) : (
+                    <span className="text-[var(--ink-muted)]">—</span>
+                  )}
                 </div>
                 <div className="mt-0.5 truncate font-mono text-[10.5px] text-[var(--ink-muted)]">
-                  {(overview?.delta_clean_uv_pct ?? 0) !== 0 ? (
-                    <DeltaBadge value={overview?.delta_clean_uv_pct} />
+                  {overviewError ? (
+                    <span>{tr('Unavailable', '暂无数据')}</span>
+                  ) : !overview ? (
+                    <span>—</span>
+                  ) : (overview.delta_clean_uv_pct ?? 0) !== 0 ? (
+                    <DeltaBadge value={overview.delta_clean_uv_pct} />
                   ) : dim === 'source' && breakdown.some((b) => b.key !== '(direct)') ? (
                     <span>
                       {breakdown
@@ -756,7 +790,7 @@ export default function SiteObservatoryPage({
                     </span>
                   ) : (
                     <span>
-                      {formatCompact(overview?.sessions ?? 0)} {tr('visits', '次访问')}
+                      {formatCompact(overview.sessions)} {tr('visits', '次访问')}
                     </span>
                   )}
                 </div>
@@ -764,15 +798,25 @@ export default function SiteObservatoryPage({
               <div className="p-3.5">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Optical Purity', '流量纯净度')}</div>
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold">
-                  <AnimatedNumber value={overview?.purity_pct ?? 100} format="percent" />
+                  {overview && !overviewError && overview.raw_pv > 0 ? (
+                    <AnimatedNumber value={overview.purity_pct} format="percent" />
+                  ) : (
+                    <span className="text-[var(--ink-muted)]">—</span>
+                  )}
                 </div>
                 <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
-                  {(overview?.delta_purity_pts ?? 0) !== 0 ? (
-                    <DeltaBadge value={overview?.delta_purity_pts} unit="pt" />
+                  {overviewError ? (
+                    <span>{tr('Unavailable', '暂无数据')}</span>
+                  ) : !overview ? (
+                    <span>—</span>
+                  ) : overview.raw_pv === 0 ? (
+                    <span>{tr('No sample yet', '暂无样本')}</span>
+                  ) : (overview.delta_purity_pts ?? 0) !== 0 ? (
+                    <DeltaBadge value={overview.delta_purity_pts} unit="pt" />
                   ) : (
                     <span>
                       {tr('Blocked', '已拦')}{' '}
-                      {formatCompact((overview?.bot_pv ?? 0) + (overview?.suspect_pv ?? 0))}{' '}
+                      {formatCompact(overview.bot_pv + overview.suspect_pv)}{' '}
                       {tr('bots', '异常请求')}
                     </span>
                   )}
@@ -781,22 +825,30 @@ export default function SiteObservatoryPage({
               <div className="p-3.5">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Conversion Rate', '核心转化率')}</div>
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold">
-                  <AnimatedNumber value={overview?.conversion_rate ?? 0} format="percent" />
+                  {overview && !overviewError ? (
+                    <AnimatedNumber value={overview.conversion_rate} format="percent" />
+                  ) : (
+                    <span className="text-[var(--ink-muted)]">—</span>
+                  )}
                 </div>
                 <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
-                  {(overview?.goal_visitors ?? 0) > 0 || (overview?.goal_conversions ?? 0) > 0 ? (
+                  {overviewError || !overview ? (
+                    <span>{overviewError ? tr('Unavailable', '暂无数据') : '—'}</span>
+                  ) : (overview.goal_visitors ?? 0) > 0 || (overview.goal_conversions ?? 0) > 0 ? (
                     <span>
-                      {overview?.goal_visitors ?? 0} {tr('visitors', '转化访客')} · {overview?.goal_conversions ?? 0}{' '}
+                      {overview.goal_visitors ?? 0} {tr('visitors', '转化访客')} · {overview.goal_conversions ?? 0}{' '}
                       {tr('events', '次触发')}
                     </span>
                   ) : (
-                    <DeltaBadge value={overview?.delta_conversion_pts} unit="pt" />
+                    <DeltaBadge value={overview.delta_conversion_pts} unit="pt" />
                   )}
                 </div>
               </div>
-              {(overview?.payments_count ?? 0) === 0 &&
-              (overview?.verified_revenue_usd ?? 0) === 0 &&
-              overview?.gsc_summary?.connected ? (
+              {overview &&
+              !overviewError &&
+              (overview.payments_count ?? 0) === 0 &&
+              (overview.verified_revenue_usd ?? 0) === 0 &&
+              overview.gsc_summary?.connected ? (
                 <div className="p-3.5">
                   <div className="text-[11.5px] text-[var(--ink-muted)]">
                     {tr('Google 28d Exposure', 'Google 28天曝光')}
@@ -819,12 +871,18 @@ export default function SiteObservatoryPage({
                 <div className="p-3.5">
                   <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Net Revenue & RPV', '净营收与 RPV')}</div>
                   <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-human)]">
-                    ${(overview?.verified_revenue_usd ?? overview?.revenue_usd ?? 0).toFixed(0)}
+                    {overview && !overviewError ? (
+                      `$${(overview.verified_revenue_usd ?? overview.revenue_usd ?? 0).toFixed(0)}`
+                    ) : (
+                      <span className="text-[var(--ink-muted)]">—</span>
+                    )}
                   </div>
                   <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
-                    {(overview?.payments_count ?? 0) > 0 ? (
+                    {overviewError || !overview ? (
+                      <span>{overviewError ? tr('Unavailable', '暂无数据') : '—'}</span>
+                    ) : (overview.payments_count ?? 0) > 0 ? (
                       <span className="text-[var(--spec-crawler)]">
-                        ${(overview?.rpv_usd ?? 0).toFixed(2)}/v · {overview?.payments_count} tx
+                        ${(overview.rpv_usd ?? 0).toFixed(2)}/v · {overview.payments_count ?? 0} tx
                       </span>
                     ) : (
                       <button
@@ -841,14 +899,20 @@ export default function SiteObservatoryPage({
               <div className="p-3.5">
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('AI Edge Crawls', 'AI 边缘抓取')}</div>
                 <div className="font-display mt-0.5 text-[1.45rem] font-bold text-[var(--spec-crawler)]">
-                  <AnimatedNumber value={overview?.edge_ai_crawls ?? 0} />
+                  {overview && !overviewError ? (
+                    <AnimatedNumber value={overview.edge_ai_crawls} />
+                  ) : (
+                    <span className="text-[var(--ink-muted)]">—</span>
+                  )}
                 </div>
                 <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
-                  {(overview?.delta_ai_crawls_pct ?? 0) !== 0 ? (
-                    <DeltaBadge value={overview?.delta_ai_crawls_pct} />
+                  {overviewError || !overview ? (
+                    <span>{overviewError ? tr('Unavailable', '暂无数据') : '—'}</span>
+                  ) : (overview.delta_ai_crawls_pct ?? 0) !== 0 ? (
+                    <DeltaBadge value={overview.delta_ai_crawls_pct} />
                   ) : (
                     <span>
-                      {overview?.ai_ref_visits ?? 0} {tr('AI visits', '次 AI 引流')}
+                      {overview.ai_ref_visits} {tr('AI visits', '次 AI 引流')}
                     </span>
                   )}
                 </div>
@@ -857,12 +921,18 @@ export default function SiteObservatoryPage({
                 <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Open JS Errors', '未解决报错')}</div>
                 <div
                   className="font-display mt-0.5 text-[1.45rem] font-bold"
-                  style={{ color: (overview?.open_js_errors ?? 0) > 0 ? 'var(--spec-bot)' : 'var(--ink-primary)' }}
+                  style={{ color: overview && !overviewError && overview.open_js_errors > 0 ? 'var(--spec-bot)' : 'var(--ink-primary)' }}
                 >
-                  <AnimatedNumber value={overview?.open_js_errors ?? 0} format="raw" />
+                  {overview && !overviewError ? (
+                    <AnimatedNumber value={overview.open_js_errors} format="raw" />
+                  ) : (
+                    <span className="text-[var(--ink-muted)]">—</span>
+                  )}
                 </div>
                 <div className="mt-0.5 font-mono text-[10.5px] text-[var(--ink-muted)]">
-                  {(overview?.open_js_errors ?? 0) > 0 ? (
+                  {overviewError || !overview ? (
+                    <span>{overviewError ? tr('Unavailable', '暂无数据') : '—'}</span>
+                  ) : overview.open_js_errors > 0 ? (
                     <button
                       type="button"
                       onClick={() => selectPrimaryTab('ops', 'health')}
@@ -872,7 +942,7 @@ export default function SiteObservatoryPage({
                     </button>
                   ) : (
                     <span>
-                      {tr('Avg dwell', '平均停留')} {formatDuration(overview?.avg_duration_ms ?? 0)}
+                      {tr('Avg dwell', '平均停留')} {formatDuration(overview.avg_duration_ms)}
                     </span>
                   )}
                 </div>
@@ -1010,9 +1080,23 @@ export default function SiteObservatoryPage({
                 </div>
                 <div className="flex-1 overflow-x-auto">
                   {filteredPages.length === 0 ? (
-                    <div className="p-8 text-center text-[13px] text-[var(--ink-muted)]">
-                      {tr('No verified page visits in this window yet.', '当前时间窗口暂无页面访问数据。')}
-                    </div>
+                    pages.length > 0 && pageFilter.trim() ? (
+                      <div className="space-y-2 p-8 text-center text-[13px] text-[var(--ink-muted)]">
+                        <div>
+                          {tr(
+                            `No pages match filter "${pageFilter.trim()}".`,
+                            `当前过滤条件「${pageFilter.trim()}」没有匹配的页面。`
+                          )}
+                        </div>
+                        <button type="button" onClick={() => setPageFilter('')} className="btn-secondary text-[12px]">
+                          {tr('Clear Filter', '清除筛选')}
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="p-8 text-center text-[13px] text-[var(--ink-muted)]">
+                        {tr('No verified page visits in this window yet.', '当前时间窗口暂无页面访问数据。')}
+                      </div>
+                    )
                   ) : (
                     <table className="w-full text-left text-[13px]">
                       <thead className="border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[11px] uppercase tracking-wider text-[var(--ink-muted)]">
@@ -1079,7 +1163,7 @@ export default function SiteObservatoryPage({
                       ))}
                     </select>
                   </div>
-                  <a href={csvExportUrl(siteId, 'sources', period)} className="btn-secondary shrink-0 text-[12px]">
+                  <a href={csvExportUrl(siteId, 'sources', period, dim)} className="btn-secondary shrink-0 text-[12px]">
                     <Download className="h-3.5 w-3.5" />
                     CSV
                   </a>

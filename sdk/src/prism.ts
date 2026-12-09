@@ -47,17 +47,14 @@
   };
 
   let consentGranted = cookieless !== 'always';
-  const lsGet = (k: string) => {
+  const ls = (k: string, v?: string | null) => {
     try {
-      return localStorage.getItem(k);
-    } catch {
-      return null;
-    }
-  };
-  const lsSet = (k: string, v: string) => {
-    try {
-      localStorage.setItem(k, v);
+      const s = localStorage;
+      if (v === null) s.removeItem(k);
+      else if (v !== undefined) s.setItem(k, v);
+      else return s.getItem(k);
     } catch {}
+    return null;
   };
 
   let vid = '';
@@ -70,17 +67,17 @@
       sid = sid || 's-' + uid();
       return;
     }
-    vid = lsGet('_pr_vid') || uid();
-    lsSet('_pr_vid', vid);
+    vid = ls('_pr_vid') || uid();
+    ls('_pr_vid', vid);
     const now = Date.now();
-    const rawS = lsGet('_pr_sid') || '';
+    const rawS = ls('_pr_sid') || '';
     const [oldSid, oldTs] = rawS.split('.');
     if (oldSid && oldTs && now - Number(oldTs) < 1800000) {
       sid = oldSid;
     } else {
       sid = uid();
     }
-    lsSet('_pr_sid', `${sid}.${now}`);
+    ls('_pr_sid', `${sid}.${now}`);
   };
   initIds();
 
@@ -158,6 +155,10 @@
   // Web Vitals
   let lcpMs: number | undefined;
   let clsScore = 0;
+  let clsSupported = false;
+  let clsWinVal = 0;
+  let clsWinStart = 0;
+  let clsWinLast = 0;
   let inpMs: number | undefined;
   if (typeof PerformanceObserver !== 'undefined') {
     try {
@@ -170,9 +171,20 @@
     try {
       new PerformanceObserver((list) => {
         for (const e of list.getEntries() as any[]) {
-          if (!e.hadRecentInput) clsScore += e.value || 0;
+          if (!e.hadRecentInput) {
+            const st = e.startTime || 0;
+            if (clsWinVal > 0 && st - clsWinLast <= 1000 && st - clsWinStart <= 5000) {
+              clsWinVal += e.value || 0;
+            } else {
+              clsWinStart = st;
+              clsWinVal = e.value || 0;
+            }
+            clsWinLast = st;
+            if (clsWinVal > clsScore) clsScore = clsWinVal;
+          }
         }
       }).observe({ type: 'layout-shift', buffered: true });
+      clsSupported = true;
     } catch {}
     try {
       new PerformanceObserver((list) => {
@@ -195,6 +207,7 @@
   };
 
   let curHref = loc.href;
+  let curPath = loc.pathname;
   let curRef = d.referrer || '';
   let visStart = d.visibilityState === 'visible' ? Date.now() : 0;
   let dwellMs = 0;
@@ -232,6 +245,7 @@
       click_id_type,
     };
   };
+  let curAttr = parseAttribution();
 
   const buildPayload = (event: string, extra?: Record<string, any>) => ({
     s: site,
@@ -239,8 +253,8 @@
     vid,
     sid,
     uid: userId || undefined,
-    url: loc.href,
-    path: loc.pathname,
+    url: curHref,
+    path: curPath,
     r: curRef || undefined,
     rel: release,
     sw: screen.width,
@@ -249,12 +263,12 @@
     hi: hadInteraction ? 1 : 0,
     x: collectSignals(),
     ts: Date.now(),
-    ...parseAttribution(),
+    ...curAttr,
     ...extra,
   });
 
   const emitLeave = () => {
-    if (leaveSent || isExcluded(loc.pathname)) return;
+    if (leaveSent || isExcluded(curPath)) return;
     leaveSent = true;
     if (visStart) {
       dwellMs += Date.now() - visStart;
@@ -266,13 +280,15 @@
       sc: maxScroll,
       lcp: lcpMs,
       inp: inpMs,
-      cls: clsScore > 0 ? Number(clsScore.toFixed(4)) : undefined,
+      cls: clsSupported ? Math.round(clsScore * 1e4) / 1e4 : undefined,
     }));
   };
 
   const trackPageview = () => {
-    if (isExcluded(loc.pathname)) return;
     curHref = loc.href;
+    curPath = loc.pathname;
+    curAttr = parseAttribution();
+    if (isExcluded(curPath)) return;
     leaveSent = false;
     dwellMs = 0;
     maxScroll = 0;
@@ -336,12 +352,12 @@
   let errSent = 0;
   let errSeen: Record<string, number> = {};
   try {
-    const saved = JSON.parse(lsGet(ERR_KEY) || '{}');
+    const saved = JSON.parse(ls(ERR_KEY) || '{}');
     if (saved.d === dayStr && saved.s) errSeen = saved.s;
   } catch {}
 
   const reportErr = (msg: string, file?: string, line?: number, col?: number, stack?: string) => {
-    if (n.webdriver || !msg) return;
+    if (n.webdriver || !msg || isExcluded(loc.pathname)) return;
     const m = String(msg).slice(0, 280);
     const f = String(file || '');
     const st = String(stack || '');
@@ -356,7 +372,7 @@
     if (errSeen[key] || errSent >= 3) return;
     errSeen[key] = 1;
     errSent++;
-    lsSet(ERR_KEY, JSON.stringify({ d: dayStr, s: errSeen }));
+    ls(ERR_KEY, JSON.stringify({ d: dayStr, s: errSeen }));
     send('/err', {
       s: site,
       rel: release,
@@ -452,6 +468,12 @@
       send('/in', buildPayload('identify', { p: arg2 && typeof arg2 === 'object' ? arg2 : undefined }));
     } else if (action === 'consent') {
       consentGranted = arg1 === true || arg1 === 'granted';
+      if (!consentGranted) {
+        ls('_pr_vid', null);
+        ls('_pr_sid', null);
+        vid = '';
+        sid = '';
+      }
       initIds();
     } else if (action === '404') {
       send('/in', buildPayload('not_found'));

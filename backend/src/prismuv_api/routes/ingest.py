@@ -106,8 +106,6 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
 
         site = repo.get_site(site_id)
         ag_mode = str(site.get("adguard_mode") or "shadow") if site else "shadow"
-        if ag_mode == "off":
-            ag_mode = "shadow"
         adclient = str(site.get("adclient") or "") if site else ""
 
         proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()

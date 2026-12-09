@@ -106,7 +106,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 
 ## Quick answers
 - Install MCP in Claude Code, Cursor, or Codex CLI: run `npx -y prismuv-mcp` with `PRISMUV_API_URL={b}` and `PRISMUV_TOKEN=prism_live_...` ([Setup Guide]({b}/mcp)).
-- Pricing & seat policy: Self-Hosted Core `$0` (MIT), Cloud Free `$0` (3 sites), Fleet Pro Studio `$19/mo` (25 sites), AutoSite Network `$79/mo` (200 sites) — zero per-seat workspace fees ([pricing.md]({b}/pricing.md)).
+- Pricing policy: Self-Hosted Core `$0` (MIT), Cloud Free `$0` (3 sites), Fleet Pro Studio `$19/mo` (25 sites), AutoSite Network `$79/mo` (200 sites) — single-owner workspaces with scoped API/MCP tokens and zero per-seat fees ([pricing.md]({b}/pricing.md)).
 - No-signup free tools: run instant checks at `{b}/geo-audit`, `{b}/llms-txt-generator`, `{b}/robots-txt-ai-checker`, and `{b}/schema-checker`.
 
 ## Key facts
@@ -415,15 +415,15 @@ Paste this prompt into Cursor / Claude Code / Codex:
         b = _base()
         content = f"""# PrismUV Pricing & AI Quota Tiers
 
-> Machine-readable pricing reference for {b}/. Checked: 2026-12-06.
-> All workspace plans share events and team seats with zero per-seat fees.
+> Machine-readable pricing reference for {b}/. Checked: 2026-12-09.
+> Single-owner workspaces include up to tier site quotas, shared event pools, and scoped API/MCP tokens with zero per-seat charges.
 
 ## Plans
 
-- **Self-Hosted Core — $0**: MIT open-source Docker + PostgreSQL 17 deployment (`https://github.com/derek518/prismuv`). Unlimited sites, unlimited events, full raw data ownership, zero per-seat fees.
+- **Self-Hosted Core — $0**: MIT open-source Docker + PostgreSQL 17 deployment (`https://github.com/derek518/prismuv`). Unlimited sites, unlimited events, full raw data ownership, scoped REST/MCP tokens.
 - **Managed Cloud Free — $0/month**: 3 sites, 100,000 events/month, 20 tracked keywords/site, 5 Google AI Overview checks/month, 30-day retention, 2 webhooks. (ChatGPT Web Search locked on Free.)
-- **Fleet Pro Studio — $19/month**: 25 sites, 2,000,000 events/month, 200 tracked keywords/site, 150 Google AI Overview + 30 ChatGPT Web Search checks/month, 90-day retention, 20 webhooks, zero per-seat fees.
-- **AutoSite Network — $79/month**: 200 sites, 20,000,000 events/month, 2,000 tracked keywords/site, 800 Google AI Overview + 150 ChatGPT Web Search checks/month, 365-day retention, 100 webhooks, AutoSite Hub sync, zero per-seat fees.
+- **Fleet Pro Studio — $19/month**: 25 sites, 2,000,000 events/month, 200 tracked keywords/site, 150 Google AI Overview + 30 ChatGPT Web Search checks/month, 90-day retention, 20 webhooks.
+- **AutoSite Network — $79/month**: 200 sites, 20,000,000 events/month, 2,000 tracked keywords/site, 800 Google AI Overview + 150 ChatGPT Web Search checks/month, 365-day retention, 100 webhooks, AutoSite Hub sync.
 
 ## Free Public Tools (No Login Required)
 - [Live GEO Audit & llms.txt Checker]({b}/geo-audit)

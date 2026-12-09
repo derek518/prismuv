@@ -66,7 +66,7 @@ def refresh_daily_copilot_plans(repo: PrismRepository) -> int:
     if not list_fn:
         return 0
     updated_sites = 0
-    for site in list_fn()[:50]:
+    for site in list_fn():
         site_id = site["site_id"]
         try:
             hp_getter = getattr(repo, "get_homepage_geo_audit", None)
@@ -135,27 +135,32 @@ def check_active_sites_sdk_health(repo: PrismRepository) -> int:
     if not list_fn:
         return 0
     flagged = 0
-    for site in list_fn()[:50]:
+    for site in list_fn():
         domains = site.get("domains") or []
         if not domains:
             continue
         site_id = site["site_id"]
         try:
             check = inspect_site_install(site_id, f"https://{domains[0]}/")
-            if check.get("sdk_fail_open"):
+            is_unhealthy = bool(check.get("sdk_fail_open")) or not bool(check.get("reachable"))
+            if is_unhealthy:
                 flagged += 1
                 task = build_sdk_health_task(site, check)
                 upsert_fn = getattr(repo, "upsert_growth_recommendations", None)
                 if task and upsert_fn:
                     upsert_fn(site_id, [task])
+                ev_type = "sdk_fail_open" if check.get("sdk_fail_open") else "site_unreachable"
+                msg = (
+                    f"[{site_id}] Alert: {check.get('sdk_url') or domains[0]} returned a fail_open stub. "
+                    "Check Worker PRISMUV_UPSTREAM."
+                    if check.get("sdk_fail_open")
+                    else f"[{site_id}] Alert: https://{domains[0]}/ unreachable ({check.get('message') or check.get('status_code') or 'connection error'})."
+                )
                 dispatch_webhooks_for_event(
                     repo,
                     site_id=site_id,
-                    event_type="sdk_fail_open",
-                    message=(
-                        f"[{site_id}] Alert: {check.get('sdk_url') or domains[0]} returned a fail_open stub. "
-                        "Check Worker PRISMUV_UPSTREAM."
-                    ),
+                    event_type=ev_type,
+                    message=msg,
                     extra=check,
                 )
         except Exception:
@@ -188,6 +193,8 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
         repo.ensure_partition_for(next_month)
         purge_fn = getattr(repo, "purge_expired_global_intel_cache", None)
         purged_cache = purge_fn() if callable(purge_fn) else 0
+        retain_fn = getattr(repo, "enforce_data_retention", None)
+        retention_deleted = retain_fn(default_days=settings.raw_retention_days) if callable(retain_fn) else {}
         synced = sync_telemetry_to_autosite_hub(repo, settings)
         kw_checked = refresh_daily_keyword_snapshots(repo)
         gsc_synced = sync_all_gsc_connections(repo, settings)
@@ -207,9 +214,10 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
                 extra=item,
             )
         logger.info(
-            "Daily maintenance completed: clusters=%s purged_cache=%s autosite_synced=%s keywords=%s gsc=%s sdk_alerts=%s autopilot=%s plans=%s",
+            "Daily maintenance completed: clusters=%s purged_cache=%s retention=%s autosite_synced=%s keywords=%s gsc=%s sdk_alerts=%s autopilot=%s plans=%s",
             clusters,
             purged_cache,
+            retention_deleted,
             synced,
             kw_checked,
             gsc_synced,

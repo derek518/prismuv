@@ -43,6 +43,25 @@ def _parse_iso_or_ts(val: Any) -> datetime | None:
         return None
 
 
+def _require_billing_account(user: dict[str, Any], *, write: bool = False) -> None:
+    if user.get("scoped_site_id"):
+        raise HTTPException(status_code=403, detail="Site-scoped API token cannot access account billing")
+    if write and user.get("token_scope") == "read":
+        raise HTTPException(status_code=403, detail="Read-only API token cannot modify billing")
+
+
+def _extract_creem_sub_id(obj: dict[str, Any], event_type: str) -> str | None:
+    sub_raw = obj.get("subscription")
+    sub_id = (
+        str(sub_raw.get("id") or "").strip()
+        if isinstance(sub_raw, dict)
+        else str(sub_raw or obj.get("subscription_id") or "").strip()
+    ) or None
+    if not sub_id and event_type.startswith("subscription."):
+        sub_id = str(obj.get("id") or "").strip() or None
+    return sub_id
+
+
 def create_billing_router(repo: PrismRepository, settings: Settings, require_user) -> APIRouter:
     router = APIRouter(prefix="/v1", tags=["billing"])
 
@@ -82,10 +101,17 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
 
     @router.get("/billing/status")
     def billing_status(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
+        _require_billing_account(user, write=False)
         db_user = repo.get_user_by_id(user["id"]) or user
         plan = (db_user.get("plan") or "free").strip().lower()
         usage = repo.get_user_usage(user["id"])
         period_end = db_user.get("plan_period_end")
+        sub_status = str(db_user.get("subscription_status") or "inactive").strip().lower()
+        has_active_sub = bool(
+            plan in {"pro", "enterprise"}
+            and sub_status in {"active", "trialing", "scheduled_cancel", "past_due", "paused"}
+            and (db_user.get("creem_subscription_id") or db_user.get("stripe_subscription_id"))
+        )
         active_providers = []
         if settings.creem_enabled:
             active_providers.append("creem")
@@ -104,14 +130,19 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
             "plan": plan,
             "role": db_user.get("role") or "user",
             "billing_provider": billing_provider,
-            "subscription_status": db_user.get("subscription_status") or "inactive",
+            "subscription_status": sub_status,
             "plan_period_end": period_end.isoformat() if hasattr(period_end, "isoformat") else period_end,
+            "has_active_subscription": has_active_sub,
             "has_stripe_customer": has_stripe_cust,
             "has_creem_customer": has_creem_cust,
             "has_billing_portal": has_portal,
             "stripe_enabled": settings.stripe_enabled,
             "creem_enabled": settings.creem_enabled,
             "billing_enabled": settings.billing_enabled,
+            "available_plans": {
+                "pro": settings.pro_checkout_ready,
+                "enterprise": settings.enterprise_checkout_ready,
+            },
             "active_providers": active_providers,
             "enforce_quotas": settings.enforce_plan_quotas,
             "limits": get_plan_limits(plan),
@@ -124,22 +155,36 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
         body: CheckoutRequest,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
-        if user.get("token_scope") == "read":
-            raise HTTPException(status_code=403, detail="Read-only API token cannot start billing checkout")
+        _require_billing_account(user, write=True)
+
+        db_user = repo.get_user_by_id(user["id"]) or user
+        cur_plan = str(db_user.get("plan") or "free").strip().lower()
+        cur_status = str(db_user.get("subscription_status") or "inactive").strip().lower()
+        if (
+            cur_plan in {"pro", "enterprise"}
+            and cur_status in {"active", "trialing", "scheduled_cancel", "past_due", "paused"}
+            and (db_user.get("creem_subscription_id") or db_user.get("stripe_subscription_id"))
+        ):
+            raise HTTPException(
+                status_code=409,
+                detail="You already have an active subscription. Open Billing Portal to change or cancel your plan.",
+            )
 
         chosen = body.provider
         if chosen == "auto":
-            if settings.creem_enabled:
+            if settings.creem_enabled and _creem_product_for_plan(body.plan):
+                chosen = "creem"
+            elif settings.stripe_enabled and _stripe_price_for_plan(body.plan):
+                chosen = "stripe"
+            elif settings.creem_enabled:
                 chosen = "creem"
             elif settings.stripe_enabled:
                 chosen = "stripe"
             else:
                 raise HTTPException(
                     status_code=503,
-                    detail="Online billing is not configured yet (set CREEM_API_KEY + CREEM_PRODUCT_* or STRIPE_SECRET_KEY + STRIPE_PRICE_*).",
+                    detail="Online billing is not configured yet (set CREEM_API_KEY + CREEM_WEBHOOK_SECRET + CREEM_PRODUCT_* or STRIPE_*).",
                 )
-
-        db_user = repo.get_user_by_id(user["id"]) or user
         base = settings.public_base_url.rstrip("/")
 
         if chosen == "creem":
@@ -224,8 +269,7 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
 
     @router.post("/billing/portal")
     def create_billing_portal(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
-        if user.get("token_scope") == "read":
-            raise HTTPException(status_code=403, detail="Read-only API token cannot access billing portal")
+        _require_billing_account(user, write=True)
         db_user = repo.get_user_by_id(user["id"]) or user
         provider = str(db_user.get("billing_provider") or "").strip().lower()
         creem_cust = db_user.get("creem_customer_id")
@@ -302,13 +346,7 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
         cust_email = str(cust_raw.get("email") or "").strip().lower() if isinstance(cust_raw, dict) else ""
 
         sub_raw = obj.get("subscription")
-        sub_id = (
-            str(sub_raw.get("id") or "").strip()
-            if isinstance(sub_raw, dict)
-            else str(sub_raw or obj.get("subscription_id") or "").strip()
-        ) or None
-        if not sub_id and event_type.startswith("subscription."):
-            sub_id = str(obj.get("id") or "").strip() or None
+        sub_id = _extract_creem_sub_id(obj, event_type)
 
         prod_raw = obj.get("product")
         product_id = (
@@ -329,7 +367,8 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
             if matched_email:
                 user_id = matched_email["id"]
 
-        if not repo.record_billing_event(f"creem:{event_id}", event_type, user_id, event):
+        dedup_key = f"creem:{event_id}"
+        if not repo.record_billing_event(dedup_key, event_type, user_id, event):
             return {"received": True, "duplicate": True}
 
         if not user_id:
@@ -349,39 +388,80 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
             or obj.get("current_period_end")
         )
 
-        if event_type in {"checkout.completed", "subscription.active", "subscription.paid", "subscription.trialing"}:
-            repo.update_user_billing(
-                user_id,
-                plan=mapped_plan or "pro",
-                billing_provider="creem",
-                creem_customer_id=customer_id,
-                creem_subscription_id=sub_id,
-                subscription_status="trialing" if event_type == "subscription.trialing" else "active",
-                plan_period_end=period_end,
-            )
-        elif event_type in {"subscription.update", "subscription.past_due"}:
-            sub_status = str(obj.get("status") or ("past_due" if event_type == "subscription.past_due" else "active")).strip().lower()
-            if sub_status in {"canceled", "cancelled", "expired"}:
-                mapped_plan = "free"
-            repo.update_user_billing(
-                user_id,
-                plan=mapped_plan,
-                billing_provider="creem",
-                creem_customer_id=customer_id,
-                creem_subscription_id=sub_id,
-                subscription_status=sub_status,
-                plan_period_end=period_end,
-            )
-        elif event_type in {"subscription.canceled", "subscription.cancelled", "subscription.expired"}:
-            repo.update_user_billing(
-                user_id,
-                plan="free",
-                billing_provider="creem",
-                creem_customer_id=customer_id,
-                subscription_status="canceled",
-                clear_subscription=True,
-                plan_period_end=period_end,
-            )
+        try:
+            if event_type in {"checkout.completed", "subscription.active", "subscription.paid", "subscription.trialing"}:
+                repo.update_user_billing(
+                    user_id,
+                    plan=mapped_plan or "pro",
+                    billing_provider="creem",
+                    creem_customer_id=customer_id,
+                    creem_subscription_id=sub_id,
+                    subscription_status="trialing" if event_type == "subscription.trialing" else "active",
+                    plan_period_end=period_end,
+                )
+            elif event_type in {
+                "subscription.update",
+                "subscription.past_due",
+                "subscription.scheduled_cancel",
+                "subscription.paused",
+            }:
+                default_status = (
+                    "past_due"
+                    if event_type == "subscription.past_due"
+                    else "scheduled_cancel"
+                    if event_type == "subscription.scheduled_cancel"
+                    else "paused"
+                    if event_type == "subscription.paused"
+                    else "active"
+                )
+                sub_status = str(obj.get("status") or default_status).strip().lower()
+                if sub_status in {"canceled", "cancelled", "expired"}:
+                    db_user = repo.get_user_by_id(user_id) or {}
+                    cur_creem_sub = str(db_user.get("creem_subscription_id") or "").strip()
+                    if (cur_creem_sub and sub_id and cur_creem_sub != sub_id) or (
+                        db_user.get("billing_provider") == "stripe" and db_user.get("stripe_subscription_id")
+                    ):
+                        return {"received": True, "duplicate": False, "ignored": "stale_subscription"}
+                    repo.update_user_billing(
+                        user_id,
+                        plan="free",
+                        billing_provider="creem",
+                        creem_customer_id=customer_id,
+                        subscription_status="canceled",
+                        clear_creem_subscription=True,
+                        plan_period_end=period_end,
+                    )
+                else:
+                    repo.update_user_billing(
+                        user_id,
+                        plan=mapped_plan,
+                        billing_provider="creem",
+                        creem_customer_id=customer_id,
+                        creem_subscription_id=sub_id,
+                        subscription_status=sub_status,
+                        plan_period_end=period_end,
+                    )
+            elif event_type in {"subscription.canceled", "subscription.cancelled", "subscription.expired"}:
+                db_user = repo.get_user_by_id(user_id) or {}
+                cur_creem_sub = str(db_user.get("creem_subscription_id") or "").strip()
+                if (cur_creem_sub and sub_id and cur_creem_sub != sub_id) or (
+                    db_user.get("billing_provider") == "stripe" and db_user.get("stripe_subscription_id")
+                ):
+                    return {"received": True, "duplicate": False, "ignored": "stale_subscription"}
+                repo.update_user_billing(
+                    user_id,
+                    plan="free",
+                    billing_provider="creem",
+                    creem_customer_id=customer_id,
+                    subscription_status="canceled",
+                    clear_creem_subscription=True,
+                    plan_period_end=period_end,
+                )
+        except Exception:
+            del_fn = getattr(repo, "delete_billing_event", None)
+            if callable(del_fn):
+                del_fn(dedup_key)
+            raise
 
         return {"received": True, "duplicate": False}
 
@@ -419,57 +499,87 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
         if not repo.record_billing_event(event_id, event_type, user_id, event):
             return {"received": True, "duplicate": True}
 
-        if event_type == "checkout.session.completed" and user_id:
-            target_plan = str(metadata.get("target_plan") or "pro").strip().lower()
-            if target_plan not in {"pro", "enterprise"}:
-                target_plan = "pro"
-            sub_id = str(obj.get("subscription") or "").strip() or None
-            repo.update_user_billing(
-                user_id,
-                plan=target_plan,
-                stripe_customer_id=customer_id,
-                stripe_subscription_id=sub_id,
-                subscription_status="active",
-            )
-        elif event_type == "customer.subscription.updated" and user_id:
-            sub_status = str(obj.get("status") or "active").strip().lower()
-            items_data = ((obj.get("items") or {}).get("data")) or []
-            price_id = None
-            if items_data and isinstance(items_data[0], dict):
-                price_id = (items_data[0].get("price") or {}).get("id")
-            mapped_plan = _plan_from_stripe_price(price_id) or str(metadata.get("target_plan") or "").strip().lower() or None
-            if sub_status in {"canceled", "unpaid", "incomplete_expired"}:
-                mapped_plan = "free"
-            elif mapped_plan not in {"pro", "enterprise", "free"}:
-                mapped_plan = None
-            period_end_dt = None
-            if obj.get("current_period_end"):
-                try:
-                    period_end_dt = datetime.fromtimestamp(int(obj["current_period_end"]), tz=timezone.utc)
-                except Exception:
-                    period_end_dt = None
-            repo.update_user_billing(
-                user_id,
-                plan=mapped_plan,
-                stripe_customer_id=customer_id,
-                stripe_subscription_id=str(obj.get("id") or "").strip() or None,
-                subscription_status=sub_status,
-                plan_period_end=period_end_dt,
-            )
-        elif event_type == "customer.subscription.deleted" and user_id:
-            repo.update_user_billing(
-                user_id,
-                plan="free",
-                stripe_customer_id=customer_id,
-                subscription_status="canceled",
-                clear_subscription=True,
-            )
-        elif event_type == "invoice.payment_failed" and user_id:
-            repo.update_user_billing(
-                user_id,
-                stripe_customer_id=customer_id,
-                subscription_status="past_due",
-            )
+        try:
+            if event_type == "checkout.session.completed" and user_id:
+                target_plan = str(metadata.get("target_plan") or "pro").strip().lower()
+                if target_plan not in {"pro", "enterprise"}:
+                    target_plan = "pro"
+                sub_id = str(obj.get("subscription") or "").strip() or None
+                repo.update_user_billing(
+                    user_id,
+                    plan=target_plan,
+                    billing_provider="stripe",
+                    stripe_customer_id=customer_id,
+                    stripe_subscription_id=sub_id,
+                    subscription_status="active",
+                )
+            elif event_type == "customer.subscription.updated" and user_id:
+                sub_status = str(obj.get("status") or "active").strip().lower()
+                if obj.get("cancel_at_period_end") and sub_status == "active":
+                    sub_status = "scheduled_cancel"
+                incoming_sub = str(obj.get("id") or "").strip() or None
+                items_data = ((obj.get("items") or {}).get("data")) or []
+                price_id = None
+                if items_data and isinstance(items_data[0], dict):
+                    price_id = (items_data[0].get("price") or {}).get("id")
+                mapped_plan = _plan_from_stripe_price(price_id) or str(metadata.get("target_plan") or "").strip().lower() or None
+                period_end_dt = _parse_iso_or_ts(obj.get("current_period_end"))
+                if sub_status in {"canceled", "unpaid", "incomplete_expired"}:
+                    db_user = repo.get_user_by_id(user_id) or {}
+                    cur_stripe_sub = str(db_user.get("stripe_subscription_id") or "").strip()
+                    if (cur_stripe_sub and incoming_sub and cur_stripe_sub != incoming_sub) or (
+                        db_user.get("billing_provider") == "creem" and db_user.get("creem_subscription_id")
+                    ):
+                        return {"received": True, "duplicate": False, "ignored": "stale_subscription"}
+                    repo.update_user_billing(
+                        user_id,
+                        plan="free",
+                        billing_provider="stripe",
+                        stripe_customer_id=customer_id,
+                        subscription_status=sub_status,
+                        clear_stripe_subscription=True,
+                        plan_period_end=period_end_dt,
+                    )
+                else:
+                    if mapped_plan not in {"pro", "enterprise", "free"}:
+                        mapped_plan = None
+                    repo.update_user_billing(
+                        user_id,
+                        plan=mapped_plan,
+                        billing_provider="stripe",
+                        stripe_customer_id=customer_id,
+                        stripe_subscription_id=incoming_sub,
+                        subscription_status=sub_status,
+                        plan_period_end=period_end_dt,
+                    )
+            elif event_type == "customer.subscription.deleted" and user_id:
+                incoming_sub = str(obj.get("id") or "").strip() or None
+                db_user = repo.get_user_by_id(user_id) or {}
+                cur_stripe_sub = str(db_user.get("stripe_subscription_id") or "").strip()
+                if (cur_stripe_sub and incoming_sub and cur_stripe_sub != incoming_sub) or (
+                    db_user.get("billing_provider") == "creem" and db_user.get("creem_subscription_id")
+                ):
+                    return {"received": True, "duplicate": False, "ignored": "stale_subscription"}
+                repo.update_user_billing(
+                    user_id,
+                    plan="free",
+                    billing_provider="stripe",
+                    stripe_customer_id=customer_id,
+                    subscription_status="canceled",
+                    clear_stripe_subscription=True,
+                )
+            elif event_type == "invoice.payment_failed" and user_id:
+                repo.update_user_billing(
+                    user_id,
+                    billing_provider="stripe",
+                    stripe_customer_id=customer_id,
+                    subscription_status="past_due",
+                )
+        except Exception:
+            del_fn = getattr(repo, "delete_billing_event", None)
+            if callable(del_fn):
+                del_fn(event_id)
+            raise
 
         return {"received": True, "duplicate": False}
 

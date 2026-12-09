@@ -32,6 +32,17 @@ export async function generateMetadata({
   const domainText = board?.site.domains?.[0] || `${slug}.com`;
   const description = `Live verified 7d analytics & AI crawler board for ${rawName} (${domainText}): clean human UV, optical purity ratio, top pages & OAI/Claude/Perplexity hits.`;
 
+  if (!board) {
+    return {
+      title,
+      description,
+      robots: { index: false, follow: false },
+      alternates: {
+        canonical: `/live/${encodeURIComponent(slug)}`,
+      },
+    };
+  }
+
   return {
     title,
     description,
@@ -93,11 +104,15 @@ export default async function PublicLiveBoardPage({
     ],
   };
 
+  const schemas: Record<string, unknown>[] = board
+    ? [webPageSchema, datasetSchema, breadcrumbSchema]
+    : [webPageSchema, breadcrumbSchema];
+
   return (
     <>
       <JsonLdScripts
         idPrefix="live-board"
-        schemas={[webPageSchema, datasetSchema, breadcrumbSchema]}
+        schemas={schemas}
       />
       <LiveBoardClient slug={slug} initialBoard={board} />
     </>

@@ -48,25 +48,65 @@ def _extract_creem_payment(event: dict[str, Any]) -> dict[str, Any] | None:
         return None
 
     order = obj.get("order") if isinstance(obj.get("order"), dict) else {}
+    order_str = str(obj.get("order") or "").strip() if isinstance(obj.get("order"), str) else ""
     last_tx = obj.get("last_transaction") if isinstance(obj.get("last_transaction"), dict) else {}
-    raw_amount = (
-        order.get("amount_paid")
-        or order.get("amount")
-        or last_tx.get("amount_paid")
-        or last_tx.get("amount")
-        or obj.get("amount_paid")
-        or obj.get("amount")
-        or 0
-    )
+    tx = obj.get("transaction") if isinstance(obj.get("transaction"), dict) else {}
+
+    if is_refund:
+        raw_amount = (
+            obj.get("refund_amount")
+            or obj.get("amount")
+            or order.get("amount_paid")
+            or order.get("amount")
+            or tx.get("amount")
+            or last_tx.get("amount")
+            or 0
+        )
+    else:
+        raw_amount = (
+            order.get("amount_paid")
+            or order.get("amount")
+            or last_tx.get("amount_paid")
+            or last_tx.get("amount")
+            or tx.get("amount_paid")
+            or tx.get("amount")
+            or obj.get("amount_paid")
+            or obj.get("amount")
+            or 0
+        )
     amount_usd = abs(_to_usd(raw_amount))
     if amount_usd <= 0:
         return None
     if is_refund:
         amount_usd = -amount_usd
 
-    order_id = str(order.get("id") or last_tx.get("id") or obj.get("order_id") or obj.get("id") or event_id).strip()
-    dedup_id = f"refund:{order_id}" if is_refund else f"payment:{order_id}"
-    currency = str(order.get("currency") or obj.get("currency") or "USD").upper()[:12]
+    order_id = str(
+        order.get("id")
+        or order_str
+        or last_tx.get("order")
+        or tx.get("order")
+        or obj.get("order_id")
+        or obj.get("checkout_id")
+        or last_tx.get("id")
+        or obj.get("id")
+        or event_id
+    ).strip()
+    if is_refund:
+        refund_id = str(obj.get("id") or "").strip()
+        if refund_id and refund_id != order_id:
+            dedup_id = f"refund:{refund_id}"
+        else:
+            dedup_id = f"refund:{order_id}:{event_id}"
+    else:
+        dedup_id = f"payment:{order_id}"
+    currency = str(
+        (obj.get("refund_currency") if is_refund else None)
+        or order.get("currency")
+        or last_tx.get("currency")
+        or tx.get("currency")
+        or obj.get("currency")
+        or "USD"
+    ).upper()[:12]
 
     meta = obj.get("metadata") if isinstance(obj.get("metadata"), dict) else {}
     visitor_id = str(
@@ -281,8 +321,9 @@ def create_revenue_router(
         return {
             "received": True,
             "duplicate": not inserted,
-            "attributed": bool(parsed["visitor_id"]),
+            "attributed": bool(attribution.get("attributed", bool(parsed["visitor_id"]))),
             "amount_usd": parsed["amount_usd"],
+            "currency": parsed["currency"],
         }
 
     return router

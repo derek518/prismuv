@@ -158,6 +158,12 @@ def create_app(
     @app.get("/health")
     def health() -> dict[str, object]:
         ok = db_repo.health_check()
-        return {"status": "ok" if ok else "degraded", "service": "prismuv-api"}
+        b_stats = batcher.stats() if hasattr(batcher, "stats") else {}
+        degraded = (not ok) or bool(b_stats.get("consecutive_failures") and b_stats.get("pending"))
+        return {
+            "status": "degraded" if degraded else "ok",
+            "service": "prismuv-api",
+            "batcher": b_stats,
+        }
 
     return app

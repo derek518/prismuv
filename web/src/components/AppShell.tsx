@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
@@ -24,6 +24,7 @@ import { CommandPalette } from '@/components/CommandPalette';
 import { useTheme } from '@/components/ThemeProvider';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch } from '@/lib/api';
+import { useDialogFocus } from '@/lib/useDialogFocus';
 import type { SiteConfig, UserProfile } from '@/lib/types';
 
 export type SiteNavGroup = 'analytics' | 'geo' | 'ops';
@@ -80,6 +81,9 @@ export function AppShell({
   const { lang, toggleLang, tr } = useI18n();
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const mobileDrawerRef = useRef<HTMLDivElement>(null);
+
+  useDialogFocus(mobileOpen, mobileDrawerRef, () => setMobileOpen(false), true);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -373,14 +377,12 @@ export function AppShell({
       {/* Mobile Drawer */}
       {mobileOpen && (
         <div
+          ref={mobileDrawerRef}
           role="dialog"
           aria-modal="true"
           aria-label={tr('Navigation menu', '导航菜单')}
           className="fixed inset-0 z-50 flex bg-black/60 lg:hidden"
           onClick={() => setMobileOpen(false)}
-          onKeyDown={(e) => {
-            if (e.key === 'Escape') setMobileOpen(false);
-          }}
         >
           <div className="relative h-full w-72" onClick={(e) => e.stopPropagation()}>
             {renderRailContent(true)}

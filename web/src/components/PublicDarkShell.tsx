@@ -1,8 +1,8 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, ChevronDown, Languages } from 'lucide-react';
+import { ArrowRight, ChevronDown, Languages, Menu, X } from 'lucide-react';
 import { PrismMark } from '@/components/PrismMark';
 import { useI18n } from '@/components/I18nProvider';
 
@@ -68,6 +68,7 @@ export function PublicDarkShell({
   children: React.ReactNode;
 }) {
   const { lang, toggleLang, tr } = useI18n();
+  const [mobileOpen, setMobileOpen] = useState(false);
 
   const navItems = [
     { href: '/', label: tr('Home', '首页') },
@@ -115,6 +116,15 @@ export function PublicDarkShell({
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-expanded={mobileOpen}
+              aria-label={tr('Open navigation menu', '打开站点导航')}
+              className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 px-2.5 text-[#EBF4F3] hover:bg-white/10 lg:hidden"
+            >
+              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
+            <button
+              type="button"
               onClick={toggleLang}
               className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[12.5px] font-medium text-[#EBF4F3] hover:bg-white/10"
             >
@@ -123,7 +133,7 @@ export function PublicDarkShell({
             </button>
             <Link
               href="/app/sites/new"
-              onClick={() => trackPublicEvent('pricing_cta_clicked', { source: ctaSource, tier: 'header_signup' })}
+              onClick={() => trackPublicEvent('public_cta_clicked', { source: ctaSource, tier: 'header_signup' })}
               className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#10F5A0] px-4 py-1.5 text-[12.5px] font-bold text-[#031510] hover:opacity-90"
             >
               {tr('Try Free', '免费试用')}
@@ -131,6 +141,27 @@ export function PublicDarkShell({
             </Link>
           </div>
         </div>
+        {mobileOpen && (
+          <nav
+            aria-label={tr('Mobile navigation', '移动端导航')}
+            className="mx-auto grid max-w-6xl grid-cols-2 gap-1.5 border-t border-[#14253B] px-4 py-3 text-[13px] font-medium text-[#C8DDE0] sm:px-6 lg:hidden"
+          >
+            {navItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setMobileOpen(false)}
+                className={`inline-flex min-h-[38px] items-center rounded-md px-2.5 py-1.5 ${
+                  activePath === item.href || (item.href !== '/' && activePath.startsWith(`${item.href}/`))
+                    ? 'bg-white/10 font-semibold text-[#10F5A0]'
+                    : 'hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                {item.label}
+              </Link>
+            ))}
+          </nav>
+        )}
       </header>
 
       <main id="main-content" className="mx-auto max-w-6xl space-y-14 px-4 py-10 sm:px-6 sm:py-12">{children}</main>
