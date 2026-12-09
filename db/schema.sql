@@ -624,6 +624,20 @@ CREATE TABLE IF NOT EXISTS ai_citation_runs (
     checked_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+-- 18. Global Cross-Site Search Volume, SERP & AI Citation Cache
+CREATE TABLE IF NOT EXISTS global_intel_cache (
+    cache_kind TEXT NOT NULL,
+    cache_key TEXT NOT NULL,
+    payload JSONB NOT NULL DEFAULT '{}'::jsonb,
+    provider TEXT NOT NULL DEFAULT '',
+    fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL,
+    hit_count INT NOT NULL DEFAULT 0,
+    PRIMARY KEY (cache_kind, cache_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_global_intel_cache_expires ON global_intel_cache(expires_at);
+
 CREATE INDEX IF NOT EXISTS idx_ai_citation_runs_site_ts ON ai_citation_runs(site_id, checked_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_citation_runs_monitor ON ai_citation_runs(monitor_id, checked_at DESC);
 

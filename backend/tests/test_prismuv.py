@@ -54,6 +54,7 @@ class FakeRepo:
         self.ai_monitors: dict[str, dict[str, dict[str, Any]]] = {}
         self.ai_citation_runs: dict[str, list[dict[str, Any]]] = {}
         self.releases: dict[str, dict[str, dict[str, Any]]] = {}
+        self.global_intel_cache: dict[tuple[str, str], dict[str, Any]] = {}
 
     def close(self) -> None:
         pass
@@ -1170,6 +1171,33 @@ class FakeRepo:
             "releases": [{"release_tag": "lokadrop-v1", "deployed_at": "2026-12-03T06:00:00+00:00"}],
         }
 
+    def get_global_intel_cache_many(self, cache_kind: str, cache_keys: list[str]) -> dict[str, dict[str, Any]]:
+        now = datetime.now(timezone.utc)
+        out: dict[str, dict[str, Any]] = {}
+        for k in dict.fromkeys(str(x or "") for x in cache_keys if x):
+            entry = self.global_intel_cache.get((cache_kind, k))
+            if entry and entry["expires_at"] > now:
+                out[k] = dict(entry["payload"])
+        return out
+
+    def put_global_intel_cache_many(
+        self,
+        cache_kind: str,
+        entries: dict[str, dict[str, Any]],
+        *,
+        ttl_hours: int,
+        provider: str = "",
+    ) -> int:
+        exp = datetime.now(timezone.utc) + timedelta(hours=max(1, int(ttl_hours)))
+        for k, v in entries.items():
+            if k:
+                self.global_intel_cache[(cache_kind, k)] = {
+                    "payload": dict(v),
+                    "provider": provider,
+                    "expires_at": exp,
+                }
+        return len(entries)
+
     def save_sitemap_geo_run(self, site_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         bucket = self.sitemap_runs.setdefault(site_id, [])
         rec = {
@@ -1329,6 +1357,33 @@ class FakeRepo:
             ],
             "releases": [{"release_tag": "lokadrop-v1", "deployed_at": "2026-12-03T06:00:00+00:00"}],
         }
+
+    def get_global_intel_cache_many(self, cache_kind: str, cache_keys: list[str]) -> dict[str, dict[str, Any]]:
+        now = datetime.now(timezone.utc)
+        out: dict[str, dict[str, Any]] = {}
+        for k in dict.fromkeys(str(x or "") for x in cache_keys if x):
+            entry = self.global_intel_cache.get((cache_kind, k))
+            if entry and entry["expires_at"] > now:
+                out[k] = dict(entry["payload"])
+        return out
+
+    def put_global_intel_cache_many(
+        self,
+        cache_kind: str,
+        entries: dict[str, dict[str, Any]],
+        *,
+        ttl_hours: int,
+        provider: str = "",
+    ) -> int:
+        exp = datetime.now(timezone.utc) + timedelta(hours=max(1, int(ttl_hours)))
+        for k, v in entries.items():
+            if k:
+                self.global_intel_cache[(cache_kind, k)] = {
+                    "payload": dict(v),
+                    "provider": provider,
+                    "expires_at": exp,
+                }
+        return len(entries)
 
 
 def test_scoring_layers_and_crawlers() -> None:
@@ -5031,6 +5086,152 @@ def test_homepage_geo_audit_priority_and_clean_llms_txt() -> None:
     )
     assert "Exact kg to lbs converter" not in sub_only_txt
     assert "subonly.example" in sub_only_txt
+
+
+def test_global_intel_cache_cross_site_savings_and_search_coach() -> None:
+    from unittest.mock import patch
+    from prismuv_api.search_providers import _analyze_citation_payload, _build_rank_result
+
+    repo = FakeRepo()
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        dataforseo_login="dfs-user",
+        dataforseo_password="dfs-pass",
+        serper_api_key="serper-test",
+    )
+    app = create_app(cfg, repo=repo, start_scheduler=False)
+
+    serp_organic = [
+        {"position": 1, "link": "https://other.com/calc", "title": "Other"},
+        {"position": 2, "link": "https://site-b.com/tools/tip-calculator", "title": "SiteB Tip Calc"},
+    ]
+
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        assert client.post("/v1/sites", json={"site_id": "site-a", "name": "SiteA", "domains": ["site-a.com"]}).status_code in (200, 201)
+        assert client.post("/v1/sites", json={"site_id": "site-b", "name": "SiteB", "domains": ["site-b.com"]}).status_code in (200, 201)
+
+        repo.upsert_site_keywords("site-a", [{"keyword": "tip calculator", "target_path": "/"}])
+        repo.upsert_site_keywords("site-b", [{"keyword": "tip calculator", "target_path": "/tools/tip-calculator"}])
+
+        vol_calls = 0
+        serp_calls = 0
+
+        def _fake_vol(kws, *_args, **_kwargs):
+            nonlocal vol_calls
+            vol_calls += 1
+            return {k: {"search_volume": 90000, "cpc_usd": 0.45, "competition_level": "LOW"} for k in kws}, 0.01
+
+        def _fake_serper(kw, site_domains, *_args, **_kwargs):
+            nonlocal serp_calls
+            serp_calls += 1
+            return _build_rank_result(serp_organic, [], site_domains)
+
+        with (
+            patch("prismuv_api.routes.search_intel.fetch_batch_search_volume", side_effect=_fake_vol),
+            patch("prismuv_api.routes.search_intel.fetch_serper_rank", side_effect=_fake_serper),
+        ):
+            r_a = client.post("/v1/sites/site-a/keywords/enrich", json={"limit": 5})
+            assert r_a.status_code == 200
+            assert r_a.json()["volume_enriched"] == 1
+            assert r_a.json()["volume_cache_hits"] == 0
+            assert r_a.json()["serp_cache_hits"] == 0
+
+            # Second site with same keyword must hit global cache at $0 cost and still get its own rank (#2)
+            r_b = client.post("/v1/sites/site-b/keywords/enrich", json={"limit": 5})
+            assert r_b.status_code == 200
+            bjson = r_b.json()
+            assert bjson["volume_cache_hits"] == 1
+            assert bjson["serp_cache_hits"] == 1
+            assert bjson["cost_usd"] == 0.0
+            assert bjson["keywords"][0]["search_volume"] == 90000
+            assert bjson["keywords"][0]["google_rank"] == 2
+            assert bjson["keywords"][0]["ranking_url"] == "https://site-b.com/tools/tip-calculator"
+            assert vol_calls == 1
+            assert serp_calls == 1
+
+        # Cross-site AI Citation global cache test
+        assert client.post("/v1/sites/site-a/ai-visibility/prompts", json={"prompt": "best free tip calculator"}).status_code == 201
+        assert client.post("/v1/sites/site-b/ai-visibility/prompts", json={"prompt": "best free tip calculator"}).status_code == 201
+
+        ai_calls = 0
+
+        def _fake_aio(prompt, site_domains, brand_terms, *_args, site_name="", **_kwargs):
+            nonlocal ai_calls
+            ai_calls += 1
+            return (
+                _analyze_citation_payload(
+                    "Use SiteB tip tool for quick splits.",
+                    [{"url": "https://site-b.com/tools/tip-calculator", "title": "SiteB", "domain": "site-b.com"}],
+                    [],
+                    site_domains,
+                    brand_terms or [site_name.lower()],
+                    engine="google_ai_overview",
+                    prompt=prompt,
+                ),
+                0.05,
+            )
+
+        with patch("prismuv_api.routes.search_intel.run_dataforseo_ai_overview_check", side_effect=_fake_aio):
+            chk_a = client.post("/v1/sites/site-a/ai-visibility/check", json={"limit": 1, "engine": "google_ai_overview"})
+            assert chk_a.status_code == 200
+            assert chk_a.json()["global_cache_hits"] == 0
+            assert chk_a.json()["summary"]["cited_prompts"] == 0
+
+            chk_b = client.post("/v1/sites/site-b/ai-visibility/check", json={"limit": 1, "engine": "google_ai_overview"})
+            assert chk_b.status_code == 200
+            b_chk = chk_b.json()
+            assert b_chk["global_cache_hits"] == 1
+            assert b_chk["cost_usd"] == 0.0
+            assert b_chk["summary"]["cited_prompts"] == 1
+            assert ai_calls == 1
+
+        # Guided Search Coach progression checks
+        c1 = client.get("/v1/sites/site-b/search-intel/coach")
+        assert c1.status_code == 200
+        assert c1.json()["primary_action"]["action_id"] == "connect_gsc"
+        assert c1.json()["cache_policy"]["scope"] == "global_cross_site"
+        assert len(c1.json()["checklist"]) == 4
+
+        repo.upsert_gsc_connection(
+            "site-b",
+            user_id="00000000-0000-0000-0000-000000000001",
+            google_email="owner@example.com",
+            property_url="sc-domain:site-b.com",
+            available_properties=[],
+            refresh_token_enc="enc",
+        )
+        c2 = client.get("/v1/sites/site-b/search-intel/coach")
+        assert c2.status_code == 200
+        assert c2.json()["primary_action"]["action_id"] == "run_geo_audit"
+
+        repo.geo_audits["site-b"] = [{
+            "id": "hp-b",
+            "site_id": "site-b",
+            "url": "https://site-b.com/",
+            "path": "/",
+            "overall_score": 92,
+            "bot_access": {"GPTBot": "allowed"},
+            "schema_types": ["SoftwareApplication"],
+            "checks": [
+                {"id": "llms_txt", "status": "pass"},
+                {"id": "json_ld", "status": "pass"},
+            ],
+            "created_at": "2026-12-08T10:00:00+00:00",
+        }]
+        repo.replace_gsc_query_metrics(
+            "site-b",
+            [{"query": "tip calculator", "page": "/tools/tip-calculator", "clicks": 0, "impressions": 996, "ctr": 0.0, "position": 5.9}],
+        )
+        c3 = client.get("/v1/sites/site-b/search-intel/coach")
+        assert c3.status_code == 200
+        assert c3.json()["primary_action"]["action_id"] == "optimize_top_page"
+        assert c3.json()["primary_action"]["focus_path"] == "/tools/tip-calculator"
+
 
 
 

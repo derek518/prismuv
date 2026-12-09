@@ -5218,3 +5218,81 @@ class PrismRepository:
                 for r in recent_rows
             ],
         }
+
+    # ---------------- Global Cross-Site Search & AI Intelligence Cache ----------------
+
+    def get_global_intel_cache_many(
+        self,
+        cache_kind: str,
+        cache_keys: list[str],
+    ) -> dict[str, dict[str, Any]]:
+        clean_keys = list(dict.fromkeys(str(k or "") for k in cache_keys if k))
+        if not clean_keys:
+            return {}
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT cache_key, payload, provider, fetched_at
+                FROM global_intel_cache
+                WHERE cache_kind = %s AND cache_key = ANY(%s) AND expires_at > NOW()
+                """,
+                (cache_kind, clean_keys),
+            ).fetchall()
+            if rows:
+                hit_keys = [r["cache_key"] for r in rows]
+                conn.execute(
+                    """
+                    UPDATE global_intel_cache
+                    SET hit_count = hit_count + 1
+                    WHERE cache_kind = %s AND cache_key = ANY(%s)
+                    """,
+                    (cache_kind, hit_keys),
+                )
+                conn.commit()
+        return {
+            r["cache_key"]: self._decode_json_val(r.get("payload"), {})
+            for r in rows
+        }
+
+    def put_global_intel_cache_many(
+        self,
+        cache_kind: str,
+        entries: dict[str, dict[str, Any]],
+        *,
+        ttl_hours: int,
+        provider: str = "",
+    ) -> int:
+        if not entries:
+            return 0
+        safe_ttl = max(1, min(24 * 90, int(ttl_hours)))
+        params = [
+            (
+                cache_kind,
+                str(k),
+                json.dumps(v or {}),
+                provider[:60],
+                str(safe_ttl),
+            )
+            for k, v in entries.items()
+            if k
+        ]
+        if not params:
+            return 0
+        with self.pool.connection() as conn:
+            with conn.cursor() as cur:
+                cur.executemany(
+                    """
+                    INSERT INTO global_intel_cache (
+                        cache_kind, cache_key, payload, provider, fetched_at, expires_at, hit_count
+                    )
+                    VALUES (%s, %s, %s::jsonb, %s, NOW(), NOW() + (%s || ' hours')::interval, 0)
+                    ON CONFLICT (cache_kind, cache_key) DO UPDATE SET
+                        payload = EXCLUDED.payload,
+                        provider = EXCLUDED.provider,
+                        fetched_at = NOW(),
+                        expires_at = EXCLUDED.expires_at
+                    """,
+                    params,
+                )
+            conn.commit()
+        return len(params)

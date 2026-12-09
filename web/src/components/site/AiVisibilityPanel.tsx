@@ -96,6 +96,7 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
       const res = await apiFetch<{
         checked: number;
         cached_skipped?: number;
+        global_cache_hits?: number;
         cost_usd?: number;
         summary: AiVisibilitySummaryResponse;
       }>(
@@ -112,7 +113,11 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
       );
       setSummary(res.summary);
       const cached = res.cached_skipped || 0;
+      const gHits = res.global_cache_hits || 0;
       const costSuffix = res.cost_usd && res.cost_usd > 0 ? ` ($${res.cost_usd.toFixed(4)})` : '';
+      const globalNote = gHits > 0
+        ? tr(` (${gHits} matched 24h global cross-site cache at $0 cost)`, `（其中 ${gHits} 条直接命中 24h 全平台共享缓存，$0 零扣费）`)
+        : '';
       if (res.checked === 0 && cached > 0) {
         setNotice(
           tr(
@@ -123,15 +128,15 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
       } else if (cached > 0) {
         setNotice(
           tr(
-            `Ran ${res.checked} live AI Answer check(s)${costSuffix} (${cached} cached within 24h skipped).`,
-            `已完成 ${res.checked} 次实时 AI 引用检测${costSuffix}（自动跳过 ${cached} 条 24h 缓存词）。`
+            `Ran ${res.checked} live AI Answer check(s)${costSuffix}${globalNote} (${cached} site-cached skipped).`,
+            `已完成 ${res.checked} 次 AI 引用检测${costSuffix}${globalNote}（跳过 ${cached} 条本站点 24h 缓存词）。`
           )
         );
       } else {
         setNotice(
           tr(
-            `Ran ${res.checked} live AI Answer & citation check(s)${costSuffix}.`,
-            `已完成 ${res.checked} 次实时 AI 回答引用检测与竞品源抓取${costSuffix}。`
+            `Ran ${res.checked} live AI Answer & citation check(s)${costSuffix}${globalNote}.`,
+            `已完成 ${res.checked} 次 AI 回答引用检测与竞品源抓取${costSuffix}${globalNote}。`
           )
         );
       }
@@ -262,6 +267,14 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
             {summary ? `${summary.ai_ref_conversions_30d} ${tr('conversions', '转化')}` : ''}
           </div>
         </div>
+      </div>
+
+      {/* Cadence & Global Cache Rule Hint */}
+      <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)]/60 px-3.5 py-2 text-[12px] text-[var(--ink-secondary)]">
+        {tr(
+          'When to run: Once every 2 weeks is plenty (no need to run daily). 24h global cross-site cache is ON—shared prompt hits cost $0 and burn zero quota.',
+          '傻瓜节奏：每 2 周点 1 次「立即探测」复盘即可（不用天天点）· 已开启 24h 全平台共享缓存，相同问题命中 $0 零扣费。'
+        )}
       </div>
 
       {/* Toolbar */}

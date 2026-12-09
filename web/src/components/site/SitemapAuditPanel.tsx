@@ -130,6 +130,12 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
               '递归解析 sitemap.xml 并发巡检内页，按 SSR 正文厚度、JSON-LD 结构化数据、跨页重复 Title/Meta 找出整站短板，并支撑一键生成 llms-full.txt。'
             )}
           </p>
+          <p className="mt-1 text-[11.5px] font-medium text-[var(--spec-human)]">
+            {tr(
+              'When to use: Run after shipping new pages or batch-editing titles/FAQs, then click Push to IndexNow (100% free).',
+              '傻瓜节奏：发版上新页或批量改完标题 / FAQ 后，点「扫描全站 Sitemap」+「推送 IndexNow」通知搜索引擎重抓即可（完全免费）。'
+            )}
+          </p>
         </div>
         {activeRun && (
           <div className="text-right">

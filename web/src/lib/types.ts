@@ -867,10 +867,48 @@ export interface AiVisibilitySummaryResponse {
     ai_spend_today_usd: number;
     daily_ai_usd_cap: number;
     cache_ttl_hours: number;
+    global_cache_enabled?: boolean;
   };
   top_competitors: AiCitationDomainStat[];
   top_third_party_sources: AiCitationDomainStat[];
   prompts: AiPromptMonitorRow[];
+}
+
+export interface SearchCoachAction {
+  action_id: string;
+  target_tab: 'keywords' | 'ai' | 'geo';
+  focus_path: string;
+  focus_bucket: '' | 'opportunities' | 'low_fit' | 'all';
+  cost_label: 'free' | 'quota_cached';
+  est_minutes: number;
+  title_en: string;
+  title_zh: string;
+  reason_en: string;
+  reason_zh: string;
+  cta_en: string;
+  cta_zh: string;
+}
+
+export interface SearchCoachStep {
+  step_id: string;
+  target_tab: 'keywords' | 'ai' | 'geo';
+  status: 'done' | 'recommended' | 'todo';
+  label_en: string;
+  label_zh: string;
+  metric_en: string;
+  metric_zh: string;
+}
+
+export interface SearchCoachResponse {
+  site_id: string;
+  primary_action: SearchCoachAction;
+  checklist: SearchCoachStep[];
+  cache_policy: {
+    scope: string;
+    volume_ttl_days: number;
+    serp_ttl_hours: number;
+    ai_citation_ttl_hours: number;
+  };
 }
 
 export interface GrowthRefreshResponse {

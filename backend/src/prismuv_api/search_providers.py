@@ -298,7 +298,22 @@ def _build_rank_result(
         "ranking_path": ranking_path,
         "top_competitors": competitors,
         "paa_questions": paa_entries[:6],
+        "_raw_cache": {
+            "organic": organic_entries[:20],
+            "paa_questions": paa_entries[:6],
+        },
     }
+
+
+def analyze_cached_serp_for_site(
+    raw_cache: dict[str, Any],
+    site_domains: list[str],
+) -> dict[str, Any]:
+    return _build_rank_result(
+        list(raw_cache.get("organic") or []),
+        list(raw_cache.get("paa_questions") or []),
+        site_domains,
+    )
 
 
 def fetch_serper_rank(
@@ -840,7 +855,36 @@ def _analyze_citation_payload(
         "competitor_domains": competitor_domains[:8],
         "third_party_sources": third_party_sources[:8],
         "answer_excerpt": excerpt,
+        "_raw_cache": {
+            "ai_text": ai_text[:4000],
+            "cited_sources": cited_sources[:15],
+            "organic_items": organic_items[:10],
+        },
     }
+
+
+def reanalyze_cached_ai_citation(
+    raw_cache: dict[str, Any],
+    site_domains: list[str],
+    brand_terms: list[str],
+    *,
+    site_name: str = "",
+    engine: str,
+    prompt: str,
+) -> dict[str, Any]:
+    terms = _normalize_brand_terms(site_domains, brand_terms, site_name=site_name)
+    parsed = _analyze_citation_payload(
+        str(raw_cache.get("ai_text") or ""),
+        list(raw_cache.get("cited_sources") or []),
+        list(raw_cache.get("organic_items") or []),
+        site_domains,
+        terms,
+        engine=engine,
+        prompt=prompt,
+    )
+    if engine == "chatgpt_web_search":
+        parsed["organic_rank"] = None
+    return parsed
 
 
 def run_serper_ai_citation_check(

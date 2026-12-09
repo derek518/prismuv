@@ -42,6 +42,9 @@ import type {
 interface SiteKeywordsTabProps {
   site: SiteConfig;
   period: PeriodKey;
+  focusPath?: string;
+  focusBucketOverride?: 'opportunities' | 'low_fit' | 'all' | '';
+  focusNonce?: number;
   onTasksUpdated?: (openCount: number, tasks?: GrowthTaskRow[]) => void;
   onOpenActions?: () => void;
 }
@@ -112,7 +115,15 @@ function buildQueryAiPrompt(host: string, q: GscQueryRow): string {
   return `Optimize ${host}${pagePath} for Google Search Console query "${q.query}" (currently ranked #${q.position} with ${q.impressions} impressions and ${q.ctr_pct}% CTR): refine <title> for higher CTR, cover "${q.query}" cleanly in H1/H2, add 2 concise FAQs with FAQPage JSON-LD, and link to it from the homepage or parent category page.`;
 }
 
-export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }: SiteKeywordsTabProps) {
+export function SiteKeywordsTab({
+  site,
+  period,
+  focusPath,
+  focusBucketOverride,
+  focusNonce = 0,
+  onTasksUpdated,
+  onOpenActions,
+}: SiteKeywordsTabProps) {
   const { lang, tr } = useI18n();
   const host = (site.domains?.[0] || site.site_id).replace(/^https?:\/\//, '').split('/')[0];
 
@@ -283,16 +294,23 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
     setBusyAction('enrich');
     setKwNotice('');
     try {
-      const res = await apiFetch<{ volume_enriched: number; serp_checked: number; keywords: SiteKeywordRow[] }>(
+      const res = await apiFetch<{
+        volume_enriched: number;
+        serp_checked: number;
+        volume_cache_hits?: number;
+        serp_cache_hits?: number;
+        keywords: SiteKeywordRow[];
+      }>(
         `/v1/sites/${site.site_id}/keywords/enrich`,
         { method: 'POST', body: JSON.stringify({ limit: 10, country: 'US' }) }
       );
       setKeywords(res.keywords || []);
       await loadKeywordsState();
+      const cacheCount = (res.volume_cache_hits || 0) + (res.serp_cache_hits || 0);
       setKwNotice(
         tr(
-          `Updated ${res.volume_enriched} search volumes & ${res.serp_checked} live Google ranks.`,
-          `已查询并补全 ${res.volume_enriched} 个词的月搜索量与单价，并检测 ${res.serp_checked} 个 Google 当前排名。`
+          `Updated ${res.volume_enriched} search volumes & ${res.serp_checked} live Google ranks${cacheCount > 0 ? ` (${cacheCount} global cache hit(s) · $0)` : ''}.`,
+          `已查询并补全 ${res.volume_enriched} 个词的月搜索量与单价，并检测 ${res.serp_checked} 个 Google 当前排名${cacheCount > 0 ? `（命中 ${cacheCount} 次全局缓存，$0 零扣费）` : ''}。`
         )
       );
     } catch (err: unknown) {
@@ -585,6 +603,26 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
       });
   }, [opportunityQueries]);
 
+  useEffect(() => {
+    if (!focusNonce) return;
+    if (focusBucketOverride === 'low_fit') {
+      setFocusBucket('low_fit');
+      return;
+    }
+    if (focusPath && pageOpportunityGroups.length > 0) {
+      const idx = pageOpportunityGroups.findIndex((g) => g.path === focusPath);
+      if (idx >= 0) {
+        if (idx >= 10) setShowAllOppPages(true);
+        setFocusBucket('opportunities');
+        setOppViewMode('by_page');
+        setExpandedRowKey(`page:${focusPath}`);
+        requestAnimationFrame(() => {
+          document.getElementById(`opp-row-${focusPath}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        });
+      }
+    }
+  }, [focusNonce, focusPath, focusBucketOverride, pageOpportunityGroups]);
+
   // Low-fit pages requiring topical Title/H1/Schema alignment (<70 match score), worst first
   const lowFitKeywords = useMemo(() => {
     const qLower = searchTerm.trim().toLowerCase();
@@ -726,11 +764,18 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                     type="button"
                     disabled={!!busyAction || keywords.length === 0}
                     onClick={enrichKeywords}
-                    className="flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-[var(--bg-inset)] disabled:opacity-45"
+                    className="flex w-full items-start justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-[var(--bg-inset)] disabled:opacity-45"
                   >
-                    <span className="flex items-center gap-2 font-medium text-[var(--ink-primary)]">
-                      <Search className="h-3.5 w-3.5 text-[var(--spec-crawler)]" />
-                      {tr('Fetch Vol, CPC & Live Rank', '查搜索量、单价与实时排名')}
+                    <span className="flex items-start gap-2">
+                      <Search className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--spec-crawler)]" />
+                      <span>
+                        <span className="block font-medium text-[var(--ink-primary)]">
+                          {tr('Fetch Vol, CPC & Live Rank', '查搜索量、单价与实时排名')}
+                        </span>
+                        <span className="block text-[10.5px] text-[var(--ink-muted)]">
+                          {tr('Use once after adding words · 30d global cache = $0', '新加词时点 1 次 · 30天全局缓存命中 $0')}
+                        </span>
+                      </span>
                     </span>
                     {intelStatus && (
                       <span className="font-mono text-[10.5px] text-[var(--ink-muted)]">
@@ -742,19 +787,33 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                     type="button"
                     disabled={!!busyAction}
                     onClick={pullRankedKeywords}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-45"
+                    className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-[var(--bg-inset)] disabled:opacity-45"
                   >
-                    <Globe2 className="h-3.5 w-3.5 text-[var(--spec-human)]" />
-                    {tr('Import Ranked Domain Terms', '扫描全站已进入前100词')}
+                    <Globe2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--spec-human)]" />
+                    <span>
+                      <span className="block font-medium text-[var(--ink-primary)]">
+                        {tr('Import Ranked Domain Terms', '扫描全站已进入前100词')}
+                      </span>
+                      <span className="block text-[10.5px] text-[var(--ink-muted)]">
+                        {tr('Run monthly once domain is 2+ weeks old', '域名上线满 2 周后每月点 1 次')}
+                      </span>
+                    </span>
                   </button>
                   <button
                     type="button"
                     disabled={!!busyAction}
                     onClick={discoverKeywords}
-                    className="flex w-full items-center gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] font-medium text-[var(--ink-primary)] hover:bg-[var(--bg-inset)] disabled:opacity-45"
+                    className="flex w-full items-start gap-2 rounded-lg px-2.5 py-2 text-left text-[12px] hover:bg-[var(--bg-inset)] disabled:opacity-45"
                   >
-                    <Bot className="h-3.5 w-3.5 text-[var(--spec-crawler)]" />
-                    {tr('Extract Keywords From Pages', '从网页 HTML 提取候选词')}
+                    <Bot className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--spec-crawler)]" />
+                    <span>
+                      <span className="block font-medium text-[var(--ink-primary)]">
+                        {tr('Extract Keywords From Pages', '从网页 HTML 提取候选词')}
+                      </span>
+                      <span className="block text-[10.5px] text-[var(--ink-muted)]">
+                        {tr('Free helper when unsure what to track', '不知追踪什么词时点 · 免费')}
+                      </span>
+                    </span>
                   </button>
 
                   {intelStatus?.gsc.connected && (
@@ -1105,7 +1164,7 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                     .map((q) => `"${q.query}" (#${q.position}, ${q.impressions} impr)`)
                     .join(', ')}. Align <title>, <h1>, opening copy, and add 2-3 concise FAQs with FAQPage JSON-LD.`;
                   return (
-                    <div key={group.path} className="overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+                    <div key={group.path} id={`opp-row-${group.path}`} className="overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)]">
                       <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5">
                         <div className="min-w-0 flex-1 space-y-1.5">
                           <div className="flex flex-wrap items-center gap-2">

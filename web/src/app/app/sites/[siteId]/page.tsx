@@ -80,6 +80,10 @@ const SiteAiVisibilityTab = dynamic(
   () => import('@/components/site/SiteAiVisibilityTab').then((m) => m.SiteAiVisibilityTab),
   { loading: () => <TabLoadingSkeleton /> }
 );
+const SearchGuidedCoach = dynamic(
+  () => import('@/components/site/SearchGuidedCoach').then((m) => m.SearchGuidedCoach),
+  { loading: () => null }
+);
 const SiteKeywordsTab = dynamic(
   () => import('@/components/site/SiteKeywordsTab').then((m) => m.SiteKeywordsTab),
   { loading: () => <TabLoadingSkeleton /> }
@@ -207,6 +211,10 @@ export default function SiteObservatoryPage({
   const [selectedDrawerTask, setSelectedDrawerTask] = useState<GrowthTaskRow | null>(null);
   const [markingDrawerTask, setMarkingDrawerTask] = useState(false);
   const [headerMoreOpen, setHeaderMoreOpen] = useState(false);
+  const [searchFocusPath, setSearchFocusPath] = useState('');
+  const [searchFocusBucket, setSearchFocusBucket] = useState<'opportunities' | 'low_fit' | 'all' | ''>('');
+  const [searchFocusNonce, setSearchFocusNonce] = useState(0);
+  const [coachRefreshKey, setCoachRefreshKey] = useState(0);
   const headerMoreRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -1232,6 +1240,18 @@ export default function SiteObservatoryPage({
         {/* VIEW 3: SEARCH & AI EXPOSURE */}
         {!liveOpen && tab === 'search' && site && (
           <div className="space-y-5">
+            <SearchGuidedCoach
+              siteId={site.site_id}
+              activeSubTab={searchSub}
+              refreshKey={coachRefreshKey}
+              onSelectSubTab={(sub, opts) => {
+                selectPrimaryTab('search', sub);
+                setSearchFocusPath(opts?.focusPath || '');
+                setSearchFocusBucket(opts?.focusBucket || '');
+                setSearchFocusNonce((n) => n + 1);
+              }}
+            />
+
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="inline-flex flex-wrap gap-1 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-1 text-[12.5px]">
                 {(
@@ -1269,7 +1289,13 @@ export default function SiteObservatoryPage({
               <SiteKeywordsTab
                 site={site}
                 period={period}
-                onTasksUpdated={syncTasksFromChild}
+                focusPath={searchFocusPath}
+                focusBucketOverride={searchFocusBucket}
+                focusNonce={searchFocusNonce}
+                onTasksUpdated={(openCount, tasks) => {
+                  syncTasksFromChild(openCount, tasks);
+                  setCoachRefreshKey((n) => n + 1);
+                }}
                 onOpenActions={() => selectPrimaryTab('actions')}
               />
             )}
