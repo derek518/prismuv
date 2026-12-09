@@ -5348,3 +5348,12 @@ class PrismRepository:
                 )
             conn.commit()
         return len(params)
+
+    def purge_expired_global_intel_cache(self) -> int:
+        """Delete expired rows older than 24h past expiry to keep global_intel_cache compact."""
+        with self.pool.connection() as conn:
+            cur = conn.execute(
+                "DELETE FROM global_intel_cache WHERE expires_at < NOW() - INTERVAL '1 day'"
+            )
+            conn.commit()
+            return int(cur.rowcount or 0)

@@ -12,6 +12,7 @@ import type { GeoAuditRecord, GeoTrendResponse, SiteConfig } from '@/lib/types';
 
 interface SiteGeoAuditTabProps {
   site: SiteConfig;
+  onCoachRefresh?: () => void;
 }
 
 function scoreTone(score: number): string {
@@ -20,7 +21,7 @@ function scoreTone(score: number): string {
   return 'text-[var(--spec-bot)]';
 }
 
-export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
+export function SiteGeoAuditTab({ site, onCoachRefresh }: SiteGeoAuditTabProps) {
   const { lang, tr } = useI18n();
   const defaultDomain = site.domains[0] || '';
 
@@ -78,6 +79,7 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
       });
       setAudits((prev) => [res.audit, ...prev]);
       setSelectedAuditId(res.audit.id);
+      onCoachRefresh?.();
       apiFetch<GeoTrendResponse>(`/v1/sites/${site.site_id}/geo/trend?days=90`)
         .then((gt) => setGeoTrend(gt))
         .catch(() => {});
@@ -95,7 +97,7 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
   return (
     <div className="space-y-6">
       {/* 1. Site-Wide /sitemap.xml Batch GEO Audit + IndexNow */}
-      <SitemapAuditPanel site={site} />
+      <SitemapAuditPanel site={site} onCoachRefresh={onCoachRefresh} />
 
       {/* 2. Live Single-URL GEO Auditor */}
       <section className="panel space-y-5 p-5 sm:p-6">

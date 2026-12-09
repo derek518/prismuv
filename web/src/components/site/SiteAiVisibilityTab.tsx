@@ -13,11 +13,12 @@ interface SiteAiVisibilityTabProps {
   site: SiteConfig;
   period: PeriodKey;
   crawlers: CrawlersResponse | null;
+  onCoachRefresh?: () => void;
 }
 
 type CrawlerFilter = 'all' | 'ai_search' | 'ai_training' | 'fake_crawler' | 'search_seo';
 
-export function SiteAiVisibilityTab({ site, period, crawlers }: SiteAiVisibilityTabProps) {
+export function SiteAiVisibilityTab({ site, period, crawlers, onCoachRefresh }: SiteAiVisibilityTabProps) {
   const { lang, tr } = useI18n();
   const [filter, setFilter] = useState<CrawlerFilter>('all');
 
@@ -109,7 +110,7 @@ export function SiteAiVisibilityTab({ site, period, crawlers }: SiteAiVisibility
   return (
     <div className="space-y-6">
       {/* Answer Engine Citation Tracker Directly Above the Fold */}
-      <AiVisibilityPanel site={site} />
+      <AiVisibilityPanel site={site} onCoachRefresh={onCoachRefresh} />
 
       {/* Edge AI Crawlers & Human Referrals */}
       <div className="grid gap-6 lg:grid-cols-2 lg:items-start">

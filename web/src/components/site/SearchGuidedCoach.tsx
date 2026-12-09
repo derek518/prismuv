@@ -25,6 +25,7 @@ export function SearchGuidedCoach({
   const { lang, tr } = useI18n();
   const [coach, setCoach] = useState<SearchCoachResponse | null>(null);
   const [savingAp, setSavingAp] = useState(false);
+  const [apError, setApError] = useState('');
 
   useEffect(() => {
     let active = true;
@@ -45,14 +46,15 @@ export function SearchGuidedCoach({
   ) {
     if (!coach || savingAp) return;
     setSavingAp(true);
+    setApError('');
     try {
       const res = await apiFetch<{ site_id: string; autopilot: SearchAutopilotStatus }>(
         `/v1/sites/${encodeURIComponent(siteId)}/autopilot`,
         { method: 'PATCH', body: JSON.stringify(patch) }
       );
       setCoach((prev) => (prev ? { ...prev, autopilot: res.autopilot } : prev));
-    } catch {
-      // keep existing UI state smoothly
+    } catch (err: unknown) {
+      setApError(err instanceof Error ? err.message : tr('Failed to update autopilot settings', '更新托管开关失败'));
     } finally {
       setSavingAp(false);
     }
@@ -220,6 +222,16 @@ export function SearchGuidedCoach({
                     ? tr('Paid Low-Freq Probes: ON', '付费低频探测: ON')
                     : tr('Paid Low-Freq Probes: OFF', '付费低频探测: OFF')}
                 </button>
+              )}
+              {ap.last_auto_summary && (
+                <span className="w-full break-words [overflow-wrap:anywhere] font-mono text-[10.5px] text-[var(--ink-muted)]">
+                  {tr('Last autopilot run:', '最近自动巡检:')} {ap.last_auto_summary}
+                </span>
+              )}
+              {apError && (
+                <span role="alert" className="w-full text-[11px] font-medium text-[var(--spec-bot)]">
+                  {apError}
+                </span>
               )}
             </>
           ) : (

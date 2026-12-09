@@ -19,7 +19,7 @@ from prismuv_api.search_providers import (
     run_dataforseo_ai_overview_check,
     run_serper_ai_citation_check,
 )
-from prismuv_api.security import validate_public_http_url
+from prismuv_api.security import safe_http_request, validate_public_http_url
 
 logger = logging.getLogger(__name__)
 
@@ -44,6 +44,20 @@ def _parse_iso_dt(raw: Any) -> datetime | None:
         return dt if dt.tzinfo is not None else dt.replace(tzinfo=timezone.utc)
     except Exception:
         return None
+
+
+def _latest_dt(*raws: Any) -> datetime | None:
+    best: datetime | None = None
+    for raw in raws:
+        dt = _parse_iso_dt(raw)
+        if dt is not None and (best is None or dt > best):
+            best = dt
+    return best
+
+
+def _latest_iso(*raws: Any) -> str | None:
+    dt = _latest_dt(*raws)
+    return dt.isoformat() if dt is not None else None
 
 
 def _days_since_iso(raw: Any, now: datetime | None = None) -> float | None:
@@ -86,8 +100,11 @@ def normalize_autopilot_config(
     plan: str = "free",
     role: str = "user",
     now: datetime | None = None,
+    latest_geo_at: Any = None,
+    latest_sitemap_at: Any = None,
+    latest_ai_at: Any = None,
 ) -> dict[str, Any]:
-    """Normalize per-site Option-B autopilot settings, cadence timestamps & budget caps."""
+    """Normalize per-site Option-B autopilot settings, unified cooldowns & budget caps."""
     src = raw if isinstance(raw, dict) else {}
     ref = now or datetime.now(timezone.utc)
     plan_norm = (plan or "free").strip().lower() or "free"
@@ -98,10 +115,10 @@ def normalize_autopilot_config(
     weekly_geo_sitemap = True if src.get("weekly_geo_sitemap") is None else bool(src.get("weekly_geo_sitemap"))
     paid_intel_enabled = True if src.get("paid_intel_enabled") is None else bool(src.get("paid_intel_enabled"))
 
-    last_geo = src.get("last_geo_auto_at") or None
-    last_ix = src.get("last_indexnow_auto_at") or None
-    last_ai = src.get("last_ai_auto_at") or None
-    last_vol = src.get("last_volume_auto_at") or None
+    last_geo = _latest_iso(src.get("last_geo_auto_at"), latest_geo_at, latest_sitemap_at)
+    last_ix = _latest_iso(src.get("last_indexnow_auto_at"))
+    last_ai = _latest_iso(src.get("last_ai_auto_at"), latest_ai_at)
+    last_vol = _latest_iso(src.get("last_volume_auto_at"))
 
     paid_active = bool(enabled and paid_intel_enabled and paid_tier_eligible)
     est_monthly_usd = (
@@ -140,6 +157,24 @@ def normalize_autopilot_config(
     }
 
 
+def _sort_sites_paid_first(
+    sites: list[dict[str, Any]],
+    now: datetime,
+) -> list[tuple[dict[str, Any], dict[str, Any]]]:
+    """Prioritize paying/admin sites so Free sites cannot starve Paid sites or miss cache warm-ups."""
+    paired: list[tuple[dict[str, Any], dict[str, Any]]] = []
+    for s in sites:
+        cfg = normalize_autopilot_config(
+            s.get("autopilot_config"),
+            plan=str(s.get("owner_plan") or "free"),
+            role=str(s.get("owner_role") or "user"),
+            now=now,
+        )
+        paired.append((s, cfg))
+    paired.sort(key=lambda pair: 1 if (pair[1]["paid_tier_eligible"] and pair[1]["paid_intel_enabled"]) else 0, reverse=True)
+    return paired
+
+
 def _primary_public_origin(domains: list[str] | None) -> tuple[str, str, str] | None:
     for raw in domains or []:
         d = str(raw or "").strip()
@@ -160,7 +195,30 @@ def _primary_public_origin(domains: list[str] | None) -> tuple[str, str, str] | 
     return None
 
 
+def _resolve_verified_indexnow_key_location(origin: str, key: str) -> str | None:
+    """Confirm /indexnow-key.txt or /{key}.txt actually serves the IndexNow key before pinging Bing."""
+    clean_key = key.strip()
+    if not clean_key:
+        return None
+    for candidate in (f"{origin}/indexnow-key.txt", f"{origin}/{clean_key}.txt"):
+        try:
+            resp = safe_http_request(
+                "GET",
+                candidate,
+                headers={"User-Agent": "PrismUV-IndexNow/1.0"},
+                timeout=4.0,
+                max_redirects=2,
+            )
+            if int(resp.status_code) == 200 and clean_key in (resp.text or ""):
+                return candidate
+        except Exception:
+            continue
+    return None
+
+
 def _patch_autopilot_safe(repo: PrismRepository, site_id: str, patch: dict[str, Any]) -> None:
+    if not patch:
+        return
     patch_fn = getattr(repo, "patch_site_autopilot_config", None)
     if callable(patch_fn):
         patch_fn(site_id, patch)
@@ -172,13 +230,14 @@ def run_autopilot_geo_and_indexnow(
     *,
     max_sites: int = 40,
 ) -> dict[str, int]:
-    """$0 weekly GEO + Sitemap audit + smart IndexNow + GSC top keyword auto-seeding."""
+    """$0 weekly GEO + Sitemap audit + verified IndexNow + GSC top keyword auto-seeding."""
     list_fn = getattr(repo, "list_all_active_sites_for_autopilot", None)
     if not callable(list_fn):
         return {
             "sites_geo_audited": 0,
             "sites_sitemap_audited": 0,
             "indexnow_submitted": 0,
+            "indexnow_skipped_no_key": 0,
             "keywords_seeded": 0,
             "skipped_inactive": 0,
             "errors": 0,
@@ -188,6 +247,7 @@ def run_autopilot_geo_and_indexnow(
         "sites_geo_audited": 0,
         "sites_sitemap_audited": 0,
         "indexnow_submitted": 0,
+        "indexnow_skipped_no_key": 0,
         "keywords_seeded": 0,
         "skipped_inactive": 0,
         "errors": 0,
@@ -195,19 +255,12 @@ def run_autopilot_geo_and_indexnow(
     now = datetime.now(timezone.utc)
     processed = 0
 
-    for site in list_fn():
+    for site, cfg in _sort_sites_paid_first(list_fn(), now):
         if processed >= max_sites:
             break
         if not bool(site.get("has_recent_activity", True)):
             stats["skipped_inactive"] += 1
             continue
-
-        cfg = normalize_autopilot_config(
-            site.get("autopilot_config"),
-            plan=str(site.get("owner_plan") or "free"),
-            role=str(site.get("owner_role") or "user"),
-            now=now,
-        )
         if not cfg["enabled"] or not cfg["weekly_geo_sitemap"]:
             continue
 
@@ -219,42 +272,63 @@ def run_autopilot_geo_and_indexnow(
 
         hp_getter = getattr(repo, "get_homepage_geo_audit", None)
         hp_audit = hp_getter(site_id) if callable(hp_getter) else None
-        days_geo = _days_since_iso(cfg.get("last_geo_auto_at"), now)
-        due_geo = (hp_audit is None) or (days_geo is None) or (days_geo >= GEO_INTERVAL_DAYS)
-        if not due_geo:
+        sm_lister = getattr(repo, "list_sitemap_geo_runs", None)
+        sm_runs = sm_lister(site_id, limit=1) if callable(sm_lister) else []
+        sm_prev = sm_runs[0] if sm_runs else None
+
+        last_hp_dt = _latest_dt(cfg.get("last_geo_auto_at"), (hp_audit or {}).get("created_at"))
+        last_sm_dt = _latest_dt(cfg.get("last_geo_auto_at"), (sm_prev or {}).get("created_at"))
+        days_hp = _days_since_iso(last_hp_dt, now)
+        days_sm = _days_since_iso(last_sm_dt, now)
+
+        hp_due = (hp_audit is None) or (days_hp is None) or (days_hp >= GEO_INTERVAL_DAYS)
+        sm_due = (sm_prev is None) or (days_sm is None) or (days_sm >= GEO_INTERVAL_DAYS)
+        if not hp_due and not sm_due:
             continue
 
         processed += 1
         now_iso = now.isoformat()
         summary_parts: list[str] = []
+        geo_ok = False
+        sm_ok = False
+        patch_payload: dict[str, Any] = {}
 
-        # 1. Free Homepage GEO Audit
-        try:
-            telem = repo.get_site_geo_telemetry(site_id, "/")
-            audit = run_live_geo_audit(f"{origin}/", telemetry=telem)
-            repo.save_geo_audit(site_id, audit)
-            stats["sites_geo_audited"] += 1
-            summary_parts.append(f"GEO {audit.get('overall_score', '-')}/100")
-        except Exception as exc:
-            stats["errors"] += 1
-            logger.warning("Autopilot homepage GEO audit skipped for site=%s: %s", site_id, exc)
+        # 1. Free Homepage GEO Audit (only when due)
+        if hp_due:
+            try:
+                telem = repo.get_site_geo_telemetry(site_id, "/")
+                audit = run_live_geo_audit(f"{origin}/", telemetry=telem)
+                repo.save_geo_audit(site_id, audit)
+                geo_ok = True
+                stats["sites_geo_audited"] += 1
+                summary_parts.append(f"GEO {audit.get('overall_score', '-')}/100")
+            except Exception as exc:
+                stats["errors"] += 1
+                logger.warning("Autopilot homepage GEO audit skipped for site=%s: %s", site_id, exc)
 
-        # 2. Free Site-Wide Sitemap Audit + Smart IndexNow
+        # 2. Free Site-Wide Sitemap Audit (only when due)
         sm_result: dict[str, Any] | None = None
-        try:
-            sm_result = run_sitemap_batch_geo_audit(site.get("domains") or [], max_pages=20)
-            repo.save_sitemap_geo_run(site_id, sm_result)
-            stats["sites_sitemap_audited"] += 1
-            summary_parts.append(f"Sitemap avg {sm_result.get('avg_score', '-')}/100")
-        except Exception as exc:
-            logger.info("Autopilot sitemap GEO skipped for site=%s: %s", site_id, exc)
+        if sm_due:
+            try:
+                sm_result = run_sitemap_batch_geo_audit(site.get("domains") or [], max_pages=20)
+                repo.save_sitemap_geo_run(site_id, sm_result)
+                sm_ok = True
+                stats["sites_sitemap_audited"] += 1
+                summary_parts.append(f"Sitemap {sm_result.get('avg_score', '-')}/100")
+            except Exception as exc:
+                stats["errors"] += 1
+                logger.info("Autopilot sitemap GEO skipped for site=%s: %s", site_id, exc)
 
-        patch_payload: dict[str, Any] = {"last_geo_auto_at": now_iso}
+        # Preserve retry on complete failure: only stamp last_geo_auto_at if at least one succeeded
+        if geo_ok or sm_ok:
+            patch_payload["last_geo_auto_at"] = now_iso
+
+        # 3. Verified IndexNow Push (never falsify success when target site lacks key file)
         ix_key = (settings.indexnow_key or "").strip()
-        if ix_key:
+        if ix_key and (geo_ok or sm_ok):
             raw_candidates = (
                 (sm_result or {}).get("discovered_urls")
-                or [p.get("url") for p in ((sm_result or {}).get("pages") or []) if p.get("url")]
+                or [p.get("url") for p in ((sm_result or sm_prev or {}).get("pages") or []) if p.get("url")]
             )
             url_list: list[str] = []
             for cand in raw_candidates:
@@ -271,27 +345,31 @@ def run_autopilot_geo_and_indexnow(
             url_hash = hashlib.sha256("\n".join(sorted(url_list)).encode("utf-8")).hexdigest()[:24]
             days_ix = _days_since_iso(cfg.get("last_indexnow_auto_at"), now)
             if url_hash != cfg.get("last_indexnow_url_hash") or days_ix is None or days_ix >= INDEXNOW_INTERVAL_DAYS:
-                try:
-                    ix_resp = httpx.post(
-                        "https://api.indexnow.org/indexnow",
-                        json={
-                            "host": host,
-                            "key": ix_key,
-                            "keyLocation": f"{origin}/indexnow-key.txt",
-                            "urlList": url_list,
-                        },
-                        headers={"Content-Type": "application/json; charset=utf-8"},
-                        timeout=10.0,
-                    )
-                    if ix_resp.status_code in (200, 202):
-                        stats["indexnow_submitted"] += 1
-                        patch_payload["last_indexnow_auto_at"] = now_iso
-                        patch_payload["last_indexnow_url_hash"] = url_hash
-                        summary_parts.append(f"IndexNow {len(url_list)} URLs")
-                except Exception as exc:
-                    logger.info("Autopilot IndexNow failed for site=%s: %s", site_id, exc)
+                verified_key_loc = _resolve_verified_indexnow_key_location(origin, ix_key)
+                if not verified_key_loc:
+                    stats["indexnow_skipped_no_key"] += 1
+                else:
+                    try:
+                        ix_resp = httpx.post(
+                            "https://api.indexnow.org/indexnow",
+                            json={
+                                "host": host,
+                                "key": ix_key,
+                                "keyLocation": verified_key_loc,
+                                "urlList": url_list,
+                            },
+                            headers={"Content-Type": "application/json; charset=utf-8"},
+                            timeout=10.0,
+                        )
+                        if ix_resp.status_code in (200, 202):
+                            stats["indexnow_submitted"] += 1
+                            patch_payload["last_indexnow_auto_at"] = now_iso
+                            patch_payload["last_indexnow_url_hash"] = url_hash
+                            summary_parts.append(f"IndexNow {len(url_list)} URLs")
+                    except Exception as exc:
+                        logger.info("Autopilot IndexNow failed for site=%s: %s", site_id, exc)
 
-        # 3. Free GSC Top Query Auto-Seed when site has < 5 tracked keywords
+        # 4. Free GSC Top Query Auto-Seed when site has < 5 tracked keywords
         try:
             if repo.get_gsc_connection(site_id):
                 existing_kws = repo.list_site_keywords(site_id, period="30d")
@@ -330,7 +408,7 @@ def run_autopilot_geo_and_indexnow(
         except Exception as exc:
             logger.info("Autopilot GSC keyword auto-seed skipped for site=%s: %s", site_id, exc)
 
-        if summary_parts:
+        if summary_parts and patch_payload:
             patch_payload["last_auto_summary"] = " · ".join(summary_parts)[:180]
         _patch_autopilot_safe(repo, site_id, patch_payload)
 
@@ -353,6 +431,7 @@ def run_autopilot_consolidated_volumes(
             "live_batches": 0,
             "cost_usd": 0.0,
             "skipped_inactive": 0,
+            "skipped_budget_or_quota": 0,
         }
 
     now = datetime.now(timezone.utc)
@@ -363,23 +442,19 @@ def run_autopilot_consolidated_volumes(
         "live_batches": 0,
         "cost_usd": 0.0,
         "skipped_inactive": 0,
+        "skipped_budget_or_quota": 0,
     }
 
     due_sites: list[dict[str, Any]] = []
     pending_items: list[dict[str, Any]] = []
+    owner_spend_today_cache: dict[str, float] = {}
 
-    for site in list_fn():
+    for site, cfg in _sort_sites_paid_first(list_fn(), now):
         if len(due_sites) >= max_sites:
             break
         if not bool(site.get("has_recent_activity", True)):
             stats["skipped_inactive"] += 1
             continue
-        cfg = normalize_autopilot_config(
-            site.get("autopilot_config"),
-            plan=str(site.get("owner_plan") or "free"),
-            role=str(site.get("owner_role") or "user"),
-            now=now,
-        )
         if not cfg["enabled"]:
             continue
         days_vol = _days_since_iso(cfg.get("last_volume_auto_at"), now)
@@ -394,15 +469,30 @@ def run_autopilot_consolidated_volumes(
         if not missing:
             continue
 
-        due_sites.append({"site": site, "cfg": cfg, "missing_count": len(missing), "resolved_count": 0})
+        owner_id = str(site.get("owner_user_id") or "")
+        role = str(site.get("owner_role") or "user").strip().lower() or "user"
+        plan = str(site.get("owner_plan") or "free").strip().lower() or "free"
+        paid_live_ok = bool(cfg["paid_tier_eligible"] and cfg["paid_intel_enabled"])
+
+        # Enforce per-owner daily AI spend cap before admitting paid sites to Phase B live batch
+        if paid_live_ok and settings.enforce_plan_quotas and role != "admin" and owner_id:
+            if owner_id not in owner_spend_today_cache:
+                owner_spend_today_cache[owner_id] = repo.get_user_ai_spend_today(owner_id)
+            limits = get_plan_limits(plan)
+            if owner_spend_today_cache[owner_id] >= float(limits["daily_ai_usd_cap"]):
+                paid_live_ok = False
+                stats["skipped_budget_or_quota"] += 1
+
+        req_countries: set[str] = set()
         for kw in missing:
             country = str(kw.get("target_country") or "US").strip().upper() or "US"
             nkw = _norm_text(kw["keyword"])
+            req_countries.add(country)
             pending_items.append(
                 {
                     "site_id": site_id,
-                    "owner_user_id": str(site.get("owner_user_id") or ""),
-                    "paid_live_ok": bool(cfg["paid_tier_eligible"] and cfg["paid_intel_enabled"]),
+                    "owner_user_id": owner_id,
+                    "paid_live_ok": paid_live_ok,
                     "kw_id": kw["id"],
                     "norm_kw": nkw,
                     "country": country,
@@ -410,6 +500,15 @@ def run_autopilot_consolidated_volumes(
                     "hydrated": False,
                 }
             )
+        due_sites.append(
+            {
+                "site": site,
+                "cfg": cfg,
+                "paid_live_ok": paid_live_ok,
+                "missing_count": len(missing),
+                "required_countries": req_countries,
+            }
+        )
 
     if not pending_items:
         return stats
@@ -442,22 +541,24 @@ def run_autopilot_consolidated_volumes(
             stats["cache_hydrated"] += 1
 
     # Phase B: Cross-site single-batch consolidation ONLY for eligible paid sites
-    miss_by_country: dict[str, list[str]] = {}
-    paid_owner_id = ""
+    miss_by_country: dict[str, dict[str, list[str]]] = {}
     for item in pending_items:
         if item["hydrated"] or not item["paid_live_ok"]:
             continue
-        if not paid_owner_id and item["owner_user_id"]:
-            paid_owner_id = item["owner_user_id"]
-        bucket = miss_by_country.setdefault(item["country"], [])
-        if item["norm_kw"] not in bucket:
-            bucket.append(item["norm_kw"])
+        grp = miss_by_country.setdefault(item["country"], {"kws": [], "owners": []})
+        if item["norm_kw"] not in grp["kws"]:
+            grp["kws"].append(item["norm_kw"])
+        if item["owner_user_id"] and item["owner_user_id"] not in grp["owners"]:
+            grp["owners"].append(item["owner_user_id"])
 
     fetched_countries: set[str] = set()
     if miss_by_country and settings.dataforseo_enabled:
         _, dfs_spent_today = repo.get_global_provider_usage_today("dataforseo")
-        for country, unique_kws in miss_by_country.items():
+        for country, grp in miss_by_country.items():
+            unique_kws = grp["kws"]
+            owners = grp["owners"]
             if dfs_spent_today >= settings.max_daily_dataforseo_usd:
+                stats["skipped_budget_or_quota"] += 1
                 logger.info("Autopilot volume batch stopped at global USD cap ($%.2f)", settings.max_daily_dataforseo_usd)
                 break
             try:
@@ -472,25 +573,37 @@ def run_autopilot_consolidated_volumes(
             stats["live_batches"] += 1
             stats["live_keywords_fetched"] += len(unique_kws)
             fetched_countries.add(country)
-            if paid_owner_id:
-                repo.record_provider_usage(paid_owner_id, "dataforseo", calls=1, cost_usd=cost_f)
 
-            vol_to_cache: dict[str, dict[str, Any]] = {}
+            # Fair multi-tenant cost allocation across contributing paid owners
+            if owners:
+                share = round(cost_f / len(owners), 6)
+                for idx, oid in enumerate(owners):
+                    repo.record_provider_usage(oid, "dataforseo", calls=(1 if idx == 0 else 0), cost_usd=share)
+                    owner_spend_today_cache[oid] = owner_spend_today_cache.get(oid, 0.0) + share
+
+            # Positive results cached 30d; confirmed empty misses cached 7d only on valid non-empty batch/billable call
+            pos_cache: dict[str, dict[str, Any]] = {}
+            neg_cache: dict[str, dict[str, Any]] = {}
             for nkw in unique_kws:
                 hit = by_kw.get(nkw)
-                vol_to_cache[f"{country}:{nkw}"] = hit or {
-                    "search_volume": None,
-                    "cpc_usd": None,
-                    "competition_level": None,
-                }
-            if callable(cache_put) and vol_to_cache:
-                cache_put("keyword_volume", vol_to_cache, ttl_hours=720, provider="dataforseo")
+                if hit is not None:
+                    pos_cache[f"{country}:{nkw}"] = hit
+                elif bool(by_kw) or cost_f > 0:
+                    neg_cache[f"{country}:{nkw}"] = {
+                        "search_volume": None,
+                        "cpc_usd": None,
+                        "competition_level": None,
+                    }
+            if callable(cache_put):
+                if pos_cache:
+                    cache_put("keyword_volume", pos_cache, ttl_hours=720, provider="dataforseo")
+                if neg_cache:
+                    cache_put("keyword_volume", neg_cache, ttl_hours=168, provider="dataforseo")
 
-            # Hydrate all sites (both Paid and Free neighbors!) whose keywords were just fetched
+            # Hydrate ALL sites (both Paid and Free neighbors!) whose keywords were in this fetched country batch
+            unique_set = set(unique_kws)
             for item in pending_items:
-                if item["hydrated"] or item["country"] != country:
-                    continue
-                if item["cache_key"] not in vol_to_cache:
+                if item["hydrated"] or item["country"] != country or item["norm_kw"] not in unique_set:
                     continue
                 item["hydrated"] = True
                 hit = by_kw.get(item["norm_kw"])
@@ -504,7 +617,7 @@ def run_autopilot_consolidated_volumes(
                         update_rank=False,
                     )
 
-    # Stamp last_volume_auto_at only for sites whose missing batch actually finished
+    # Stamp last_volume_auto_at ONLY when all pending items hydrated OR all site's required countries succeeded
     now_iso = now.isoformat()
     resolved_by_site: dict[str, int] = {}
     for item in pending_items:
@@ -512,10 +625,13 @@ def run_autopilot_consolidated_volumes(
             resolved_by_site[item["site_id"]] = resolved_by_site.get(item["site_id"], 0) + 1
     for entry in due_sites:
         sid = entry["site"]["site_id"]
-        cfg = entry["cfg"]
         all_hydrated = resolved_by_site.get(sid, 0) >= entry["missing_count"]
-        paid_ran = bool(cfg["paid_tier_eligible"] and cfg["paid_intel_enabled"] and fetched_countries)
-        if all_hydrated or paid_ran:
+        paid_countries_complete = bool(
+            entry["paid_live_ok"]
+            and entry["required_countries"]
+            and entry["required_countries"].issubset(fetched_countries)
+        )
+        if all_hydrated or paid_countries_complete:
             _patch_autopilot_safe(repo, sid, {"last_volume_auto_at": now_iso})
 
     return stats
@@ -536,6 +652,7 @@ def run_autopilot_ai_overview_probes(
             "live_probes": 0,
             "cost_usd": 0.0,
             "skipped_inactive": 0,
+            "skipped_cold_site": 0,
             "skipped_budget_or_quota": 0,
         }
 
@@ -546,6 +663,7 @@ def run_autopilot_ai_overview_probes(
         "live_probes": 0,
         "cost_usd": 0.0,
         "skipped_inactive": 0,
+        "skipped_cold_site": 0,
         "skipped_budget_or_quota": 0,
     }
 
@@ -561,33 +679,41 @@ def run_autopilot_ai_overview_probes(
     owner_serp_used_cache: dict[str, int] = {}
     owner_spend_today_cache: dict[str, float] = {}
 
-    for site in list_fn():
+    for site, cfg in _sort_sites_paid_first(list_fn(), now):
         if stats["sites_processed"] >= max_sites:
             break
         if not bool(site.get("has_recent_activity", True)):
             stats["skipped_inactive"] += 1
             continue
-
-        plan = str(site.get("owner_plan") or "free").strip().lower() or "free"
-        role = str(site.get("owner_role") or "user").strip().lower() or "user"
-        cfg = normalize_autopilot_config(site.get("autopilot_config"), plan=plan, role=role, now=now)
         if not cfg["enabled"]:
             continue
 
-        days_ai = _days_since_iso(cfg.get("last_ai_auto_at"), now)
-        if days_ai is not None and days_ai < cfg["ai_interval_days"]:
-            continue
-
         site_id = site["site_id"]
+        plan = str(site.get("owner_plan") or "free").strip().lower() or "free"
+        role = str(site.get("owner_role") or "user").strip().lower() or "user"
         owner_id = str(site.get("owner_user_id") or "")
         site_domains = site.get("domains") or []
         site_name = str(site.get("name") or "")
 
         monitors = repo.list_ai_prompt_monitors(site_id)
+
+        # Unified 14-day cooldown: respect BOTH last_ai_auto_at AND manual monitor last_checked_at
+        monitor_latest_dt = _latest_dt(*(m.get("last_checked_at") for m in monitors))
+        eff_ai_dt = _latest_dt(cfg.get("last_ai_auto_at"), monitor_latest_dt)
+        days_ai = _days_since_iso(eff_ai_dt, now)
+        if days_ai is not None and days_ai < cfg["ai_interval_days"]:
+            continue
+
         if not monitors:
             if not (cfg["paid_tier_eligible"] and cfg["paid_intel_enabled"]):
                 continue
             kws = repo.list_site_keywords(site_id, period="30d")
+            gsc_conn = repo.get_gsc_connection(site_id)
+            gsc_cnt = repo.count_gsc_queries(site_id) if gsc_conn else 0
+            # Guard: do NOT waste paid probes auto-seeding pure cold sites with 0 keywords and 0 GSC queries
+            if not kws and gsc_cnt == 0:
+                stats["skipped_cold_site"] += 1
+                continue
             seeded = generate_buyer_prompts(site, kws)
             monitors = repo.upsert_ai_prompt_monitors(site_id, seeded) if seeded else []
         if not monitors:
@@ -606,11 +732,10 @@ def run_autopilot_ai_overview_probes(
         if not to_probe:
             continue
 
-        stats["sites_processed"] += 1
         checked_for_site = 0
         live_candidates: list[dict[str, Any]] = []
 
-        # Step 1: $0 Global 24h Cache Hydration (Free + Paid)
+        # Step 1: $0 Global 24h Cache Hydration (Paid runs first so Free shares cache in same cycle!)
         if callable(cache_get):
             probe_keys = [
                 f"{engine}:{(m.get('country') or 'US').strip().upper() or 'US'}:{_norm_text(m['prompt'])}"
@@ -642,7 +767,6 @@ def run_autopilot_ai_overview_probes(
             provider_tag = "dataforseo_aio" if use_dfs_aio else "serper"
 
             for m in live_candidates:
-                # Guard 4a: Global ceiling (ALWAYS enforced)
                 if use_dfs_aio and dfs_spent_today >= settings.max_daily_dataforseo_usd:
                     stats["skipped_budget_or_quota"] += 1
                     break
@@ -650,7 +774,6 @@ def run_autopilot_ai_overview_probes(
                     stats["skipped_budget_or_quota"] += 1
                     break
 
-                # Guard 4b: Plan quota & per-workspace daily AI USD cap (unless admin or quotas disabled)
                 if settings.enforce_plan_quotas and role != "admin" and owner_id:
                     if use_dfs_aio:
                         if owner_id not in owner_aio_used_cache:
@@ -724,6 +847,7 @@ def run_autopilot_ai_overview_probes(
                 cache_put("ai_citation", new_cache_entries, ttl_hours=24, provider=provider_tag)
 
         if checked_for_site > 0:
+            stats["sites_processed"] += 1
             _patch_autopilot_safe(repo, site_id, {"last_ai_auto_at": now.isoformat()})
 
     return stats

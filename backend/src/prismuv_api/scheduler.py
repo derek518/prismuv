@@ -186,6 +186,8 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
         # Ensure next month partition ahead of time
         next_month = datetime.now(timezone.utc) + timedelta(days=32)
         repo.ensure_partition_for(next_month)
+        purge_fn = getattr(repo, "purge_expired_global_intel_cache", None)
+        purged_cache = purge_fn() if callable(purge_fn) else 0
         synced = sync_telemetry_to_autosite_hub(repo, settings)
         kw_checked = refresh_daily_keyword_snapshots(repo)
         gsc_synced = sync_all_gsc_connections(repo, settings)
@@ -205,8 +207,9 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
                 extra=item,
             )
         logger.info(
-            "Daily maintenance completed: clusters=%s autosite_synced=%s keywords=%s gsc=%s sdk_alerts=%s autopilot=%s plans=%s",
+            "Daily maintenance completed: clusters=%s purged_cache=%s autosite_synced=%s keywords=%s gsc=%s sdk_alerts=%s autopilot=%s plans=%s",
             clusters,
+            purged_cache,
             synced,
             kw_checked,
             gsc_synced,

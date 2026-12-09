@@ -215,6 +215,8 @@ def fetch_batch_search_volume(
     loc = _location_code_for_country(country)
     by_kw: dict[str, dict[str, Any]] = {}
     total_cost = 0.0
+    had_error = False
+    last_err = ""
     owns = client is None
     http_client = client or httpx.Client(timeout=20.0)
     try:
@@ -230,6 +232,8 @@ def fetch_batch_search_volume(
             total_cost += float(payload.get("cost") or 0.0)
             err = _extract_dfs_error(payload)
             if err:
+                had_error = True
+                last_err = err
                 logger.warning("DataForSEO search_volume error: %s", err)
                 continue
             tasks = payload.get("tasks") or []
@@ -245,6 +249,8 @@ def fetch_batch_search_volume(
                     "cpc_usd": float(entry["cpc"]) if entry.get("cpc") is not None else None,
                     "competition_level": str(comp) if comp is not None else None,
                 }
+        if had_error and not by_kw:
+            raise RuntimeError(f"DataForSEO search_volume error: {last_err}")
         return by_kw, round(total_cost, 6)
     finally:
         if owns:

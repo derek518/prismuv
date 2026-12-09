@@ -8,6 +8,7 @@ import type { SiteConfig, SitemapGeoRunRecord } from '@/lib/types';
 
 interface SitemapAuditPanelProps {
   site: SiteConfig;
+  onCoachRefresh?: () => void;
 }
 
 type PageFilter = 'all' | 'needs_fix' | 'missing_schema' | 'thin_ssr' | 'dup_meta';
@@ -18,7 +19,7 @@ function scoreBadgeClass(score: number): string {
   return 'bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]';
 }
 
-export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
+export function SitemapAuditPanel({ site, onCoachRefresh }: SitemapAuditPanelProps) {
   const { lang, tr } = useI18n();
   const defaultDomain = site.domains[0] || '';
   const [sitemapUrl, setSitemapUrl] = useState(defaultDomain ? `https://${defaultDomain}/sitemap.xml` : '');
@@ -52,6 +53,7 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
         body: JSON.stringify({ urls: targetUrls }),
       });
       const count = res.submitted_count ?? res.submitted ?? targetUrls.length;
+      onCoachRefresh?.();
       setIndexNowNotice(
         tr(
           `IndexNow pushed ${count} URL(s) · HTTP ${res.status_code ?? 200} (${res.accepted === false ? 'pending' : 'accepted'}).`,
@@ -95,6 +97,7 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
       });
       setRuns((prev) => [res.run, ...prev]);
       setSelectedRunId(res.run.id);
+      onCoachRefresh?.();
       const hasIssues = (res.run.pages || []).some((p) => p.score < 80);
       setFilter(hasIssues ? 'needs_fix' : 'all');
       setShowCleanTable(false);

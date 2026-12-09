@@ -19,9 +19,10 @@ import type { AiVisibilitySummaryResponse, SiteConfig } from '@/lib/types';
 
 interface AiVisibilityPanelProps {
   site: SiteConfig;
+  onCoachRefresh?: () => void;
 }
 
-export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
+export function AiVisibilityPanel({ site, onCoachRefresh }: AiVisibilityPanelProps) {
   const { lang, tr } = useI18n();
   const [summary, setSummary] = useState<AiVisibilitySummaryResponse | null>(null);
   const [promptInput, setPromptInput] = useState('');
@@ -55,6 +56,7 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
         { method: 'POST' }
       );
       setSummary(res.summary);
+      onCoachRefresh?.();
       setNotice(
         tr(
           `Seeded ${res.seeded} buyer prompts grounded in your tracked keywords and domain.`,
@@ -81,6 +83,7 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
       });
       setSummary(res);
       setPromptInput('');
+      onCoachRefresh?.();
     } catch (err: unknown) {
       setErrorMsg(err instanceof Error ? err.message : tr('Failed to add prompt', '添加监测问题失败'));
     } finally {
@@ -112,6 +115,7 @@ export function AiVisibilityPanel({ site }: AiVisibilityPanelProps) {
         }
       );
       setSummary(res.summary);
+      onCoachRefresh?.();
       const cached = res.cached_skipped || 0;
       const gHits = res.global_cache_hits || 0;
       const costSuffix = res.cost_usd && res.cost_usd > 0 ? ` ($${res.cost_usd.toFixed(4)})` : '';

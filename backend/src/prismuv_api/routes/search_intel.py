@@ -14,7 +14,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from prismuv_api.auth import sign_ephemeral_payload
-from prismuv_api.autopilot import normalize_autopilot_config
+from prismuv_api.autopilot import _latest_iso, normalize_autopilot_config
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
 from prismuv_api.plans import check_quota_or_402, decrypt_secret, get_plan_limits
@@ -93,7 +93,14 @@ def create_search_intel_router(
 ) -> APIRouter:
     router = APIRouter(prefix="/v1", tags=["search-intel"])
 
-    def _autopilot_status_for_site(site: dict[str, Any], viewer: dict[str, Any]) -> dict[str, Any]:
+    def _autopilot_status_for_site(
+        site: dict[str, Any],
+        viewer: dict[str, Any],
+        *,
+        latest_geo_at: Any = None,
+        latest_sitemap_at: Any = None,
+        latest_ai_at: Any = None,
+    ) -> dict[str, Any]:
         owner = viewer
         owner_id = site.get("owner_user_id")
         if owner_id and owner_id != viewer.get("id"):
@@ -106,6 +113,9 @@ def create_search_intel_router(
             site.get("autopilot_config"),
             plan=str(owner.get("plan") or "free"),
             role=str(owner.get("role") or "user"),
+            latest_geo_at=latest_geo_at,
+            latest_sitemap_at=latest_sitemap_at,
+            latest_ai_at=latest_ai_at,
         )
 
     @router.patch("/sites/{site_id}/autopilot")
@@ -129,9 +139,20 @@ def create_search_intel_router(
                 repo.update_site(site_id, {"autopilot_config": merged})
                 updated_cfg = merged
         site_after = {**site, "autopilot_config": updated_cfg}
+        hp_getter = getattr(repo, "get_homepage_geo_audit", None)
+        hp_audit = hp_getter(site_id) if callable(hp_getter) else (repo.list_geo_audits(site_id, limit=1) or [None])[0]
+        sm_runs = repo.list_sitemap_geo_runs(site_id, limit=1) if hasattr(repo, "list_sitemap_geo_runs") else []
+        ai_sum = repo.get_ai_visibility_summary(site_id, days=30) if hasattr(repo, "get_ai_visibility_summary") else {}
+        latest_ai_str = _latest_iso(*(p.get("last_checked_at") for p in (ai_sum.get("prompts") or [])))
         return {
             "site_id": site_id,
-            "autopilot": _autopilot_status_for_site(site_after, user),
+            "autopilot": _autopilot_status_for_site(
+                site_after,
+                user,
+                latest_geo_at=(hp_audit or {}).get("created_at"),
+                latest_sitemap_at=(sm_runs[0] if sm_runs else {}).get("created_at"),
+                latest_ai_at=latest_ai_str,
+            ),
         }
 
     @router.get("/sites/{site_id}/search-intel/status")
@@ -169,7 +190,6 @@ def create_search_intel_router(
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
         site = require_site_access(site_id, user, write=False)
-        ap_status = _autopilot_status_for_site(site, user)
         conn = repo.get_gsc_connection(site_id)
         gsc_summary = repo.get_gsc_summary(site_id)
         gsc_queries = repo.list_gsc_queries(site_id, limit=150) if conn else []
@@ -263,6 +283,14 @@ def create_search_intel_router(
                 continue
         if latest_ai_dt is not None:
             ai_days_since = max(0, (datetime.now(timezone.utc) - latest_ai_dt).days)
+
+        ap_status = _autopilot_status_for_site(
+            site,
+            user,
+            latest_geo_at=(hp_audit or {}).get("created_at"),
+            latest_sitemap_at=(sitemap_run or {}).get("created_at"),
+            latest_ai_at=latest_ai_dt.isoformat() if latest_ai_dt else None,
+        )
 
         # Deterministic step-by-step coach recommendation
         if not conn:
@@ -646,16 +674,23 @@ def create_search_intel_router(
                     )
                     total_cost += cost
                     repo.record_provider_usage(user["id"], "dataforseo", calls=1, cost_usd=cost)
-                    vol_to_cache: dict[str, dict[str, Any]] = {}
+                    pos_cache: dict[str, dict[str, Any]] = {}
+                    neg_cache: dict[str, dict[str, Any]] = {}
                     for norm_kw in miss_kws:
                         hit = by_kw.get(norm_kw)
-                        vol_to_cache[f"{country}:{norm_kw}"] = hit or {
-                            "search_volume": None,
-                            "cpc_usd": None,
-                            "competition_level": None,
-                        }
-                    if callable(cache_put) and vol_to_cache:
-                        cache_put("keyword_volume", vol_to_cache, ttl_hours=720, provider="dataforseo")
+                        if hit is not None:
+                            pos_cache[f"{country}:{norm_kw}"] = hit
+                        elif bool(by_kw) or cost > 0:
+                            neg_cache[f"{country}:{norm_kw}"] = {
+                                "search_volume": None,
+                                "cpc_usd": None,
+                                "competition_level": None,
+                            }
+                    if callable(cache_put):
+                        if pos_cache:
+                            cache_put("keyword_volume", pos_cache, ttl_hours=720, provider="dataforseo")
+                        if neg_cache:
+                            cache_put("keyword_volume", neg_cache, ttl_hours=168, provider="dataforseo")
                     for row in kw_rows:
                         norm_kw = _norm_cache_text(row["keyword"])
                         hit = by_kw.get(norm_kw)

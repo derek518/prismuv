@@ -1226,6 +1226,13 @@ class FakeRepo:
                 }
         return len(entries)
 
+    def purge_expired_global_intel_cache(self) -> int:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=1)
+        expired_keys = [k for k, v in self.global_intel_cache.items() if v["expires_at"] < cutoff]
+        for k in expired_keys:
+            self.global_intel_cache.pop(k, None)
+        return len(expired_keys)
+
     def save_sitemap_geo_run(self, site_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         bucket = self.sitemap_runs.setdefault(site_id, [])
         rec = {
@@ -1412,6 +1419,13 @@ class FakeRepo:
                     "expires_at": exp,
                 }
         return len(entries)
+
+    def purge_expired_global_intel_cache(self) -> int:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=1)
+        expired_keys = [k for k, v in self.global_intel_cache.items() if v["expires_at"] < cutoff]
+        for k in expired_keys:
+            self.global_intel_cache.pop(k, None)
+        return len(expired_keys)
 
 
 def test_scoring_layers_and_crawlers() -> None:
@@ -5376,6 +5390,7 @@ def test_autopilot_option_b_free_vs_paid_consolidation_and_caps() -> None:
         patch("prismuv_api.autopilot.validate_public_http_url", side_effect=lambda u, resolve_dns=True: u),
         patch("prismuv_api.autopilot.run_live_geo_audit", side_effect=_fake_geo_audit),
         patch("prismuv_api.autopilot.run_sitemap_batch_geo_audit", side_effect=_fake_sm_audit),
+        patch("prismuv_api.autopilot._resolve_verified_indexnow_key_location", side_effect=lambda o, k: f"{o}/indexnow-key.txt"),
         patch("prismuv_api.autopilot.httpx.post", side_effect=_fake_ix_post),
         patch("prismuv_api.autopilot.fetch_batch_search_volume", side_effect=_fake_batch_vol),
         patch("prismuv_api.autopilot.run_dataforseo_ai_overview_check", side_effect=_fake_aio),
@@ -5394,13 +5409,13 @@ def test_autopilot_option_b_free_vs_paid_consolidation_and_caps() -> None:
         assert cycle1["volumes"]["cost_usd"] == 0.05
         assert repo.list_site_keywords("free-site")[0]["search_volume"] == 12000
 
-        # AI Overview: ONLY 1 live $0.004 probe executed; pro-two hit global 24h cache ($0) and free-site spent $0!
+        # AI Overview: Paid-first ordering ensures pro-one warms cache ONCE ($0.004), then BOTH pro-two AND free-site hit cache ($0)!
         assert len(aio_prompts) == 1
         assert cycle1["ai"]["live_probes"] == 1
         assert cycle1["ai"]["cost_usd"] == 0.004
-        assert cycle1["ai"]["cache_hits"] == 1  # pro-two hit global cache after pro-one probed
+        assert cycle1["ai"]["cache_hits"] == 2
         assert repo.list_ai_prompt_monitors("zombie-site")[0]["last_checked_at"] is None
-        assert repo.list_ai_prompt_monitors("free-site")[0]["last_checked_at"] is None  # free-site came before pro-one, so cache wasn't populated yet
+        assert repo.list_ai_prompt_monitors("free-site")[0]["last_checked_at"] is not None
 
         # Second run immediately on same day -> idempotent, ZERO extra external calls
         cycle2 = run_daily_autopilot_cycle(repo, cfg)
@@ -5439,6 +5454,159 @@ def test_autopilot_option_b_free_vs_paid_consolidation_and_caps() -> None:
         assert patch_res.status_code == 200
         assert patch_res.json()["autopilot"]["paid_intel_enabled"] is False
         assert patch_res.json()["autopilot"]["est_monthly_usd"] == 0.0
+
+
+def test_autopilot_hardening_guards_and_cache_poisoning_prevention() -> None:
+    from unittest.mock import patch
+    from datetime import datetime, timedelta, timezone
+    from prismuv_api.autopilot import (
+        run_autopilot_ai_overview_probes,
+        run_autopilot_consolidated_volumes,
+        run_autopilot_geo_and_indexnow,
+    )
+    from prismuv_api.search_providers import fetch_batch_search_volume
+
+    # 1. DataForSEO error must raise RuntimeError instead of silently returning {} (prevents 30d negative cache poisoning)
+    class _ErrResp:
+        def raise_for_status(self):
+            return None
+
+        def json(self):
+            return {"status_code": 40200, "status_message": "Payment Required"}
+
+    class _MockHttpClient:
+        def post(self, *args, **kwargs):
+            return _ErrResp()
+
+    err_cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        dataforseo_login="dfs",
+        dataforseo_password="dfs",
+    )
+    try:
+        fetch_batch_search_volume(["loan calc"], err_cfg, client=_MockHttpClient())
+        assert False, "Expected RuntimeError on DataForSEO API error"
+    except RuntimeError as exc:
+        assert "Payment Required" in str(exc)
+
+    repo = FakeRepo()
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        dataforseo_login="dfs-user",
+        dataforseo_password="dfs-pass",
+        max_daily_dataforseo_usd=2.0,
+        indexnow_key="ix-secret-key",
+    )
+
+    # 2. Recent manual GEO/Sitemap/AI runs block duplicate autopilot charges; dual GEO+Sitemap failure preserves retry
+    u1 = repo.register_email_user(email="u1@example.com", name="Owner1", password="Password123!")
+    u2 = repo.register_email_user(email="u2@example.com", name="Owner2", password="Password123!")
+    u_free = repo.register_email_user(email="ufree@example.com", name="FreeOwner", password="Password123!")
+    assert u1 and u2 and u_free
+    u1["plan"] = "pro"
+    u2["plan"] = "pro"
+
+    now_iso = datetime.now(timezone.utc).isoformat()
+    repo.create_site(site_id="recent-site", owner_user_id=u1["id"], name="Recent", domains=["recent.example"])
+    repo.geo_audits["recent-site"] = [{"id": "g1", "site_id": "recent-site", "path": "/", "overall_score": 91, "created_at": now_iso}]
+    repo.sitemap_runs["recent-site"] = [{"id": "s1", "site_id": "recent-site", "avg_score": 90, "created_at": now_iso}]
+    mons_recent = repo.upsert_ai_prompt_monitors("recent-site", [{"prompt": "recent check", "country": "US"}])
+    mons_recent[0]["last_checked_at"] = now_iso
+
+    # Cold site (0 keywords, 0 GSC, 0 monitors) + Failing site (404 IndexNow + dual GEO error)
+    repo.create_site(site_id="cold-site", owner_user_id=u1["id"], name="Cold", domains=["cold.example"])
+    repo.geo_audits["cold-site"] = [{"id": "g2", "site_id": "cold-site", "path": "/", "overall_score": 80, "created_at": now_iso}]
+    repo.sitemap_runs["cold-site"] = [{"id": "s2", "site_id": "cold-site", "avg_score": 80, "created_at": now_iso}]
+
+    # Failing GEO site + unverified IndexNow
+    repo.create_site(site_id="fail-site", owner_user_id=u2["id"], name="FailSite", domains=["fail.example"])
+
+    def _always_fail_geo(*_a, **_kw):
+        raise RuntimeError("transient timeout")
+
+    with (
+        patch("prismuv_api.autopilot.validate_public_http_url", side_effect=lambda u, resolve_dns=True: u),
+        patch("prismuv_api.autopilot.run_live_geo_audit", side_effect=_always_fail_geo),
+        patch("prismuv_api.autopilot.run_sitemap_batch_geo_audit", side_effect=_always_fail_geo),
+    ):
+        geo_fail_stats = run_autopilot_geo_and_indexnow(repo, cfg)
+        assert geo_fail_stats["errors"] >= 2
+        # Failure must NOT stamp last_geo_auto_at so next cycle can retry
+        assert not (repo.get_site("fail-site")["autopilot_config"] or {}).get("last_geo_auto_at")
+        # recent-site had both audits within 7d -> 0 audited
+        assert geo_fail_stats["sites_geo_audited"] == 0
+
+    # When IndexNow key file is 404 on site, do NOT push IndexNow or stamp last_indexnow_auto_at
+    with (
+        patch("prismuv_api.autopilot.validate_public_http_url", side_effect=lambda u, resolve_dns=True: u),
+        patch("prismuv_api.autopilot.run_live_geo_audit", return_value={"url": "https://fail.example/", "path": "/", "overall_score": 88}),
+        patch("prismuv_api.autopilot.run_sitemap_batch_geo_audit", return_value={"sitemap_url": "https://fail.example/sitemap.xml", "avg_score": 85, "pages": [{"url": "https://fail.example/", "path": "/", "score": 85, "issues": []}]}),
+        patch("prismuv_api.autopilot._resolve_verified_indexnow_key_location", return_value=None),
+        patch("prismuv_api.autopilot.httpx.post") as mock_ix_post,
+    ):
+        ix_stats = run_autopilot_geo_and_indexnow(repo, cfg)
+        assert ix_stats["sites_geo_audited"] == 1
+        assert ix_stats["indexnow_skipped_no_key"] == 1
+        assert ix_stats["indexnow_submitted"] == 0
+        assert mock_ix_post.call_count == 0
+        assert not (repo.get_site("fail-site")["autopilot_config"] or {}).get("last_indexnow_auto_at")
+
+    # 3. Cold site skips paid AI probes; recent site respects monitor last_checked_at (<14d)
+    ai_stats = run_autopilot_ai_overview_probes(repo, cfg)
+    assert ai_stats["live_probes"] == 0
+    assert ai_stats["skipped_cold_site"] >= 1
+
+    # 4. Multi-tenant fair volume billing + paid-first ordering + per-country failure non-stamping
+    repo2 = FakeRepo()
+    free2 = repo2.register_email_user(email="f2@example.com", name="Free2", password="Password123!")
+    pro_a = repo2.register_email_user(email="pa@example.com", name="ProA", password="Password123!")
+    pro_b = repo2.register_email_user(email="pb@example.com", name="ProB", password="Password123!")
+    assert free2 and pro_a and pro_b
+    pro_a["plan"] = "pro"
+    pro_b["plan"] = "pro"
+
+    # Put 2 Free sites BEFORE Paid sites in creation order to verify paid-first priority when max_sites=2
+    repo2.create_site(site_id="f-1", owner_user_id=free2["id"], name="F1", domains=["f1.example"])
+    repo2.create_site(site_id="f-2", owner_user_id=free2["id"], name="F2", domains=["f2.example"])
+    repo2.create_site(site_id="pa-us", owner_user_id=pro_a["id"], name="PA", domains=["pa.example"])
+    repo2.create_site(site_id="pb-uk", owner_user_id=pro_b["id"], name="PB", domains=["pb.example"])
+
+    repo2.upsert_site_keywords("f-1", [{"keyword": "free term 1", "target_country": "US"}])
+    repo2.upsert_site_keywords("f-2", [{"keyword": "free term 2", "target_country": "US"}])
+    repo2.upsert_site_keywords("pa-us", [{"keyword": "us term", "target_country": "US"}])
+    repo2.upsert_site_keywords("pb-uk", [
+        {"keyword": "us term", "target_country": "US"},
+        {"keyword": "uk term", "target_country": "GB"},
+    ])
+
+    def _split_vol(kws, _cfg, *, country="US"):
+        if country == "GB":
+            raise RuntimeError("UK batch temporarily failed")
+        return {k: {"search_volume": 5000, "cpc_usd": 1.0, "competition_level": "LOW"} for k in kws}, 0.08
+
+    with patch("prismuv_api.autopilot.fetch_batch_search_volume", side_effect=_split_vol):
+        v_stats = run_autopilot_consolidated_volumes(repo2, cfg, max_sites=2)
+        # Paid sites ran instead of Free sites despite max_sites=2!
+        assert v_stats["live_batches"] == 1
+        assert v_stats["cost_usd"] == 0.08
+        # US batch cost 0.08 split cleanly 50/50 across pro_a and pro_b!
+        assert abs(repo2.get_user_ai_spend_today(pro_a["id"]) - 0.04) < 1e-6
+        assert abs(repo2.get_user_ai_spend_today(pro_b["id"]) - 0.04) < 1e-6
+        assert repo2.get_global_provider_usage_today("dataforseo") == (1, 0.08)
+        # pa-us finished US -> stamped; pb-uk failed GB -> NOT stamped so it retries!
+        assert bool((repo2.get_site("pa-us")["autopilot_config"] or {}).get("last_volume_auto_at"))
+        assert not (repo2.get_site("pb-uk")["autopilot_config"] or {}).get("last_volume_auto_at")
+
+    # 5. Global cache expiry purge works cleanly
+    repo2.global_intel_cache[("keyword_volume", "US:stale")] = {
+        "payload": {"search_volume": 1},
+        "provider": "dataforseo",
+        "expires_at": datetime.now(timezone.utc) - timedelta(days=2),
+    }
+    assert repo2.purge_expired_global_intel_cache() == 1
+    assert ("keyword_volume", "US:stale") not in repo2.global_intel_cache
 
 
 

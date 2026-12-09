@@ -46,6 +46,7 @@ interface SiteKeywordsTabProps {
   focusBucketOverride?: 'opportunities' | 'low_fit' | 'all' | '';
   focusNonce?: number;
   onTasksUpdated?: (openCount: number, tasks?: GrowthTaskRow[]) => void;
+  onCoachRefresh?: () => void;
   onOpenActions?: () => void;
 }
 
@@ -122,6 +123,7 @@ export function SiteKeywordsTab({
   focusBucketOverride,
   focusNonce = 0,
   onTasksUpdated,
+  onCoachRefresh,
   onOpenActions,
 }: SiteKeywordsTabProps) {
   const { lang, tr } = useI18n();
@@ -306,6 +308,7 @@ export function SiteKeywordsTab({
       );
       setKeywords(res.keywords || []);
       await loadKeywordsState();
+      onCoachRefresh?.();
       const cacheCount = (res.volume_cache_hits || 0) + (res.serp_cache_hits || 0);
       setKwNotice(
         tr(
@@ -331,6 +334,7 @@ export function SiteKeywordsTab({
       );
       setKeywords(res.keywords || []);
       await loadKeywordsState();
+      onCoachRefresh?.();
       setKwNotice(
         res.fetched > 0
           ? tr(`Imported ${res.fetched} currently ranked keywords for ${res.domain}.`, `已扫描并导入 ${res.domain} 当前在 Google 有排名的 ${res.fetched} 个关键词。`)
@@ -375,6 +379,7 @@ export function SiteKeywordsTab({
       });
       setGscQueries(res.queries || []);
       await loadKeywordsState();
+      onCoachRefresh?.();
       setFocusBucket('opportunities');
       setGscBanner({
         kind: 'ok',
@@ -402,6 +407,7 @@ export function SiteKeywordsTab({
       });
       setGscQueries(res.queries || []);
       await loadKeywordsState();
+      onCoachRefresh?.();
     } catch (err: unknown) {
       setGscBanner({ kind: 'err', text: err instanceof Error ? err.message : 'Property update failed' });
     } finally {
@@ -416,6 +422,7 @@ export function SiteKeywordsTab({
       await apiFetch(`/v1/sites/${site.site_id}/gsc`, { method: 'DELETE' });
       setGscQueries([]);
       await loadKeywordsState();
+      onCoachRefresh?.();
     } finally {
       setBusyAction('');
     }

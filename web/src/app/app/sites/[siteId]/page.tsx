@@ -1296,11 +1296,24 @@ export default function SiteObservatoryPage({
                   syncTasksFromChild(openCount, tasks);
                   setCoachRefreshKey((n) => n + 1);
                 }}
+                onCoachRefresh={() => setCoachRefreshKey((n) => n + 1)}
                 onOpenActions={() => selectPrimaryTab('actions')}
               />
             )}
-            {searchSub === 'ai' && <SiteAiVisibilityTab site={site} period={period} crawlers={crawlers} />}
-            {searchSub === 'geo' && <SiteGeoAuditTab site={site} />}
+            {searchSub === 'ai' && (
+              <SiteAiVisibilityTab
+                site={site}
+                period={period}
+                crawlers={crawlers}
+                onCoachRefresh={() => setCoachRefreshKey((n) => n + 1)}
+              />
+            )}
+            {searchSub === 'geo' && (
+              <SiteGeoAuditTab
+                site={site}
+                onCoachRefresh={() => setCoachRefreshKey((n) => n + 1)}
+              />
+            )}
           </div>
         )}
 
