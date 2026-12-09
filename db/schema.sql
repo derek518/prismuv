@@ -36,6 +36,7 @@ CREATE TABLE IF NOT EXISTS sites (
     group_tag TEXT NOT NULL DEFAULT 'Default',
     adguard_mode TEXT NOT NULL DEFAULT 'shadow',
     adguard_config JSONB NOT NULL DEFAULT '{}'::jsonb,
+    autopilot_config JSONB NOT NULL DEFAULT '{}'::jsonb,
     adclient TEXT NOT NULL DEFAULT '',
     public_share_slug TEXT UNIQUE,
     public_share_enabled BOOLEAN NOT NULL DEFAULT FALSE,
@@ -641,6 +642,7 @@ CREATE INDEX IF NOT EXISTS idx_global_intel_cache_expires ON global_intel_cache(
 CREATE INDEX IF NOT EXISTS idx_ai_citation_runs_site_ts ON ai_citation_runs(site_id, checked_at DESC);
 CREATE INDEX IF NOT EXISTS idx_ai_citation_runs_monitor ON ai_citation_runs(monitor_id, checked_at DESC);
 
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS autopilot_config JSONB NOT NULL DEFAULT '{}'::jsonb;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS edge_secret TEXT NOT NULL DEFAULT '';
 UPDATE sites
 SET edge_secret = 'pve_' || replace(gen_random_uuid()::text, '-', '')

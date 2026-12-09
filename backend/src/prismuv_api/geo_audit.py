@@ -1655,5 +1655,6 @@ def run_sitemap_batch_geo_audit(
         "duplicate_titles_count": dup_titles_count,
         "duplicate_metas_count": dup_metas_count,
         "issues_summary": dict(issue_counter),
+        "discovered_urls": html_candidates[:100],
         "pages": audited_pages,
     }

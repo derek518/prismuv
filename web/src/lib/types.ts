@@ -899,10 +899,39 @@ export interface SearchCoachStep {
   metric_zh: string;
 }
 
+export interface SearchAutopilotStatus {
+  enabled: boolean;
+  weekly_geo_sitemap: boolean;
+  paid_intel_enabled: boolean;
+  paid_tier_eligible: boolean;
+  plan: string;
+  daily_schedule_utc: string;
+  geo_interval_days: number;
+  ai_interval_days: number;
+  volume_interval_days: number;
+  max_ai_prompts_per_run: number;
+  last_geo_auto_at: string | null;
+  last_indexnow_auto_at: string | null;
+  last_ai_auto_at: string | null;
+  last_volume_auto_at: string | null;
+  last_auto_summary: string;
+  next_geo_auto_at: string | null;
+  next_ai_auto_at: string | null;
+  next_volume_auto_at: string | null;
+  est_monthly_usd: number;
+  guards?: {
+    active_sites_only: boolean;
+    low_cost_engines_only: boolean;
+    global_cache_first: boolean;
+    budget_cap_protected: boolean;
+  };
+}
+
 export interface SearchCoachResponse {
   site_id: string;
   primary_action: SearchCoachAction;
   checklist: SearchCoachStep[];
+  autopilot?: SearchAutopilotStatus;
   cache_policy: {
     scope: string;
     volume_ttl_days: number;

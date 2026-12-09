@@ -350,7 +350,9 @@ class PrismRepository:
             return conn.execute(
                 """
                 SELECT site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
-                       group_tag, adguard_mode, adguard_config, adclient,
+                       group_tag, adguard_mode, adguard_config,
+                       COALESCE(autopilot_config, '{}'::jsonb) AS autopilot_config,
+                       adclient,
                        public_share_slug, public_share_enabled, primary_goal_event,
                        autosite_sync_enabled, edge_secret, status, created_at
                 FROM sites
@@ -365,7 +367,9 @@ class PrismRepository:
             return conn.execute(
                 """
                 SELECT site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
-                       group_tag, adguard_mode, adguard_config, adclient,
+                       group_tag, adguard_mode, adguard_config,
+                       COALESCE(autopilot_config, '{}'::jsonb) AS autopilot_config,
+                       adclient,
                        public_share_slug, public_share_enabled, primary_goal_event,
                        autosite_sync_enabled, edge_secret, status, created_at
                 FROM sites
@@ -414,7 +418,9 @@ class PrismRepository:
                 )
                 VALUES (%s, %s::uuid, %s, %s::jsonb, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                 RETURNING site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
-                          group_tag, adguard_mode, adguard_config, adclient,
+                          group_tag, adguard_mode, adguard_config,
+                          COALESCE(autopilot_config, '{}'::jsonb) AS autopilot_config,
+                          adclient,
                           public_share_slug, public_share_enabled, primary_goal_event,
                           autosite_sync_enabled, edge_secret, status, created_at
                 """,
@@ -446,6 +452,7 @@ class PrismRepository:
             "group_tag",
             "adguard_mode",
             "adguard_config",
+            "autopilot_config",
             "adclient",
             "public_share_slug",
             "public_share_enabled",
@@ -458,7 +465,7 @@ class PrismRepository:
         for k, v in patch.items():
             if k not in allowed:
                 continue
-            if k in {"domains", "adguard_config"}:
+            if k in {"domains", "adguard_config", "autopilot_config"}:
                 sets.append(f"{k} = %s::jsonb")
                 vals.append(json.dumps(v))
             else:
@@ -473,7 +480,9 @@ class PrismRepository:
                 UPDATE sites SET {", ".join(sets)}
                 WHERE site_id = %s
                 RETURNING site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
-                          group_tag, adguard_mode, adguard_config, adclient,
+                          group_tag, adguard_mode, adguard_config,
+                          COALESCE(autopilot_config, '{{}}'::jsonb) AS autopilot_config,
+                          adclient,
                           public_share_slug, public_share_enabled, primary_goal_event,
                           autosite_sync_enabled, edge_secret, status, created_at
                 """,
@@ -481,6 +490,22 @@ class PrismRepository:
             ).fetchone()
             conn.commit()
         return row
+
+    def patch_site_autopilot_config(self, site_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                UPDATE sites
+                SET autopilot_config = COALESCE(autopilot_config, '{}'::jsonb) || %s::jsonb
+                WHERE site_id = %s
+                RETURNING COALESCE(autopilot_config, '{}'::jsonb) AS autopilot_config
+                """,
+                (json.dumps(patch or {}), site_id),
+            ).fetchone()
+            conn.commit()
+        if not row:
+            return None
+        return self._decode_json_val(row.get("autopilot_config"), {})
 
     def rotate_site_edge_secret(self, site_id: str) -> dict[str, Any] | None:
         new_secret = generate_edge_secret()
@@ -490,7 +515,9 @@ class PrismRepository:
                 UPDATE sites SET edge_secret = %s
                 WHERE site_id = %s
                 RETURNING site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
-                          group_tag, adguard_mode, adguard_config, adclient,
+                          group_tag, adguard_mode, adguard_config,
+                          COALESCE(autopilot_config, '{}'::jsonb) AS autopilot_config,
+                          adclient,
                           public_share_slug, public_share_enabled, primary_goal_event,
                           autosite_sync_enabled, edge_secret, status, created_at
                 """,
@@ -4158,6 +4185,31 @@ class PrismRepository:
                 FROM sites
                 WHERE status = 'active'
                 ORDER BY created_at ASC
+                """
+            ).fetchall()
+
+    def list_all_active_sites_for_autopilot(self) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT s.site_id,
+                       s.owner_user_id::text AS owner_user_id,
+                       s.name,
+                       s.domains,
+                       s.adguard_mode,
+                       COALESCE(s.autopilot_config, '{}'::jsonb) AS autopilot_config,
+                       s.created_at,
+                       u.plan AS owner_plan,
+                       u.role AS owner_role,
+                       (
+                           s.created_at >= NOW() - INTERVAL '14 days'
+                           OR EXISTS (SELECT 1 FROM gsc_connections g WHERE g.site_id = s.site_id)
+                           OR EXISTS (SELECT 1 FROM events e WHERE e.site_id = s.site_id AND e.ts >= NOW() - INTERVAL '30 days')
+                       ) AS has_recent_activity
+                FROM sites s
+                JOIN users u ON u.id = s.owner_user_id
+                WHERE s.status = 'active'
+                ORDER BY s.created_at ASC
                 """
             ).fetchall()
 

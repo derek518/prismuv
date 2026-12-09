@@ -132,8 +132,8 @@ export function SitemapAuditPanel({ site }: SitemapAuditPanelProps) {
           </p>
           <p className="mt-1 text-[11.5px] font-medium text-[var(--spec-human)]">
             {tr(
-              'When to use: Run after shipping new pages or batch-editing titles/FAQs, then click Push to IndexNow (100% free).',
-              '傻瓜节奏：发版上新页或批量改完标题 / FAQ 后，点「扫描全站 Sitemap」+「推送 IndexNow」通知搜索引擎重抓即可（完全免费）。'
+              'Autopilot hosted: Runs free weekly Sitemap scans and automatically pings IndexNow when new URLs appear ($0). Or click below right after deploying.',
+              '已接入全自动托管：每周免费自动扫描全站 Sitemap 并在发现新页面时推送 IndexNow（$0）；刚发完版也可随时点下方立刻重扫。'
             )}
           </p>
         </div>

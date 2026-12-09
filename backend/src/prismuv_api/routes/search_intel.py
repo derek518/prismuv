@@ -14,6 +14,7 @@ from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
 from prismuv_api.auth import sign_ephemeral_payload
+from prismuv_api.autopilot import normalize_autopilot_config
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
 from prismuv_api.plans import check_quota_or_402, decrypt_secret, get_plan_limits
@@ -69,6 +70,12 @@ class RunAiCitationCheckRequest(BaseModel):
     force_refresh: bool = False
 
 
+class AutopilotConfigPatch(BaseModel):
+    enabled: bool | None = None
+    weekly_geo_sitemap: bool | None = None
+    paid_intel_enabled: bool | None = None
+
+
 def _require_write_token(user: dict[str, Any]) -> None:
     if user.get("token_scope") == "read":
         raise HTTPException(status_code=403, detail="Read-only API token cannot mutate resources")
@@ -85,6 +92,47 @@ def create_search_intel_router(
     require_site_access,
 ) -> APIRouter:
     router = APIRouter(prefix="/v1", tags=["search-intel"])
+
+    def _autopilot_status_for_site(site: dict[str, Any], viewer: dict[str, Any]) -> dict[str, Any]:
+        owner = viewer
+        owner_id = site.get("owner_user_id")
+        if owner_id and owner_id != viewer.get("id"):
+            user_getter = getattr(repo, "get_user_by_id", None)
+            if callable(user_getter):
+                found = user_getter(str(owner_id))
+                if found:
+                    owner = found
+        return normalize_autopilot_config(
+            site.get("autopilot_config"),
+            plan=str(owner.get("plan") or "free"),
+            role=str(owner.get("role") or "user"),
+        )
+
+    @router.patch("/sites/{site_id}/autopilot")
+    def update_site_autopilot(
+        site_id: str,
+        body: AutopilotConfigPatch,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        _require_write_token(user)
+        site = require_site_access(site_id, user, write=True)
+        patch = body.model_dump(exclude_none=True)
+        updated_cfg = site.get("autopilot_config") or {}
+        if patch:
+            patch_fn = getattr(repo, "patch_site_autopilot_config", None)
+            if callable(patch_fn):
+                res = patch_fn(site_id, patch)
+                if res is not None:
+                    updated_cfg = res
+            else:
+                merged = {**(updated_cfg if isinstance(updated_cfg, dict) else {}), **patch}
+                repo.update_site(site_id, {"autopilot_config": merged})
+                updated_cfg = merged
+        site_after = {**site, "autopilot_config": updated_cfg}
+        return {
+            "site_id": site_id,
+            "autopilot": _autopilot_status_for_site(site_after, user),
+        }
 
     @router.get("/sites/{site_id}/search-intel/status")
     def search_intel_status(
@@ -120,7 +168,8 @@ def create_search_intel_router(
         site_id: str,
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
-        require_site_access(site_id, user, write=False)
+        site = require_site_access(site_id, user, write=False)
+        ap_status = _autopilot_status_for_site(site, user)
         conn = repo.get_gsc_connection(site_id)
         gsc_summary = repo.get_gsc_summary(site_id)
         gsc_queries = repo.list_gsc_queries(site_id, limit=150) if conn else []
@@ -297,6 +346,7 @@ def create_search_intel_router(
                 "cta_zh": "查看待修复页面",
             }
         elif ai_days_since is None or ai_days_since >= 14:
+            auto_ai_scheduled = bool(ap_status["enabled"] and ap_status["paid_intel_enabled"] and ap_status["paid_tier_eligible"])
             primary_action = {
                 "action_id": "probe_ai_citations",
                 "target_tab": "ai",
@@ -310,16 +360,29 @@ def create_search_intel_router(
                     else "Run your first AI Answer Citation probe"
                 ),
                 "title_zh": (
-                    f"距上次 AI 引用复盘已过 {ai_days_since} 天 · 建议顺手探测 1 次"
-                    if ai_days_since is not None
-                    else "测 1 次用户问 ChatGPT / Google AI 会不会推荐你"
+                    f"距上次 AI 引用复盘已过 {ai_days_since} 天 · 可点 1 下立刻重测（或等 11:30 自动跑）"
+                    if (ai_days_since is not None and auto_ai_scheduled)
+                    else (
+                        f"距上次 AI 引用复盘已过 {ai_days_since} 天 · 建议顺手探测 1 次"
+                        if ai_days_since is not None
+                        else "测 1 次用户问 Google AI Overview 会不会推荐你"
+                    )
                 ),
-                "reason_en": "Shared 24h global cache saves quota across sites—check once every 2 weeks, no daily runs needed.",
-                "reason_zh": "不用天天点（每 2 周复盘 1 次即可），已开启 24h 跨站全局缓存，同一提问命中共享结果直接 $0 零扣费。",
+                "reason_en": (
+                    "Autopilot automatically checks top 4 prompts every 14 days via 24h global cache. Or click below to run right now."
+                    if auto_ai_scheduled
+                    else "Shared 24h global cache saves quota across sites—check once every 2 weeks, no daily runs needed."
+                ),
+                "reason_zh": (
+                    "全自动托管已开启：系统每 14 天在 11:30 自动探测核心 4 题（全局缓存命中 $0）；如需立刻看结果也可直接点右侧运行。"
+                    if auto_ai_scheduled
+                    else "不用天天点（每 2 周复盘 1 次即可），已开启 24h 跨站全局缓存，同一提问命中共享结果直接 $0 零扣费。"
+                ),
                 "cta_en": "Open AI Citation Tracker",
                 "cta_zh": "去测一次 AI 回答引用",
             }
         elif sitemap_run is None:
+            auto_geo_scheduled = bool(ap_status["enabled"] and ap_status["weekly_geo_sitemap"])
             primary_action = {
                 "action_id": "scan_sitemap",
                 "target_tab": "geo",
@@ -327,14 +390,19 @@ def create_search_intel_router(
                 "focus_bucket": "",
                 "cost_label": "free",
                 "est_minutes": 1,
-                "title_en": "Run a Site-Wide Sitemap GEO Scan & IndexNow Push",
-                "title_zh": "跑 1 次全站 Sitemap 扫描并推送 IndexNow（免费）",
+                "title_en": "Run your first Site-Wide Sitemap GEO Scan & IndexNow Push",
+                "title_zh": (
+                    "跑 1 次全站 Sitemap 扫描（之后每周自动重跑 · 免费）"
+                    if auto_geo_scheduled
+                    else "跑 1 次全站 Sitemap 扫描并推送 IndexNow（免费）"
+                ),
                 "reason_en": "Checks all inner tool pages at once for duplicate titles or thin copy and pings search engines.",
-                "reason_zh": "一次性检查全站内页是否有重复标题或偏薄页面，并把最新 URL 推给搜索引擎加快收录。",
+                "reason_zh": "一次性检查全站内页是否有重复标题或偏薄页面，并把最新 URL 推给搜索引擎加快收录（全自动托管下周起会定期复查）。",
                 "cta_en": "Open Sitemap Scanner",
                 "cta_zh": "去扫全站 Sitemap",
             }
         else:
+            paid_hosted = bool(ap_status["enabled"] and ap_status["paid_intel_enabled"] and ap_status["paid_tier_eligible"])
             primary_action = {
                 "action_id": "all_clear",
                 "target_tab": "keywords",
@@ -342,10 +410,18 @@ def create_search_intel_router(
                 "focus_bucket": "opportunities",
                 "cost_label": "free",
                 "est_minutes": 0,
-                "title_en": "All search & AI foundations look solid — autopilot is running daily",
-                "title_zh": "基础体检与搜索数据都已就位 · 每天 11:30 自动同步盯盘",
-                "reason_en": "No urgent action needed today. Check back weekly after Google indexes your latest edits.",
-                "reason_zh": "今天无需额外折腾，发版改完页面后再点「全站 GEO 体检 → 推送 IndexNow」通知抓取即可。",
+                "title_en": "All search & AI foundations look solid — autopilot is running",
+                "title_zh": "全自动巡检托管中 · 搜索与 AI 基础均已就位",
+                "reason_en": (
+                    "Daily 03:30 UTC autopilot handles GSC sync, weekly GEO/Sitemap + IndexNow ($0), bi-weekly AI Overview probes, and monthly volume refreshes."
+                    if paid_hosted
+                    else "Autopilot handles daily GSC sync and weekly GEO/Sitemap + IndexNow ($0) automatically."
+                ),
+                "reason_zh": (
+                    "系统每天 11:30 自动同步 GSC、每周自动复查 GEO/Sitemap + 推 IndexNow（$0）、每 14 天自动测 AI 引用、每 30 天合批补词量；你只需专注发新页与微调高曝光文案。"
+                    if paid_hosted
+                    else "系统每天 11:30 自动同步 GSC 并每周免费巡检 GEO/Sitemap 与 IndexNow，你今天无需额外操作。"
+                ),
                 "cta_en": "Browse Opportunity Pages",
                 "cta_zh": "查看机会页面",
             }
@@ -417,6 +493,7 @@ def create_search_intel_router(
             "site_id": site_id,
             "primary_action": primary_action,
             "checklist": checklist,
+            "autopilot": ap_status,
             "cache_policy": {
                 "scope": "global_cross_site",
                 "volume_ttl_days": 30,

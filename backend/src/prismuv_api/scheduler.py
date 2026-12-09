@@ -7,6 +7,7 @@ import httpx
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 
+from prismuv_api.autopilot import run_daily_autopilot_cycle
 from prismuv_api.config import Settings
 from prismuv_api.copilot import (
     build_sdk_health_task,
@@ -189,6 +190,7 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
         kw_checked = refresh_daily_keyword_snapshots(repo)
         gsc_synced = sync_all_gsc_connections(repo, settings)
         sdk_alerts = check_active_sites_sdk_health(repo)
+        autopilot_stats = run_daily_autopilot_cycle(repo, settings)
         plans_refreshed = refresh_daily_copilot_plans(repo)
         for item in repo.get_daily_digest_summaries():
             dispatch_webhooks_for_event(
@@ -203,12 +205,13 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
                 extra=item,
             )
         logger.info(
-            "Daily maintenance completed: clusters=%s autosite_synced=%s keywords=%s gsc=%s sdk_alerts=%s plans=%s",
+            "Daily maintenance completed: clusters=%s autosite_synced=%s keywords=%s gsc=%s sdk_alerts=%s autopilot=%s plans=%s",
             clusters,
             synced,
             kw_checked,
             gsc_synced,
             sdk_alerts,
+            autopilot_stats,
             plans_refreshed,
         )
     except Exception:

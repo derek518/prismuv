@@ -218,8 +218,8 @@ def fetch_batch_search_volume(
     owns = client is None
     http_client = client or httpx.Client(timeout=20.0)
     try:
-        for start in range(0, len(cleaned), 100):
-            batch = cleaned[start : start + 100]
+        for start in range(0, len(cleaned), 700):
+            batch = cleaned[start : start + 700]
             resp = http_client.post(
                 DATAFORSEO_SEARCH_VOLUME_URL,
                 auth=(settings.dataforseo_login.strip(), settings.dataforseo_password.strip()),

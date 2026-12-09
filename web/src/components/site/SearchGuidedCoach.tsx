@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, CheckCircle2, Circle, Compass, Link2, ShieldCheck, Sparkles } from 'lucide-react';
+import { ArrowRight, Bot, CheckCircle2, Circle, Compass, Link2, PauseCircle, ShieldCheck, Sparkles } from 'lucide-react';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch } from '@/lib/api';
-import type { SearchCoachResponse } from '@/lib/types';
+import type { SearchAutopilotStatus, SearchCoachResponse } from '@/lib/types';
 
 interface SearchGuidedCoachProps {
   siteId: string;
@@ -24,6 +24,7 @@ export function SearchGuidedCoach({
 }: SearchGuidedCoachProps) {
   const { lang, tr } = useI18n();
   const [coach, setCoach] = useState<SearchCoachResponse | null>(null);
+  const [savingAp, setSavingAp] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -39,16 +40,35 @@ export function SearchGuidedCoach({
     };
   }, [siteId, refreshKey]);
 
+  async function handlePatchAutopilot(
+    patch: Partial<Pick<SearchAutopilotStatus, 'enabled' | 'weekly_geo_sitemap' | 'paid_intel_enabled'>>
+  ) {
+    if (!coach || savingAp) return;
+    setSavingAp(true);
+    try {
+      const res = await apiFetch<{ site_id: string; autopilot: SearchAutopilotStatus }>(
+        `/v1/sites/${encodeURIComponent(siteId)}/autopilot`,
+        { method: 'PATCH', body: JSON.stringify(patch) }
+      );
+      setCoach((prev) => (prev ? { ...prev, autopilot: res.autopilot } : prev));
+    } catch {
+      // keep existing UI state smoothly
+    } finally {
+      setSavingAp(false);
+    }
+  }
+
   if (!coach) return null;
 
   const act = coach.primary_action;
+  const ap = coach.autopilot;
   const isAllClear = act.action_id === 'all_clear';
   const costText =
     act.cost_label === 'quota_cached'
-      ? tr('Bi-weekly check · 24h global cache', '双周复盘 · 全局缓存命中 $0')
+      ? tr('Bi-weekly auto · 24h global cache', '每14天自动巡检 · 全局缓存命中 $0')
       : act.est_minutes > 0
       ? tr(`Free ($0) · ~${act.est_minutes} min`, `免费 ($0) · 约 ${act.est_minutes} 分钟`)
-      : tr('Autopilot · Daily 03:30 UTC', '自动盯盘 · 每日 11:30 更新');
+      : tr('Autopilot ON · Daily 03:30 UTC', '全自动托管 · 每日 11:30 巡检');
 
   return (
     <section
@@ -99,9 +119,9 @@ export function SearchGuidedCoach({
         </div>
       </div>
 
-      {/* 4-Stage Guided Progress Checklist + Cross-Site Cache Policy */}
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border-hairline)] pt-3">
-        <div className="grid min-w-0 flex-1 grid-cols-2 gap-2 sm:grid-cols-4">
+      {/* 4-Stage Guided Progress Checklist */}
+      <div className="mt-4 border-t border-[var(--border-hairline)] pt-3">
+        <div className="grid min-w-0 grid-cols-2 gap-2 sm:grid-cols-4">
           {coach.checklist.map((step) => {
             const isActiveTab = activeSubTab === step.target_tab;
             const isDone = step.status === 'done';
@@ -139,14 +159,80 @@ export function SearchGuidedCoach({
           })}
         </div>
 
-        <div className="flex w-full items-center gap-1.5 text-[11px] text-[var(--ink-muted)] xl:w-auto xl:justify-end">
-          <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--spec-human)]" />
-          <span>
-            {tr(
-              `Global cross-site cache ON (${coach.cache_policy.volume_ttl_days}d vol/CPC · ${coach.cache_policy.ai_citation_ttl_hours}h AI & SERP = $0 hit)`,
-              `跨站全局缓存已开启：搜索量/CPC ${coach.cache_policy.volume_ttl_days}天共享 · AI 引用 ${coach.cache_policy.ai_citation_ttl_hours}h 共享（命中 $0 零扣费）`
-            )}
-          </span>
+        {/* Option-B Low-Cost Full Autopilot Control & Cache Guard Strip */}
+        <div className="mt-3 flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)]/80 pt-2.5 text-[11px]">
+          {ap ? (
+            <>
+              <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  data-testid="autopilot-master-toggle"
+                  aria-pressed={ap.enabled}
+                  disabled={savingAp}
+                  onClick={() => handlePatchAutopilot({ enabled: !ap.enabled })}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] font-semibold transition-colors ${
+                    ap.enabled
+                      ? 'border-emerald-500/40 bg-[var(--spec-human-soft)] text-[var(--spec-human)] hover:bg-emerald-500/20'
+                      : 'border-[var(--border-strong)] bg-[var(--bg-inset)] text-[var(--ink-muted)] hover:text-[var(--ink-primary)]'
+                  } ${savingAp ? 'opacity-60' : ''}`}
+                >
+                  {ap.enabled ? <Bot className="h-3.5 w-3.5 shrink-0" /> : <PauseCircle className="h-3.5 w-3.5 shrink-0" />}
+                  {ap.enabled ? tr('Autopilot ON', '全自动托管 ON') : tr('Autopilot Paused', '自动托管已暂停')}
+                </button>
+                <span className="min-w-0 break-words [overflow-wrap:anywhere] text-[var(--ink-secondary)]">
+                  {!ap.enabled
+                    ? tr(
+                        'Manual mode only: background GEO/Sitemap, AI Overview & consolidated volume checks are paused.',
+                        '已暂停后台巡检（仅保留手动触发或按需查看）。'
+                      )
+                    : ap.paid_tier_eligible
+                    ? ap.paid_intel_enabled
+                      ? tr(
+                          `Daily 03:30 UTC: weekly GEO/Sitemap+IndexNow ($0) · ${ap.ai_interval_days}d AI Overview · ${ap.volume_interval_days}d batch volumes · global cache $0 (~$${ap.est_monthly_usd.toFixed(2)}/site/mo)`,
+                          `每日 11:30 巡检 · 每周 GEO/Sitemap+IndexNow ($0) · 每${ap.ai_interval_days}天 AI 探测 · 每${ap.volume_interval_days}天合批词量 · 跨站缓存命中 $0（预估 ≈$${ap.est_monthly_usd.toFixed(2)}/站/月）`
+                        )
+                      : tr(
+                          'Free autopilot active (daily GSC + weekly GEO/IndexNow $0). Paid AI/volume auto-probes OFF (global cache hits still $0).',
+                          '免费项全自动（GSC + 每周 GEO/Sitemap+IndexNow $0）· 付费 AI/词量自动探测已关闭（仍免费蹭全局缓存）'
+                        )
+                    : tr(
+                        'Free autopilot ON (GSC + weekly GEO/IndexNow + free global cache hits $0). Pro unlocks automated AI & batch volume probes.',
+                        '免费项全自动（GSC + 每周 GEO/IndexNow + 免费蹭跨站缓存 $0）· 升级 Pro 解锁 AI 与合批词量自动巡检'
+                      )}
+                </span>
+              </div>
+
+              {ap.enabled && ap.paid_tier_eligible && (
+                <button
+                  type="button"
+                  data-testid="autopilot-paid-toggle"
+                  aria-pressed={ap.paid_intel_enabled}
+                  disabled={savingAp}
+                  onClick={() => handlePatchAutopilot({ paid_intel_enabled: !ap.paid_intel_enabled })}
+                  className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    ap.paid_intel_enabled
+                      ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--ink-primary)] hover:border-[var(--spec-human)]/50'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-muted)]'
+                  } ${savingAp ? 'opacity-60' : ''}`}
+                >
+                  <ShieldCheck className="h-3 w-3 shrink-0 text-[var(--spec-human)]" />
+                  {ap.paid_intel_enabled
+                    ? tr('Paid Low-Freq Probes: ON', '付费低频探测: ON')
+                    : tr('Paid Low-Freq Probes: OFF', '付费低频探测: OFF')}
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="flex items-center gap-1.5 text-[var(--ink-muted)]">
+              <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[var(--spec-human)]" />
+              <span>
+                {tr(
+                  `Global cross-site cache ON (${coach.cache_policy.volume_ttl_days}d vol/CPC · ${coach.cache_policy.ai_citation_ttl_hours}h AI & SERP = $0 hit)`,
+                  `跨站全局缓存已开启：搜索量/CPC ${coach.cache_policy.volume_ttl_days}天共享 · AI 引用 ${coach.cache_policy.ai_citation_ttl_hours}h 共享（命中 $0 零扣费）`
+                )}
+              </span>
+            </div>
+          )}
         </div>
       </div>
     </section>

@@ -98,6 +98,7 @@ class FakeRepo:
                 "group_tag": group_tag,
                 "adguard_mode": "shadow",
                 "adguard_config": {},
+                "autopilot_config": {},
                 "adclient": "",
                 "public_share_slug": public_share_slug,
                 "public_share_enabled": True,
@@ -183,6 +184,7 @@ class FakeRepo:
             "group_tag": kwargs.get("group_tag", "Default"),
             "adguard_mode": kwargs.get("adguard_mode", "shadow"),
             "adguard_config": {},
+            "autopilot_config": {},
             "adclient": kwargs.get("adclient", ""),
             "public_share_slug": kwargs.get("public_share_slug"),
             "public_share_enabled": bool(kwargs.get("public_share_enabled")),
@@ -196,6 +198,15 @@ class FakeRepo:
 
     def get_site(self, site_id: str) -> dict[str, Any] | None:
         return self.sites.get(site_id)
+
+    def patch_site_autopilot_config(self, site_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        s = self.sites.get(site_id)
+        if not s:
+            return None
+        cur = dict(s.get("autopilot_config") or {})
+        cur.update(patch or {})
+        s["autopilot_config"] = cur
+        return dict(cur)
 
     def get_site_by_share_slug(self, share_slug: str) -> dict[str, Any] | None:
         for s in self.sites.values():
@@ -894,6 +905,23 @@ class FakeRepo:
 
     def list_all_active_sites(self) -> list[dict[str, Any]]:
         return [s for s in self.sites.values() if s.get("status", "active") == "active"]
+
+    def list_all_active_sites_for_autopilot(self) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for s in self.sites.values():
+            if s.get("status", "active") != "active":
+                continue
+            owner = self.get_user_by_id(s["owner_user_id"]) or {"plan": "free", "role": "user"}
+            out.append(
+                {
+                    **s,
+                    "autopilot_config": dict(s.get("autopilot_config") or {}),
+                    "owner_plan": owner.get("plan", "free"),
+                    "owner_role": owner.get("role", "user"),
+                    "has_recent_activity": s.get("has_recent_activity", True),
+                }
+            )
+        return out
 
     def upsert_growth_recommendations(
         self,
@@ -5231,6 +5259,187 @@ def test_global_intel_cache_cross_site_savings_and_search_coach() -> None:
         assert c3.status_code == 200
         assert c3.json()["primary_action"]["action_id"] == "optimize_top_page"
         assert c3.json()["primary_action"]["focus_path"] == "/tools/tip-calculator"
+
+
+def test_autopilot_option_b_free_vs_paid_consolidation_and_caps() -> None:
+    from unittest.mock import patch
+    from prismuv_api.autopilot import (
+        run_autopilot_ai_overview_probes,
+        run_autopilot_consolidated_volumes,
+        run_autopilot_geo_and_indexnow,
+        run_daily_autopilot_cycle,
+    )
+    from prismuv_api.search_providers import _analyze_citation_payload
+
+    repo = FakeRepo()
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        dataforseo_login="dfs-user",
+        dataforseo_password="dfs-pass",
+        max_daily_dataforseo_usd=0.50,
+        indexnow_key="ix-secret-key",
+    )
+
+    # 1. Free user site (should get $0 GEO/Sitemap/IndexNow + free global cache hydration, ZERO paid spend)
+    free_user = repo.register_email_user(email="free@example.com", name="Free Owner", password="Password123!")
+    assert free_user is not None
+    # 2. Pro user owns 2 active sites + 1 inactive zombie site
+    pro_user = repo.register_email_user(email="pro@example.com", name="Pro Owner", password="Password123!")
+    assert pro_user is not None
+    pro_user["plan"] = "pro"
+
+    repo.create_site(site_id="free-site", owner_user_id=free_user["id"], name="FreeTool", domains=["free-tool.example"])
+    repo.create_site(site_id="pro-one", owner_user_id=pro_user["id"], name="ProOne", domains=["pro-one.example"])
+    repo.create_site(site_id="pro-two", owner_user_id=pro_user["id"], name="ProTwo", domains=["pro-two.example"])
+    zombie = repo.create_site(site_id="zombie-site", owner_user_id=pro_user["id"], name="Zombie", domains=["zombie.example"])
+    zombie["has_recent_activity"] = False
+
+    # Seed overlapping & distinct keywords to test cross-site single-batch consolidation
+    repo.upsert_site_keywords("free-site", [{"keyword": "mortgage calculator", "target_path": "/"}])
+    repo.upsert_site_keywords("pro-one", [
+        {"keyword": "mortgage calculator", "target_path": "/"},
+        {"keyword": "tip calculator", "target_path": "/tip"},
+    ])
+    repo.upsert_site_keywords("pro-two", [{"keyword": "loan calculator", "target_path": "/loan"}])
+    repo.upsert_site_keywords("zombie-site", [{"keyword": "zombie keyword", "target_path": "/"}])
+
+    # Pre-seed 1 shared monitor prompt across all 3 active sites + zombie
+    repo.upsert_ai_prompt_monitors("free-site", [{"prompt": "best online calculator", "country": "US"}])
+    repo.upsert_ai_prompt_monitors("pro-one", [{"prompt": "best online calculator", "country": "US"}])
+    repo.upsert_ai_prompt_monitors("pro-two", [{"prompt": "best online calculator", "country": "US"}])
+    repo.upsert_ai_prompt_monitors("zombie-site", [{"prompt": "best online calculator", "country": "US"}])
+
+    vol_batches: list[list[str]] = []
+    aio_prompts: list[str] = []
+    ix_calls: list[dict[str, Any]] = []
+
+    def _fake_geo_audit(url: str, telemetry=None):
+        return {
+            "url": url,
+            "path": "/",
+            "overall_score": 90,
+            "bot_access": {"GPTBot": "allowed"},
+            "schema_types": ["SoftwareApplication"],
+            "checks": [{"id": "llms_txt", "status": "pass"}, {"id": "json_ld", "status": "pass"}],
+        }
+
+    def _fake_sm_audit(domains, max_pages=20):
+        dom = domains[0]
+        return {
+            "sitemap_url": f"https://{dom}/sitemap.xml",
+            "total_discovered": 2,
+            "pages_audited": 2,
+            "skipped_non_html": 0,
+            "avg_score": 88,
+            "failed_pages": 0,
+            "missing_schema_count": 0,
+            "thin_ssr_count": 0,
+            "duplicate_titles_count": 0,
+            "duplicate_metas_count": 0,
+            "discovered_urls": [f"https://{dom}/", f"https://{dom}/tools/main"],
+            "pages": [{"url": f"https://{dom}/", "path": "/", "score": 90, "issues": []}],
+            "issues_summary": {},
+        }
+
+    class _FakeIxResp:
+        status_code = 202
+
+    def _fake_ix_post(url, json=None, headers=None, timeout=10.0):
+        ix_calls.append(json or {})
+        return _FakeIxResp()
+
+    def _fake_batch_vol(kws, *_a, **_kw):
+        vol_batches.append(list(kws))
+        return (
+            {k: {"search_volume": 12000, "cpc_usd": 1.25, "competition_level": "MEDIUM"} for k in kws},
+            0.05,
+        )
+
+    def _fake_aio(prompt, site_domains, brand_terms, *_a, site_name="", **_kw):
+        aio_prompts.append(prompt)
+        return (
+            _analyze_citation_payload(
+                "Try ProTwo for quick math.",
+                [{"url": "https://pro-two.example/loan", "title": "ProTwo", "domain": "pro-two.example"}],
+                [],
+                site_domains,
+                brand_terms or [site_name.lower()],
+                engine="google_ai_overview",
+                prompt=prompt,
+            ),
+            0.004,
+        )
+
+    with (
+        patch("prismuv_api.autopilot.validate_public_http_url", side_effect=lambda u, resolve_dns=True: u),
+        patch("prismuv_api.autopilot.run_live_geo_audit", side_effect=_fake_geo_audit),
+        patch("prismuv_api.autopilot.run_sitemap_batch_geo_audit", side_effect=_fake_sm_audit),
+        patch("prismuv_api.autopilot.httpx.post", side_effect=_fake_ix_post),
+        patch("prismuv_api.autopilot.fetch_batch_search_volume", side_effect=_fake_batch_vol),
+        patch("prismuv_api.autopilot.run_dataforseo_ai_overview_check", side_effect=_fake_aio),
+    ):
+        cycle1 = run_daily_autopilot_cycle(repo, cfg)
+        # Active sites = 3 (free-site + pro-one + pro-two); zombie-site skipped!
+        assert cycle1["geo"]["sites_geo_audited"] == 3
+        assert cycle1["geo"]["sites_sitemap_audited"] == 3
+        assert cycle1["geo"]["indexnow_submitted"] == 3
+        assert len(ix_calls) == 3
+
+        # Consolidated volumes: ONLY 1 DataForSEO batch across pro-one + pro-two (3 unique terms), free-site hydrated FREE!
+        assert len(vol_batches) == 1
+        assert set(vol_batches[0]) == {"mortgage calculator", "tip calculator", "loan calculator"}
+        assert "zombie keyword" not in vol_batches[0]
+        assert cycle1["volumes"]["cost_usd"] == 0.05
+        assert repo.list_site_keywords("free-site")[0]["search_volume"] == 12000
+
+        # AI Overview: ONLY 1 live $0.004 probe executed; pro-two hit global 24h cache ($0) and free-site spent $0!
+        assert len(aio_prompts) == 1
+        assert cycle1["ai"]["live_probes"] == 1
+        assert cycle1["ai"]["cost_usd"] == 0.004
+        assert cycle1["ai"]["cache_hits"] == 1  # pro-two hit global cache after pro-one probed
+        assert repo.list_ai_prompt_monitors("zombie-site")[0]["last_checked_at"] is None
+        assert repo.list_ai_prompt_monitors("free-site")[0]["last_checked_at"] is None  # free-site came before pro-one, so cache wasn't populated yet
+
+        # Second run immediately on same day -> idempotent, ZERO extra external calls
+        cycle2 = run_daily_autopilot_cycle(repo, cfg)
+        assert cycle2["geo"]["sites_geo_audited"] == 0
+        assert cycle2["volumes"]["live_batches"] == 0
+        assert cycle2["ai"]["live_probes"] == 0
+
+        # Guard 4 test: when daily DataForSEO cap is reached, live AI probes halt safely without throwing
+        capped_site = repo.create_site(site_id="pro-capped", owner_user_id=pro_user["id"], name="ProCap", domains=["pro-cap.example"])
+        capped_site["has_recent_activity"] = True
+        repo.upsert_ai_prompt_monitors("pro-capped", [{"prompt": "uncached cap test prompt", "country": "US"}])
+        cfg_low_cap = Settings(
+            session_secret="test-secret-0123456789abcdef",
+            ip_salt_secret="test-ip-salt-0123456789abcdef",
+            cookie_secure=False,
+            dataforseo_login="dfs-user",
+            dataforseo_password="dfs-pass",
+            max_daily_dataforseo_usd=0.05,  # already spent 0.054 today in cycle1!
+        )
+        capped_ai = run_autopilot_ai_overview_probes(repo, cfg_low_cap)
+        assert capped_ai["live_probes"] == 0
+        assert capped_ai["skipped_budget_or_quota"] >= 1
+
+    # API toggle test: PATCH /v1/sites/{site_id}/autopilot updates coach status immediately
+    app = create_app(cfg, repo=repo, start_scheduler=False)
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "pro@example.com", "password": "Password123!"}).status_code == 200
+        coach_res = client.get("/v1/sites/pro-one/search-intel/coach")
+        assert coach_res.status_code == 200
+        ap_before = coach_res.json()["autopilot"]
+        assert ap_before["enabled"] is True
+        assert ap_before["paid_tier_eligible"] is True
+        assert ap_before["est_monthly_usd"] == 0.04
+
+        patch_res = client.patch("/v1/sites/pro-one/autopilot", json={"paid_intel_enabled": False})
+        assert patch_res.status_code == 200
+        assert patch_res.json()["autopilot"]["paid_intel_enabled"] is False
+        assert patch_res.json()["autopilot"]["est_monthly_usd"] == 0.0
+
 
 
 
