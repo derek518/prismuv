@@ -17,6 +17,7 @@ from prismuv_api.routes.sites import inspect_site_install
 from prismuv_api.search_providers import (
     exchange_gsc_refresh_token,
     fetch_gsc_search_analytics,
+    fetch_gsc_site_totals,
     list_gsc_properties,
     match_gsc_property,
 )
@@ -179,8 +180,9 @@ def create_copilot_router(
                     props = list_gsc_properties(at)
                     prop_url = (conn.get("property_url") or "").strip() or match_gsc_property(props, site.get("domains") or [])
                     if prop_url:
-                        rows = fetch_gsc_search_analytics(at, prop_url, days=28, row_limit=500)
-                        gsc_synced_rows = repo.replace_gsc_query_metrics(site_id, rows, window_days=28)
+                        rows = fetch_gsc_search_analytics(at, prop_url, days=28)
+                        site_totals = fetch_gsc_site_totals(at, prop_url, days=28)
+                        gsc_synced_rows = repo.replace_gsc_query_metrics(site_id, rows, window_days=28, site_totals=site_totals)
                         repo.upsert_gsc_connection(
                             site_id,
                             user_id=conn["user_id"],
@@ -213,7 +215,7 @@ def create_copilot_router(
             pages=repo.get_site_pages(site_id, period="30d", limit=30),
             geo_audits=repo.list_geo_audits(site_id, limit=5),
             keywords=repo.list_site_keywords(site_id, period="30d"),
-            gsc_queries=repo.list_gsc_queries(site_id, limit=100),
+            gsc_queries=repo.list_gsc_queries(site_id, limit=200),
             errors=repo.get_site_errors(site_id, period="30d").get("errors") or [],
             install_check=install_check,
             sitemap_run=(repo.list_sitemap_geo_runs(site_id, limit=1) or [None])[0],

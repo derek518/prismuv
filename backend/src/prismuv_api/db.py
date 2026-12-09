@@ -843,17 +843,21 @@ class PrismRepository:
             }
 
             gsc_conn_rows = conn.execute(
-                "SELECT site_id FROM gsc_connections WHERE site_id = ANY(%s)",
+                """
+                SELECT site_id, site_total_impressions, site_total_clicks, site_totals_window_days
+                FROM gsc_connections
+                WHERE site_id = ANY(%s)
+                """,
                 (site_ids,),
             ).fetchall()
-            gsc_connected_set = {r["site_id"] for r in gsc_conn_rows}
+            gsc_conn_map = {r["site_id"]: r for r in gsc_conn_rows}
 
             gsc_agg_rows = conn.execute(
                 """
                 SELECT site_id,
                        COALESCE(SUM(impressions), 0)::int AS impressions,
                        COALESCE(SUM(clicks), 0)::int AS clicks,
-                       COUNT(*) FILTER (WHERE position > 0 AND position <= 10)::int AS top10_queries
+                       COUNT(DISTINCT query) FILTER (WHERE position > 0 AND position <= 10)::int AS top10_queries
                 FROM gsc_query_metrics
                 WHERE site_id = ANY(%s) AND window_days = 28
                 GROUP BY site_id
@@ -960,10 +964,24 @@ class PrismRepository:
             ext_share = round(((clean_pv - internal_pv) / clean_pv) * 100.0, 1) if clean_pv > 0 else 100.0
             site_spark = [spark_by_site.get(sid, {}).get(d, 0) for d in spark_days]
             gsc_row = gsc_map.get(sid) or {}
-            gsc_impr = int(gsc_row.get("impressions") or 0)
-            gsc_clicks = int(gsc_row.get("clicks") or 0)
+            gsc_conn_row = gsc_conn_map.get(sid)
+            gsc_conn = gsc_conn_row is not None
+            has_exact_gsc = bool(
+                gsc_conn_row
+                and gsc_conn_row.get("site_total_impressions") is not None
+                and int(gsc_conn_row.get("site_totals_window_days") or 28) == 28
+            )
+            gsc_impr = (
+                int(gsc_conn_row["site_total_impressions"])
+                if has_exact_gsc
+                else int(gsc_row.get("impressions") or 0)
+            )
+            gsc_clicks = (
+                int(gsc_conn_row.get("site_total_clicks") or 0)
+                if has_exact_gsc
+                else int(gsc_row.get("clicks") or 0)
+            )
             gsc_top10 = int(gsc_row.get("top10_queries") or 0)
-            gsc_conn = sid in gsc_connected_set
             t_info = task_summary_map.get(sid) or {}
             open_tasks = int(t_info.get("open_tasks_count") or 0)
             p0_tasks = int(t_info.get("p0_tasks_count") or 0)
@@ -3857,7 +3875,13 @@ class PrismRepository:
         with self.pool.connection() as conn:
             row = conn.execute(
                 """
-                UPDATE gsc_connections SET property_url = %s, updated_at = NOW()
+                UPDATE gsc_connections
+                SET property_url = %s,
+                    site_total_impressions = NULL,
+                    site_total_clicks = NULL,
+                    site_avg_ctr = NULL,
+                    site_avg_position = NULL,
+                    updated_at = NOW()
                 WHERE site_id = %s
                 RETURNING site_id, user_id::text AS user_id, google_email, property_url,
                           available_properties, refresh_token_enc, last_synced_at, last_error
@@ -3888,40 +3912,79 @@ class PrismRepository:
             conn.commit()
             return cur.rowcount > 0
 
-    def replace_gsc_query_metrics(self, site_id: str, rows: list[dict[str, Any]], window_days: int = 28) -> int:
+    def replace_gsc_query_metrics(
+        self,
+        site_id: str,
+        rows: list[dict[str, Any]],
+        window_days: int = 28,
+        *,
+        site_totals: dict[str, Any] | None = None,
+    ) -> int:
+        deduped: dict[tuple[str, str], tuple[Any, ...]] = {}
+        for r in rows:
+            q_txt = str(r["query"])[:200]
+            p_txt = str(r.get("page") or "/")[:200]
+            deduped[(q_txt, p_txt)] = (
+                site_id,
+                q_txt,
+                p_txt,
+                int(r.get("clicks") or 0),
+                int(r.get("impressions") or 0),
+                float(r.get("ctr") or 0.0),
+                float(r.get("position") or 0.0),
+                window_days,
+            )
+        params = list(deduped.values())
         with self.pool.connection() as conn:
             conn.execute(
                 "DELETE FROM gsc_query_metrics WHERE site_id = %s AND window_days = %s",
                 (site_id, window_days),
             )
-            count = 0
-            for r in rows:
+            if params:
+                with conn.cursor() as cur:
+                    cur.executemany(
+                        """
+                        INSERT INTO gsc_query_metrics (site_id, query, page, clicks, impressions, ctr, position, window_days, synced_at)
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
+                        ON CONFLICT (site_id, query, page, window_days) DO UPDATE SET
+                            clicks = EXCLUDED.clicks,
+                            impressions = EXCLUDED.impressions,
+                            ctr = EXCLUDED.ctr,
+                            position = EXCLUDED.position,
+                            synced_at = NOW()
+                        """,
+                        params,
+                    )
+            if site_totals is not None:
                 conn.execute(
                     """
-                    INSERT INTO gsc_query_metrics (site_id, query, page, clicks, impressions, ctr, position, window_days, synced_at)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, NOW())
-                    ON CONFLICT (site_id, query, page, window_days) DO UPDATE SET
-                        clicks = EXCLUDED.clicks,
-                        impressions = EXCLUDED.impressions,
-                        ctr = EXCLUDED.ctr,
-                        position = EXCLUDED.position,
-                        synced_at = NOW()
+                    UPDATE gsc_connections
+                    SET last_synced_at = NOW(),
+                        last_error = '',
+                        site_total_impressions = %s,
+                        site_total_clicks = %s,
+                        site_avg_ctr = %s,
+                        site_avg_position = %s,
+                        site_totals_window_days = %s,
+                        updated_at = NOW()
+                    WHERE site_id = %s
                     """,
                     (
-                        site_id,
-                        str(r["query"])[:200],
-                        str(r.get("page") or "/")[:200],
-                        int(r.get("clicks") or 0),
-                        int(r.get("impressions") or 0),
-                        float(r.get("ctr") or 0.0),
-                        float(r.get("position") or 0.0),
+                        int(site_totals.get("total_impressions") or 0),
+                        int(site_totals.get("total_clicks") or 0),
+                        float(site_totals.get("avg_ctr") or 0.0),
+                        float(site_totals.get("avg_position") or 0.0),
                         window_days,
+                        site_id,
                     ),
                 )
-                count += 1
-            conn.execute("UPDATE gsc_connections SET last_synced_at = NOW(), last_error = '', updated_at = NOW() WHERE site_id = %s", (site_id,))
+            else:
+                conn.execute(
+                    "UPDATE gsc_connections SET last_synced_at = NOW(), last_error = '', updated_at = NOW() WHERE site_id = %s",
+                    (site_id,),
+                )
             conn.commit()
-        return count
+        return len(params)
 
     def list_gsc_queries(self, site_id: str, *, window_days: int = 28, limit: int = 100) -> list[dict[str, Any]]:
         since = datetime.now(timezone.utc) - timedelta(days=30)
@@ -3999,18 +4062,30 @@ class PrismRepository:
     def get_gsc_summary(self, site_id: str, window_days: int = 28) -> dict[str, Any]:
         with self.pool.connection() as conn:
             conn_row = conn.execute(
-                "SELECT property_url, last_synced_at FROM gsc_connections WHERE site_id = %s",
+                """
+                SELECT property_url, last_synced_at,
+                       site_total_impressions, site_total_clicks,
+                       site_avg_ctr::float AS site_avg_ctr,
+                       site_avg_position::float AS site_avg_position,
+                       site_totals_window_days
+                FROM gsc_connections
+                WHERE site_id = %s
+                """,
                 (site_id,),
             ).fetchone()
             agg = (
                 conn.execute(
                     """
-                    SELECT COUNT(*)::int AS query_count,
+                    SELECT COUNT(DISTINCT query)::int AS query_count,
                            COALESCE(SUM(impressions), 0)::int AS total_impressions,
                            COALESCE(SUM(clicks), 0)::int AS total_clicks,
-                           COALESCE(AVG(position), 0)::float AS avg_position,
-                           COUNT(*) FILTER (WHERE position > 0 AND position <= 10)::int AS top10_queries,
-                           COUNT(*) FILTER (WHERE position > 10 AND position <= 30)::int AS page2_3_queries
+                           COALESCE(
+                               SUM(position * impressions) / NULLIF(SUM(impressions), 0),
+                               AVG(position),
+                               0
+                           )::float AS avg_position,
+                           COUNT(DISTINCT query) FILTER (WHERE position > 0 AND position <= 10)::int AS top10_queries,
+                           COUNT(DISTINCT query) FILTER (WHERE position > 10 AND position <= 30)::int AS page2_3_queries
                     FROM gsc_query_metrics
                     WHERE site_id = %s AND window_days = %s
                     """,
@@ -4018,19 +4093,41 @@ class PrismRepository:
                 ).fetchone()
                 or {}
             )
-        imps = int(agg.get("total_impressions") or 0)
-        clicks = int(agg.get("total_clicks") or 0)
-        avg_ctr = round((clicks / imps) * 100.0, 2) if imps > 0 else 0.0
+        query_imps = int(agg.get("total_impressions") or 0)
+        query_clicks = int(agg.get("total_clicks") or 0)
         q_cnt = int(agg.get("query_count") or 0)
+        has_site_totals = bool(
+            conn_row
+            and conn_row.get("site_total_impressions") is not None
+            and int(conn_row.get("site_totals_window_days") or window_days) == window_days
+        )
+        if has_site_totals:
+            imps = int(conn_row["site_total_impressions"])
+            clicks = int(conn_row.get("site_total_clicks") or 0)
+            avg_ctr = (
+                round(float(conn_row["site_avg_ctr"]) * 100.0, 2)
+                if conn_row.get("site_avg_ctr") is not None
+                else (round((clicks / imps) * 100.0, 2) if imps > 0 else 0.0)
+            )
+            avg_pos = round(float(conn_row.get("site_avg_position") or 0.0), 1)
+        else:
+            imps = query_imps
+            clicks = query_clicks
+            avg_ctr = round((clicks / imps) * 100.0, 2) if imps > 0 else 0.0
+            avg_pos = round(float(agg.get("avg_position") or 0.0), 1) if q_cnt > 0 else 0.0
         return {
             "connected": bool(conn_row),
             "query_count": q_cnt,
             "total_impressions": imps,
             "total_clicks": clicks,
             "avg_ctr_pct": avg_ctr,
-            "avg_position": round(float(agg.get("avg_position") or 0.0), 1) if q_cnt > 0 else 0.0,
+            "avg_position": avg_pos,
             "top10_queries": int(agg.get("top10_queries") or 0),
             "page2_3_queries": int(agg.get("page2_3_queries") or 0),
+            "query_impressions": query_imps,
+            "query_clicks": query_clicks,
+            "anonymized_impressions": max(0, imps - query_imps),
+            "anonymized_clicks": max(0, clicks - query_clicks),
         }
 
     def list_all_active_sites(self) -> list[dict[str, Any]]:

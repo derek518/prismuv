@@ -162,7 +162,7 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
     const [stRes, kRes, gRes] = await Promise.all([
       apiFetch<SearchIntelStatus>(`/v1/sites/${site.site_id}/search-intel/status`),
       apiFetch<{ keywords: SiteKeywordRow[] }>(`/v1/sites/${site.site_id}/keywords?period=${period}`),
-      apiFetch<{ queries: GscQueryRow[]; summary?: GscSummary }>(`/v1/sites/${site.site_id}/gsc/queries?limit=150`),
+      apiFetch<{ queries: GscQueryRow[]; summary?: GscSummary }>(`/v1/sites/${site.site_id}/gsc/queries?limit=200`),
     ]);
     setIntelStatus(stRes);
     const kwList = kRes.keywords || [];
@@ -939,7 +939,12 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                 {formatCompact(gscSummary.total_impressions)}
               </div>
               <div className="text-[11px] text-[var(--ink-muted)]">
-                {gscSummary.query_count} {tr('queries indexed', '个展示词')}
+                {(gscSummary.anonymized_impressions ?? 0) > 0
+                  ? tr(
+                      `${gscSummary.query_count} queries · incl. ${formatCompact(gscSummary.anonymized_impressions!)} anonymized`,
+                      `${gscSummary.query_count} 个展示词 · 含 ${formatCompact(gscSummary.anonymized_impressions!)} 匿名长尾`
+                    )
+                  : `${gscSummary.query_count} ${tr('queries indexed', '个展示词')}`}
               </div>
             </div>
             <div className="p-3.5">
@@ -948,7 +953,12 @@ export function SiteKeywordsTab({ site, period, onTasksUpdated, onOpenActions }:
                 {formatCompact(gscSummary.total_clicks)}
               </div>
               <div className="text-[11px] text-[var(--ink-muted)]">
-                {gscSummary.avg_ctr_pct}% {tr('avg CTR', '平均 CTR')}
+                {(gscSummary.anonymized_clicks ?? 0) > 0
+                  ? tr(
+                      `${gscSummary.avg_ctr_pct}% avg CTR · incl. ${gscSummary.anonymized_clicks} anon`,
+                      `${gscSummary.avg_ctr_pct}% 平均 CTR · 含 ${gscSummary.anonymized_clicks} 匿名点击`
+                    )
+                  : `${gscSummary.avg_ctr_pct}% ${tr('avg CTR', '平均 CTR')}`}
               </div>
             </div>
             <div className="p-3.5">

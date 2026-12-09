@@ -460,9 +460,20 @@ CREATE TABLE IF NOT EXISTS gsc_connections (
     refresh_token_enc TEXT NOT NULL,
     last_synced_at TIMESTAMPTZ,
     last_error TEXT NOT NULL DEFAULT '',
+    site_total_impressions INT,
+    site_total_clicks INT,
+    site_avg_ctr NUMERIC(6,4),
+    site_avg_position NUMERIC(6,2),
+    site_totals_window_days INT NOT NULL DEFAULT 28,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE gsc_connections ADD COLUMN IF NOT EXISTS site_total_impressions INT;
+ALTER TABLE gsc_connections ADD COLUMN IF NOT EXISTS site_total_clicks INT;
+ALTER TABLE gsc_connections ADD COLUMN IF NOT EXISTS site_avg_ctr NUMERIC(6,4);
+ALTER TABLE gsc_connections ADD COLUMN IF NOT EXISTS site_avg_position NUMERIC(6,2);
+ALTER TABLE gsc_connections ADD COLUMN IF NOT EXISTS site_totals_window_days INT NOT NULL DEFAULT 28;
 
 CREATE TABLE IF NOT EXISTS gsc_query_metrics (
     id BIGSERIAL PRIMARY KEY,

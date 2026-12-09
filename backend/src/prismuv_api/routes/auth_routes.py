@@ -25,6 +25,7 @@ from prismuv_api.plans import encrypt_secret
 from prismuv_api.search_providers import (
     GscApiError,
     fetch_gsc_search_analytics,
+    fetch_gsc_site_totals,
     list_gsc_properties,
     match_gsc_property,
 )
@@ -260,8 +261,9 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
                 last_error="",
             )
             try:
-                rows = fetch_gsc_search_analytics(str(access_token), chosen, days=28, row_limit=500)
-                repo.replace_gsc_query_metrics(gsc_site_id, rows, window_days=28)
+                rows = fetch_gsc_search_analytics(str(access_token), chosen, days=28)
+                site_totals = fetch_gsc_site_totals(str(access_token), chosen, days=28)
+                repo.replace_gsc_query_metrics(gsc_site_id, rows, window_days=28, site_totals=site_totals)
             except Exception as exc:
                 repo.update_gsc_sync_status(gsc_site_id, last_error=str(exc))
 

@@ -15,7 +15,7 @@ from prismuv_api.copilot import (
 )
 from prismuv_api.db import PrismRepository
 from prismuv_api.plans import decrypt_secret
-from prismuv_api.search_providers import exchange_gsc_refresh_token, fetch_gsc_search_analytics
+from prismuv_api.search_providers import exchange_gsc_refresh_token, fetch_gsc_search_analytics, fetch_gsc_site_totals
 from prismuv_api.webhooks import dispatch_webhooks_for_event
 
 logger = logging.getLogger(__name__)
@@ -35,8 +35,9 @@ def sync_all_gsc_connections(repo: PrismRepository, settings: Settings) -> int:
         try:
             rt = decrypt_secret(enc, settings.session_secret)
             at = exchange_gsc_refresh_token(rt, settings)
-            rows = fetch_gsc_search_analytics(at, prop_url, days=28, row_limit=500)
-            repo.replace_gsc_query_metrics(site_id, rows, window_days=28)
+            rows = fetch_gsc_search_analytics(at, prop_url, days=28)
+            site_totals = fetch_gsc_site_totals(at, prop_url, days=28)
+            repo.replace_gsc_query_metrics(site_id, rows, window_days=28, site_totals=site_totals)
             synced_sites += 1
         except Exception as exc:
             logger.warning("Daily GSC sync failed for site=%s: %s", site_id, exc)

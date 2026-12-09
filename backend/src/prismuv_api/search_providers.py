@@ -523,7 +523,8 @@ def fetch_gsc_search_analytics(
     property_url: str,
     *,
     days: int = 28,
-    row_limit: int = 500,
+    row_limit: int = 25000,
+    max_rows: int = 2000,
     client: httpx.Client | None = None,
 ) -> list[dict[str, Any]]:
     if not property_url:
@@ -547,7 +548,7 @@ def fetch_gsc_search_analytics(
         if resp.status_code >= 400:
             raise _parse_google_api_error(resp)
         raw_rows = resp.json().get("rows") or []
-        out: list[dict[str, Any]] = []
+        merged: dict[tuple[str, str], dict[str, Any]] = {}
         for row in raw_rows:
             keys = row.get("keys") or []
             if not keys:
@@ -557,15 +558,96 @@ def fetch_gsc_search_analytics(
                 continue
             raw_page = str(keys[1] if len(keys) > 1 else "/").strip()
             path = (urlparse(raw_page).path or "/") if "://" in raw_page else (raw_page if raw_page.startswith("/") else f"/{raw_page}")
+            clicks = int(row.get("clicks") or 0)
+            impressions = int(row.get("impressions") or 0)
+            position = float(row.get("position") or 0.0)
+            norm_q = query_str[:200]
+            norm_path = path[:200]
+            key = (norm_q.lower(), norm_path)
+            bucket = merged.get(key)
+            if bucket is None:
+                merged[key] = {
+                    "query": norm_q,
+                    "page": norm_path,
+                    "clicks": clicks,
+                    "impressions": impressions,
+                    "_pos_weight_sum": position * impressions,
+                    "_pos_fallback_sum": position,
+                    "_pos_fallback_count": 1,
+                }
+            else:
+                bucket["clicks"] += clicks
+                bucket["impressions"] += impressions
+                bucket["_pos_weight_sum"] += position * impressions
+                bucket["_pos_fallback_sum"] += position
+                bucket["_pos_fallback_count"] += 1
+
+        out: list[dict[str, Any]] = []
+        for bucket in merged.values():
+            impressions = bucket["impressions"]
+            clicks = bucket["clicks"]
+            if impressions > 0:
+                avg_pos = bucket["_pos_weight_sum"] / impressions
+                ctr_val = clicks / impressions
+            else:
+                avg_pos = bucket["_pos_fallback_sum"] / max(1, bucket["_pos_fallback_count"])
+                ctr_val = 0.0
             out.append({
-                "query": query_str[:200],
-                "page": path[:200],
-                "clicks": int(row.get("clicks") or 0),
-                "impressions": int(row.get("impressions") or 0),
-                "ctr": round(float(row.get("ctr") or 0.0), 4),
-                "position": round(float(row.get("position") or 0.0), 2),
+                "query": bucket["query"],
+                "page": bucket["page"],
+                "clicks": clicks,
+                "impressions": impressions,
+                "ctr": round(ctr_val, 4),
+                "position": round(avg_pos, 2),
             })
-        return out
+
+        out.sort(key=lambda r: (-r["clicks"], -r["impressions"], r["position"], r["query"].lower()))
+        return out[:max_rows]
+    finally:
+        if owns:
+            http_client.close()
+
+
+def fetch_gsc_site_totals(
+    access_token: str,
+    property_url: str,
+    *,
+    days: int = 28,
+    client: httpx.Client | None = None,
+) -> dict[str, Any] | None:
+    if not property_url:
+        return None
+    end_date = datetime.now(timezone.utc).date()
+    start_date = end_date - timedelta(days=days)
+    owns = client is None
+    http_client = client or httpx.Client(timeout=20.0)
+    try:
+        url = f"{GSC_SITES_URL}/{quote(property_url, safe='')}/searchAnalytics/query"
+        resp = http_client.post(
+            url,
+            headers={"Authorization": f"Bearer {access_token}"},
+            json={
+                "startDate": start_date.isoformat(),
+                "endDate": end_date.isoformat(),
+            },
+        )
+        if resp.status_code >= 400:
+            raise _parse_google_api_error(resp)
+        rows = resp.json().get("rows") or []
+        if not rows:
+            return {
+                "total_impressions": 0,
+                "total_clicks": 0,
+                "avg_ctr": 0.0,
+                "avg_position": 0.0,
+            }
+        row = rows[0]
+        return {
+            "total_impressions": int(row.get("impressions") or 0),
+            "total_clicks": int(row.get("clicks") or 0),
+            "avg_ctr": round(float(row.get("ctr") or 0.0), 4),
+            "avg_position": round(float(row.get("position") or 0.0), 2),
+        }
     finally:
         if owns:
             http_client.close()

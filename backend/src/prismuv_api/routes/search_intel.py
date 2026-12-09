@@ -25,6 +25,7 @@ from prismuv_api.search_providers import (
     fetch_dataforseo_rank,
     fetch_domain_ranked_keywords,
     fetch_gsc_search_analytics,
+    fetch_gsc_site_totals,
     fetch_serper_rank,
     generate_buyer_prompts,
     list_gsc_properties,
@@ -376,8 +377,9 @@ def create_search_intel_router(
             try:
                 rt = decrypt_secret(updated["refresh_token_enc"], settings.session_secret)
                 at = exchange_gsc_refresh_token(rt, settings)
-                rows = fetch_gsc_search_analytics(at, body.property_url.strip(), days=28, row_limit=500)
-                synced_rows = repo.replace_gsc_query_metrics(site_id, rows, window_days=28)
+                rows = fetch_gsc_search_analytics(at, body.property_url.strip(), days=28)
+                site_totals = fetch_gsc_site_totals(at, body.property_url.strip(), days=28)
+                synced_rows = repo.replace_gsc_query_metrics(site_id, rows, window_days=28, site_totals=site_totals)
             except GscApiError as exc:
                 repo.update_gsc_sync_status(site_id, last_error=exc.message)
                 raise HTTPException(status_code=400, detail=exc.message) from exc
@@ -387,6 +389,7 @@ def create_search_intel_router(
             "property_url": body.property_url.strip(),
             "synced_rows": synced_rows,
             "queries": repo.list_gsc_queries(site_id, limit=100),
+            "summary": repo.get_gsc_summary(site_id),
         }
 
     @router.post("/sites/{site_id}/gsc/sync")
@@ -410,8 +413,9 @@ def create_search_intel_router(
                     status_code=400,
                     detail="No matching verified Search Console property found for this site. Verify the domain in Google Search Console or select a property manually.",
                 )
-            rows = fetch_gsc_search_analytics(at, prop_url, days=28, row_limit=500)
-            synced_rows = repo.replace_gsc_query_metrics(site_id, rows, window_days=28)
+            rows = fetch_gsc_search_analytics(at, prop_url, days=28)
+            site_totals = fetch_gsc_site_totals(at, prop_url, days=28)
+            synced_rows = repo.replace_gsc_query_metrics(site_id, rows, window_days=28, site_totals=site_totals)
             repo.upsert_gsc_connection(
                 site_id,
                 user_id=conn["user_id"],
@@ -445,7 +449,7 @@ def create_search_intel_router(
     @router.get("/sites/{site_id}/gsc/queries")
     def list_gsc_queries(
         site_id: str,
-        limit: int = Query(default=100, ge=1, le=500),
+        limit: int = Query(default=100, ge=1, le=1000),
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
         require_site_access(site_id, user, write=False)

@@ -103,6 +103,10 @@ export interface GscSummary {
   avg_position: number;
   top10_queries: number;
   page2_3_queries: number;
+  query_impressions?: number;
+  query_clicks?: number;
+  anonymized_impressions?: number;
+  anonymized_clicks?: number;
 }
 
 export interface SiteOverviewResponse {

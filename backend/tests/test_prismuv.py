@@ -793,7 +793,14 @@ class FakeRepo:
         self.gsc_queries.pop(site_id, None)
         return self.gsc_connections.pop(site_id, None) is not None
 
-    def replace_gsc_query_metrics(self, site_id: str, rows: list[dict[str, Any]], window_days: int = 28) -> int:
+    def replace_gsc_query_metrics(
+        self,
+        site_id: str,
+        rows: list[dict[str, Any]],
+        window_days: int = 28,
+        *,
+        site_totals: dict[str, Any] | None = None,
+    ) -> int:
         self.gsc_queries[site_id] = [
             {
                 "query": r["query"],
@@ -828,6 +835,8 @@ class FakeRepo:
         if site_id in self.gsc_connections:
             self.gsc_connections[site_id]["last_synced_at"] = datetime(2026, 12, 3, 7, 55, tzinfo=timezone.utc)
             self.gsc_connections[site_id]["last_error"] = ""
+            if site_totals is not None:
+                self.gsc_connections[site_id]["_site_totals"] = site_totals
         return len(rows)
 
     def list_gsc_queries(self, site_id: str, *, window_days: int = 28, limit: int = 100) -> list[dict[str, Any]]:
@@ -838,20 +847,41 @@ class FakeRepo:
 
     def get_gsc_summary(self, site_id: str, window_days: int = 28) -> dict[str, Any]:
         rows = self.gsc_queries.get(site_id) or []
-        imps = sum(int(r.get("impressions") or 0) for r in rows)
-        clicks = sum(int(r.get("clicks") or 0) for r in rows)
-        top10 = sum(1 for r in rows if 0 < float(r.get("position") or 0) <= 10.0)
-        p23 = sum(1 for r in rows if 10.0 < float(r.get("position") or 0) <= 30.0)
-        avg_pos = round(sum(float(r.get("position") or 0) for r in rows) / len(rows), 1) if rows else 0.0
+        q_imps = sum(int(r.get("impressions") or 0) for r in rows)
+        q_clicks = sum(int(r.get("clicks") or 0) for r in rows)
+        q_cnt = len({str(r.get("query") or "") for r in rows})
+        top10 = len({str(r.get("query") or "") for r in rows if 0 < float(r.get("position") or 0) <= 10.0})
+        p23 = len({str(r.get("query") or "") for r in rows if 10.0 < float(r.get("position") or 0) <= 30.0})
+        conn = self.gsc_connections.get(site_id) or {}
+        st = conn.get("_site_totals")
+        if st is not None:
+            imps = int(st.get("total_impressions") or 0)
+            clicks = int(st.get("total_clicks") or 0)
+            avg_ctr = round(float(st.get("avg_ctr") or 0.0) * 100.0, 2)
+            avg_pos = round(float(st.get("avg_position") or 0.0), 1)
+        else:
+            imps = q_imps
+            clicks = q_clicks
+            avg_ctr = round((clicks / imps) * 100.0, 2) if imps > 0 else 0.0
+            avg_pos = round(
+                (sum(float(r.get("position") or 0) * int(r.get("impressions") or 0) for r in rows) / q_imps)
+                if q_imps > 0
+                else (sum(float(r.get("position") or 0) for r in rows) / len(rows)),
+                1,
+            ) if rows else 0.0
         return {
-            "connected": bool(self.gsc_connections.get(site_id)),
-            "query_count": len(rows),
+            "connected": bool(conn),
+            "query_count": q_cnt,
             "total_impressions": imps,
             "total_clicks": clicks,
-            "avg_ctr_pct": round((clicks / imps) * 100.0, 2) if imps > 0 else 0.0,
+            "avg_ctr_pct": avg_ctr,
             "avg_position": avg_pos,
             "top10_queries": top10,
             "page2_3_queries": p23,
+            "query_impressions": q_imps,
+            "query_clicks": q_clicks,
+            "anonymized_impressions": max(0, imps - q_imps),
+            "anonymized_clicks": max(0, clicks - q_clicks),
         }
 
     def list_all_active_sites(self) -> list[dict[str, Any]]:
@@ -2076,6 +2106,15 @@ def test_search_intel_endpoints_and_gsc_flow(tmp_path: Path) -> None:
                     "position": 6.2,
                 }],
             ),
+            patch(
+                "prismuv_api.routes.auth_routes.fetch_gsc_site_totals",
+                return_value={
+                    "total_impressions": 900,
+                    "total_clicks": 45,
+                    "avg_ctr": 0.05,
+                    "avg_position": 5.8,
+                },
+            ),
         ):
             cb = client.get(f"/auth/google/callback?code=authcode&state={state_val}", follow_redirects=False)
             assert cb.status_code == 302
@@ -2085,6 +2124,11 @@ def test_search_intel_endpoints_and_gsc_flow(tmp_path: Path) -> None:
         assert q_res.status_code == 200
         assert q_res.json()["queries"][0]["query"] == "compress image privately"
         assert q_res.json()["queries"][0]["quick_win"] is True
+        summary = q_res.json()["summary"]
+        assert summary["total_impressions"] == 900
+        assert summary["total_clicks"] == 45
+        assert summary["anonymized_impressions"] == 250
+        assert summary["anonymized_clicks"] == 3
         assert client.get("/v1/sites/lokadrop/search-intel/status").json()["gsc"]["connected"] is True
 
         assert client.delete("/v1/sites/lokadrop/gsc").status_code == 200
@@ -4740,6 +4784,146 @@ def test_search_engine_noise_filter_and_fleet_morning_cockpit_metrics() -> None:
     assert res["totals"]["gsc_impressions_28d"] == 464
     assert res["totals"]["gsc_clicks_28d"] == 3
     assert res["totals"]["open_tasks_count"] == 2
+
+
+def test_gsc_25k_sorting_dedup_and_site_totals_alignment() -> None:
+    from contextlib import contextmanager
+    from unittest.mock import MagicMock
+    from prismuv_api.db import PrismRepository
+    from prismuv_api.search_providers import fetch_gsc_search_analytics, fetch_gsc_site_totals
+
+    seen_payloads: list[dict[str, Any]] = []
+
+    def _fake_post(url: str, headers=None, json=None):
+        seen_payloads.append(json or {})
+        resp = MagicMock()
+        resp.status_code = 200
+        if "dimensions" in (json or {}):
+            resp.json.return_value = {
+                "rows": [
+                    {"keys": ["( 5 + 42 ) =", "https://valocalc.com/tools/time-calculator"], "clicks": 0, "impressions": 1, "ctr": 0.0, "position": 27.0},
+                    {"keys": ["tip calculator", "http://valocalc.com/tools/tip-calculator"], "clicks": 0, "impressions": 400, "ctr": 0.0, "position": 10.0},
+                    {"keys": ["tip calculator", "https://valocalc.com/tools/tip-calculator"], "clicks": 0, "impressions": 596, "ctr": 0.0, "position": 20.0},
+                    {"keys": ["bac calculator", "https://valocalc.com/tools/bac-calculator"], "clicks": 1, "impressions": 15, "ctr": 0.0667, "position": 67.9},
+                ]
+            }
+        else:
+            resp.json.return_value = {
+                "rows": [{"clicks": 2, "impressions": 8594, "ctr": 0.0002327, "position": 34.61}]
+            }
+        return resp
+
+    mock_client = MagicMock()
+    mock_client.post.side_effect = _fake_post
+
+    rows = fetch_gsc_search_analytics("tok", "sc-domain:valocalc.com", max_rows=2, client=mock_client)
+    assert seen_payloads[0]["rowLimit"] == 25000
+    assert seen_payloads[0]["dimensions"] == ["query", "page"]
+    assert len(rows) == 2
+    assert rows[0]["query"] == "bac calculator"
+    assert rows[1]["query"] == "tip calculator"
+    assert rows[1]["impressions"] == 996
+    assert rows[1]["position"] == 15.98
+
+    totals = fetch_gsc_site_totals("tok", "sc-domain:valocalc.com", client=mock_client)
+    assert "dimensions" not in seen_payloads[1]
+    assert totals == {
+        "total_impressions": 8594,
+        "total_clicks": 2,
+        "avg_ctr": 0.0002,
+        "avg_position": 34.61,
+    }
+
+    empty_resp = MagicMock()
+    empty_resp.status_code = 200
+    empty_resp.json.return_value = {"rows": []}
+    empty_client = MagicMock()
+    empty_client.post.return_value = empty_resp
+    assert fetch_gsc_site_totals("tok", "sc-domain:empty.com", client=empty_client) == {
+        "total_impressions": 0,
+        "total_clicks": 0,
+        "avg_ctr": 0.0,
+        "avg_position": 0.0,
+    }
+
+    class _Cursor:
+        def __init__(self, row=None, rows=None):
+            self._row = row
+            self._rows = rows or []
+        def fetchone(self):
+            return self._row
+        def fetchall(self):
+            return self._rows
+
+    class _Conn:
+        def execute(self, sql: str, params=None):
+            if "FROM gsc_connections" in sql and "WHERE site_id = %s" in sql:
+                return _Cursor(row={
+                    "property_url": "sc-domain:valocalc.com",
+                    "last_synced_at": None,
+                    "site_total_impressions": 8594,
+                    "site_total_clicks": 2,
+                    "site_avg_ctr": 0.0002,
+                    "site_avg_position": 34.61,
+                    "site_totals_window_days": 28,
+                })
+            if "FROM gsc_query_metrics" in sql and "WHERE site_id = %s" in sql:
+                return _Cursor(row={
+                    "query_count": 3070,
+                    "total_impressions": 6592,
+                    "total_clicks": 1,
+                    "avg_position": 35.2,
+                    "top10_queries": 42,
+                    "page2_3_queries": 180,
+                })
+            if "AS crawler_pv" in sql:
+                return _Cursor(rows=[{
+                    "site_id": "valocalc-ycanjq", "raw_pv": 10, "clean_pv": 8, "crawler_pv": 2,
+                    "suspect_pv": 0, "bot_pv": 0, "clean_uv": 5, "last_event_at": None, "internal_ref_pv": 0,
+                }])
+            if "FROM gsc_connections" in sql:
+                return _Cursor(rows=[{
+                    "site_id": "valocalc-ycanjq",
+                    "site_total_impressions": 8594,
+                    "site_total_clicks": 2,
+                    "site_totals_window_days": 28,
+                }])
+            if "FROM gsc_query_metrics" in sql:
+                return _Cursor(rows=[{
+                    "site_id": "valocalc-ycanjq", "impressions": 6592, "clicks": 1, "top10_queries": 42,
+                }])
+            return _Cursor(rows=[])
+
+    class _Pool:
+        @contextmanager
+        def connection(self):
+            yield _Conn()
+
+    repo = PrismRepository.__new__(PrismRepository)
+    repo.pool = _Pool()
+    repo.list_sites_for_user = lambda _uid: [{
+        "site_id": "valocalc-ycanjq", "name": "valocalc", "domains": ["valocalc.com"],
+        "group_tag": "Default", "adguard_mode": "balanced",
+        "public_share_slug": "valocalc", "public_share_enabled": False,
+        "primary_goal_event": "tool_run_success",
+    }]
+
+    summary = repo.get_gsc_summary("valocalc-ycanjq")
+    assert summary["total_impressions"] == 8594
+    assert summary["total_clicks"] == 2
+    assert summary["avg_ctr_pct"] == 0.02
+    assert summary["avg_position"] == 34.6
+    assert summary["query_impressions"] == 6592
+    assert summary["query_clicks"] == 1
+    assert summary["anonymized_impressions"] == 2002
+    assert summary["anonymized_clicks"] == 1
+
+    fleet = repo.get_fleet_overview("user-1", period="7d")
+    assert fleet["sites"][0]["gsc_impressions_28d"] == 8594
+    assert fleet["sites"][0]["gsc_clicks_28d"] == 2
+    assert fleet["totals"]["gsc_impressions_28d"] == 8594
+    assert fleet["totals"]["gsc_clicks_28d"] == 2
+
 
 
 
