@@ -68,13 +68,21 @@ def refresh_daily_copilot_plans(repo: PrismRepository) -> int:
     for site in list_fn()[:50]:
         site_id = site["site_id"]
         try:
+            hp_getter = getattr(repo, "get_homepage_geo_audit", None)
+            hp_audit = hp_getter(site_id) if callable(hp_getter) else None
+            recent_audits = repo.list_geo_audits(site_id, limit=5)
+            geo_audits = (
+                [hp_audit, *[a for a in recent_audits if a.get("id") != hp_audit.get("id")]][:5]
+                if hp_audit
+                else recent_audits
+            )
             items = synthesize_growth_recommendations(
                 site,
                 overview=repo.get_site_overview(site_id, period="30d"),
                 pages=repo.get_site_pages(site_id, period="30d", limit=30),
-                geo_audits=repo.list_geo_audits(site_id, limit=5),
+                geo_audits=geo_audits,
                 keywords=repo.list_site_keywords(site_id, period="30d"),
-                gsc_queries=repo.list_gsc_queries(site_id, limit=100),
+                gsc_queries=repo.list_gsc_queries(site_id, limit=200),
                 errors=repo.get_site_errors(site_id, period="30d").get("errors") or [],
                 install_check=None,
                 sitemap_run=(repo.list_sitemap_geo_runs(site_id, limit=1) or [None])[0],

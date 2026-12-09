@@ -101,26 +101,89 @@ def build_sdk_health_task(site: dict[str, Any], install_check: dict[str, Any]) -
     }
 
 
+_LOCALE_SEGMENT_PREFIXES = {"de", "es", "fr", "ja", "pt", "zh", "ko", "it", "ru", "ar", "nl", "en"}
+_UTILITY_SKIP_PATHS = {
+    "/about",
+    "/privacy",
+    "/terms",
+    "/contact",
+    "/login",
+    "/signup",
+    "/editorial-policy",
+    "/methodology",
+    "/settings",
+    "/billing",
+}
+
+
+def _is_homepage_audit(audit: dict[str, Any] | None) -> bool:
+    if not audit:
+        return False
+    p = str(audit.get("path") or "/").strip() or "/"
+    return p == "/"
+
+
+def _is_locale_prefixed_path(path: str) -> bool:
+    clean = str(path or "").strip().split("?", 1)[0].split("#", 1)[0].strip("/")
+    if not clean:
+        return False
+    first = clean.split("/", 1)[0].lower()
+    return first in _LOCALE_SEGMENT_PREFIXES
+
+
 def _build_llms_txt(
     site: dict[str, Any],
     *,
     geo_audit: dict[str, Any] | None,
     keywords: list[dict[str, Any]],
     pages: list[dict[str, Any]],
+    gsc_queries: list[dict[str, Any]] | None = None,
 ) -> str:
     host = _primary_host(site)
     name = site.get("name") or host
+    hp_audit = geo_audit if _is_homepage_audit(geo_audit) else None
     desc = (
-        (geo_audit or {}).get("meta_description")
-        or (geo_audit or {}).get("title")
-        or f"{name} web utilities and interactive resources."
+        (hp_audit or {}).get("meta_description")
+        or (hp_audit or {}).get("title")
+        or f"{name} ({host}) web utilities and interactive resources."
     )
-    top_pages = [p.get("path") for p in pages[:8] if p.get("path")] or ["/"]
-    kw_paths = [k.get("target_path") for k in keywords[:8] if k.get("target_path")]
-    merged_paths: list[str] = []
-    for p in [*top_pages, *kw_paths]:
-        if p and p not in merged_paths:
-            merged_paths.append(str(p))
+
+    gsc_page_stats: dict[str, list[int]] = {}
+    for row in gsc_queries or []:
+        p = str(row.get("page") or "/").strip()
+        if not p.startswith("/"):
+            p = f"/{p}"
+        st = gsc_page_stats.setdefault(p, [0, 0])
+        st[0] += int(row.get("clicks") or 0)
+        st[1] += int(row.get("impressions") or 0)
+    gsc_paths = [
+        p
+        for p, _ in sorted(
+            gsc_page_stats.items(),
+            key=lambda kv: (-kv[1][0], -kv[1][1], kv[0]),
+        )
+    ]
+    kw_paths = [str(k.get("target_path") or "") for k in keywords if k.get("target_path")]
+    top_pages = [str(p.get("path") or "") for p in pages if p.get("path")]
+
+    canonical_paths: list[str] = ["/"]
+    locale_paths: list[str] = []
+    seen_paths: set[str] = {"/"}
+    for raw_p in [*gsc_paths, *kw_paths, *top_pages]:
+        p = raw_p.strip()
+        if not p:
+            continue
+        if not p.startswith("/"):
+            p = f"/{p}"
+        if p in seen_paths or p.lower() in _UTILITY_SKIP_PATHS:
+            continue
+        seen_paths.add(p)
+        if _is_locale_prefixed_path(p):
+            locale_paths.append(p)
+        else:
+            canonical_paths.append(p)
+
+    merged_paths = (canonical_paths + locale_paths)[:10]
 
     lines = [
         f"# {name}",
@@ -129,7 +192,7 @@ def _build_llms_txt(
         "",
         "## Primary Pages",
     ]
-    for p in merged_paths[:10]:
+    for p in merged_paths:
         lines.append(f"- https://{host}{p}")
     if keywords:
         lines.extend(["", "## Core Capabilities & Topics"])
@@ -271,8 +334,9 @@ def _build_app_jsonld(
 ) -> str:
     host = _primary_host(site)
     name = site.get("name") or host
+    hp_audit = geo_audit if _is_homepage_audit(geo_audit) else None
     desc = (
-        (geo_audit or {}).get("meta_description")
+        (hp_audit or {}).get("meta_description")
         or f"{name} online web application available at https://{host}/."
     )
     payload: dict[str, Any] = {
@@ -300,10 +364,11 @@ def _build_llms_full_txt(
 ) -> str:
     host = _primary_host(site)
     name = site.get("name") or host
+    hp_audit = geo_audit if _is_homepage_audit(geo_audit) else None
     desc = (
-        (geo_audit or {}).get("meta_description")
-        or (geo_audit or {}).get("title")
-        or f"{name} web utilities and interactive resources."
+        (hp_audit or {}).get("meta_description")
+        or (hp_audit or {}).get("title")
+        or f"{name} ({host}) web utilities and interactive resources."
     )
     lines = [
         f"# {name} — Full Site Catalog (llms-full.txt)",
@@ -357,11 +422,18 @@ def generate_geo_assets(
     keywords: list[dict[str, Any]] | None = None,
     pages: list[dict[str, Any]] | None = None,
     sitemap_run: dict[str, Any] | None = None,
+    gsc_queries: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Generate ready-to-deploy llms.txt, llms-full.txt and JSON-LD assets grounded in live keywords & pages."""
     kws = keywords or []
     pgs = pages or []
-    llms_txt = _build_llms_txt(site, geo_audit=geo_audit, keywords=kws, pages=pgs)
+    llms_txt = _build_llms_txt(
+        site,
+        geo_audit=geo_audit,
+        keywords=kws,
+        pages=pgs,
+        gsc_queries=gsc_queries,
+    )
     llms_full_txt = _build_llms_full_txt(
         site,
         geo_audit=geo_audit,
@@ -379,6 +451,19 @@ def generate_geo_assets(
         "3. Rebuild, deploy, and re-run POST /v1/sites/{site_id}/geo/audit to verify score improvement."
     ).replace("{site_id}", site["site_id"])
 
+    checks = {
+        str(c.get("id") or ""): c
+        for c in ((geo_audit or {}).get("checks") or [])
+        if isinstance(c, dict)
+    }
+    llms_chk = checks.get("llms_txt")
+    schema_chk = checks.get("json_ld")
+    has_llms_txt = bool(llms_chk and _check_passed(llms_chk))
+    has_json_ld = bool(
+        (schema_chk and _check_passed(schema_chk))
+        or ((geo_audit or {}).get("schema_types") or [])
+    )
+
     return {
         "site_id": site["site_id"],
         "domain": host,
@@ -393,6 +478,12 @@ def generate_geo_assets(
             "pages": len(pgs),
             "sitemap_pages": len((sitemap_run or {}).get("pages") or []),
             "has_geo_audit": geo_audit is not None,
+        },
+        "existing_status": {
+            "has_llms_txt": has_llms_txt,
+            "has_json_ld": has_json_ld,
+            "audit_path": (geo_audit or {}).get("path") or None,
+            "audit_score": (geo_audit or {}).get("overall_score"),
         },
     }
 
@@ -464,7 +555,13 @@ def synthesize_growth_recommendations(
             })
 
         checks = {str(c.get("id") or ""): c for c in (latest_audit.get("checks") or []) if isinstance(c, dict)}
-        assets = generate_geo_assets(site, geo_audit=latest_audit, keywords=keywords, pages=pages)
+        assets = generate_geo_assets(
+            site,
+            geo_audit=latest_audit,
+            keywords=keywords,
+            pages=pages,
+            gsc_queries=gsc_queries,
+        )
         llms_check = checks.get("llms_txt")
         if llms_check and not _check_passed(llms_check):
             tasks.append({

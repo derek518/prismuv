@@ -76,14 +76,41 @@ def _attach_impact(
     return out
 
 
+def _resolve_homepage_audit(repo: PrismRepository, site_id: str) -> dict[str, Any] | None:
+    getter = getattr(repo, "get_homepage_geo_audit", None)
+    if callable(getter):
+        return getter(site_id)
+    audits = repo.list_geo_audits(site_id, limit=15)
+    for a in audits:
+        if (str(a.get("path") or "/").strip() or "/") == "/":
+            return a
+    return audits[0] if audits else None
+
+
+def _prioritize_geo_audits(repo: PrismRepository, site_id: str, limit: int = 5) -> list[dict[str, Any]]:
+    hp_audit = _resolve_homepage_audit(repo, site_id)
+    recent = repo.list_geo_audits(site_id, limit=limit)
+    if not hp_audit:
+        return recent
+    hp_id = hp_audit.get("id")
+    return [hp_audit, *[a for a in recent if a.get("id") != hp_id]][:limit]
+
+
+def _latest_task_timestamp(tasks: list[dict[str, Any]]) -> str | None:
+    stamps = [str(t.get("updated_at") or t.get("created_at") or "") for t in tasks]
+    stamps = [s for s in stamps if s]
+    return max(stamps) if stamps else None
+
+
 def _current_snapshot(repo: PrismRepository, site_id: str) -> dict[str, Any]:
     ov = repo.get_site_overview(site_id, period="7d")
-    audits = repo.list_geo_audits(site_id, limit=1)
+    hp_audit = _resolve_homepage_audit(repo, site_id)
     return {
         "clean_uv": int(ov.get("clean_uv") or 0),
         "conversion_rate": float(ov.get("conversion_rate") or 0.0),
         "open_js_errors": int(ov.get("open_js_errors") or 0),
-        "geo_score": audits[0].get("overall_score") if audits else None,
+        "geo_score": hp_audit.get("overall_score") if hp_audit else None,
+        "geo_audit_path": (hp_audit.get("path") or "/") if hp_audit else None,
     }
 
 
@@ -111,6 +138,8 @@ def create_copilot_router(
             "tasks": _attach_impact(filtered, current),
             "summary": summary,
             "current_metrics": current,
+            "last_refreshed_at": _latest_task_timestamp(all_tasks),
+            "auto_schedule_utc": "03:30",
         }
 
     @router.post("/sites/{site_id}/copilot/generate")
@@ -122,9 +151,9 @@ def create_copilot_router(
         site = require_site_access(site_id, user, write=True)
         overview = repo.get_site_overview(site_id, period="30d")
         pages = repo.get_site_pages(site_id, period="30d", limit=30)
-        geo_audits = repo.list_geo_audits(site_id, limit=5)
+        geo_audits = _prioritize_geo_audits(repo, site_id, limit=5)
         keywords = repo.list_site_keywords(site_id, period="30d")
-        gsc_queries = repo.list_gsc_queries(site_id, limit=50)
+        gsc_queries = repo.list_gsc_queries(site_id, limit=200)
         errors_payload = repo.get_site_errors(site_id, period="30d")
         sitemap_runs = repo.list_sitemap_geo_runs(site_id, limit=1)
         ai_visibility = repo.get_ai_visibility_summary(site_id, days=30)
@@ -158,6 +187,8 @@ def create_copilot_router(
             "tasks": _attach_impact(all_tasks, current),
             "summary": _summarize_tasks(all_tasks),
             "current_metrics": current,
+            "last_refreshed_at": _latest_task_timestamp(all_tasks),
+            "auto_schedule_utc": "03:30",
         }
 
     @router.post("/sites/{site_id}/growth/refresh")
@@ -213,7 +244,7 @@ def create_copilot_router(
             site,
             overview=repo.get_site_overview(site_id, period="30d"),
             pages=repo.get_site_pages(site_id, period="30d", limit=30),
-            geo_audits=repo.list_geo_audits(site_id, limit=5),
+            geo_audits=_prioritize_geo_audits(repo, site_id, limit=5),
             keywords=repo.list_site_keywords(site_id, period="30d"),
             gsc_queries=repo.list_gsc_queries(site_id, limit=200),
             errors=repo.get_site_errors(site_id, period="30d").get("errors") or [],
@@ -233,6 +264,8 @@ def create_copilot_router(
             "tasks": _attach_impact(all_tasks, current),
             "summary": _summarize_tasks(all_tasks),
             "current_metrics": current,
+            "last_refreshed_at": _latest_task_timestamp(all_tasks),
+            "auto_schedule_utc": "03:30",
         }
 
     @router.patch("/sites/{site_id}/copilot/tasks/{task_id}")
@@ -273,16 +306,18 @@ def create_copilot_router(
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
         site = require_site_access(site_id, user, write=False)
-        audits = repo.list_geo_audits(site_id, limit=1)
+        hp_audit = _resolve_homepage_audit(repo, site_id)
         keywords = repo.list_site_keywords(site_id, period="30d")
         pages = repo.get_site_pages(site_id, period="30d", limit=15)
         sitemap_runs = repo.list_sitemap_geo_runs(site_id, limit=1)
+        gsc_queries = repo.list_gsc_queries(site_id, limit=200)
         return generate_geo_assets(
             site,
-            geo_audit=audits[0] if audits else None,
+            geo_audit=hp_audit,
             keywords=keywords,
             pages=pages,
             sitemap_run=sitemap_runs[0] if sitemap_runs else None,
+            gsc_queries=gsc_queries,
         )
 
     return router

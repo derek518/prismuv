@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Search, Sparkles, XCircle } from 'lucide-react';
 import { SearchGeoTrendChart } from '@/components/site/SearchGeoTrendChart';
+import { GeoAssetsStudio } from '@/components/site/GeoAssetsStudio';
 import { SitemapAuditPanel } from '@/components/site/SitemapAuditPanel';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch } from '@/lib/api';
@@ -42,9 +43,10 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
         const list = aRes.value.audits || [];
         setAudits(list);
         if (list.length > 0) {
-          setSelectedAuditId((prev) => (list.some((a) => a.id === prev) ? prev : list[0].id));
-          if (list[0].url) {
-            setAuditUrl(list[0].url);
+          const hp = list.find((a) => (a.path || '/') === '/') || list[0];
+          setSelectedAuditId((prev) => (list.some((a) => a.id === prev) ? prev : hp.id));
+          if (hp.url) {
+            setAuditUrl(hp.url);
           }
         }
       }
@@ -58,6 +60,12 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
   }, [site.site_id, defaultDomain]);
 
   const activeAudit = audits.find((a) => a.id === selectedAuditId) || audits[0] || null;
+  const homepageAudit = audits.find((a) => (a.path || '/') === '/') || activeAudit;
+  const hpChecks = homepageAudit?.checks || [];
+  const hasLlmsTxt = hpChecks.some((c) => c.id === 'llms_txt' && c.status === 'pass');
+  const hasJsonLd =
+    hpChecks.some((c) => c.id === 'json_ld' && c.status === 'pass') ||
+    (homepageAudit?.schema_types?.length ?? 0) > 0;
 
   const runAudit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -318,6 +326,9 @@ export function SiteGeoAuditTab({ site }: SiteGeoAuditTabProps) {
           </div>
         )}
       </section>
+
+      {/* 3. Deployable llms.txt & JSON-LD Assets (Auto-collapsed if already live) */}
+      <GeoAssetsStudio site={site} hasLlmsTxt={hasLlmsTxt} hasJsonLd={hasJsonLd} />
     </div>
   );
 }

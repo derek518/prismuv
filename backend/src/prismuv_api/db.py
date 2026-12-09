@@ -3511,6 +3511,26 @@ class PrismRepository:
             ).fetchall()
         return [{**r, "created_at": r["created_at"].isoformat()} for r in rows]
 
+    def get_homepage_geo_audit(self, site_id: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                SELECT id::text AS id, site_id, url, path, overall_score, access_score,
+                       schema_score, citability_score, signal_score, http_status, title,
+                       meta_description, word_count, schema_types, bot_access, checks,
+                       recommendations, metrics, created_at
+                FROM geo_audits
+                WHERE site_id = %s
+                ORDER BY CASE WHEN COALESCE(NULLIF(path, ''), '/') = '/' THEN 0 ELSE 1 END,
+                         created_at DESC
+                LIMIT 1
+                """,
+                (site_id,),
+            ).fetchone()
+        if not row:
+            return None
+        return {**row, "created_at": row["created_at"].isoformat()}
+
     # ---------------- Phase 2: Keyword & AI Citation Monitor ----------------
 
     def list_site_keywords(self, site_id: str, period: str = "30d") -> list[dict[str, Any]]:

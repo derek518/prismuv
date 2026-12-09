@@ -6,8 +6,8 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Copy,
-  FileCode2,
   Radar,
   RotateCcw,
   Sparkles,
@@ -19,7 +19,6 @@ import { apiFetch, formatRelativeTime } from '@/lib/api';
 import { buildTaskReadyCopyPack, getObservationState, localizeTask, renderInlineCode } from '@/lib/localize-ui';
 import { useI18n } from '@/components/I18nProvider';
 import type {
-  CopilotAssetsResponse,
   CopilotCurrentMetrics,
   CopilotTasksResponse,
   GrowthRefreshResponse,
@@ -33,7 +32,6 @@ interface SiteCopilotTabProps {
 }
 
 type StatusFilter = 'all' | 'open' | 'applied' | 'dismissed';
-type AssetTab = 'llms_txt' | 'llms_full_txt' | 'json_ld_faq' | 'json_ld_app' | 'ai_apply_prompt';
 
 const PRIORITY_BADGE: Record<string, string> = {
   P0: 'bg-[var(--spec-bot-soft)] text-[var(--spec-bot)]',
@@ -66,11 +64,9 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
   const [filter, setFilter] = useState<StatusFilter>('open');
   const [loading, setLoading] = useState(true);
   const [scanning, setScanning] = useState(false);
-  const [generatingAssets, setGeneratingAssets] = useState(false);
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
-  const [assets, setAssets] = useState<CopilotAssetsResponse | null>(null);
-  const [assetTab, setAssetTab] = useState<AssetTab>('llms_txt');
   const [expandedSnippets, setExpandedSnippets] = useState<Record<string, boolean>>({});
   const [copiedId, setCopiedId] = useState('');
   const [initialLoaded, setInitialLoaded] = useState(false);
@@ -91,6 +87,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
       setTasks(res.tasks || []);
       syncSummary(res.summary, res.tasks || []);
       setMetrics(res.current_metrics);
+      setLastRefreshedAt(res.last_refreshed_at || null);
       if (!initialLoaded) {
         if (res.summary.open === 0 && res.summary.applied > 0) {
           setFilter('applied');
@@ -129,6 +126,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
       setTasks(res.tasks || []);
       syncSummary(res.summary, res.tasks || []);
       setMetrics(res.current_metrics);
+      setLastRefreshedAt(res.last_refreshed_at || new Date().toISOString());
       if (!initialLoaded) {
         if (res.summary.open === 0 && res.summary.applied > 0) {
           setFilter('applied');
@@ -145,22 +143,6 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
       setErrorMsg(e instanceof Error ? e.message : tr('Scan failed', '诊断生成失败'));
     } finally {
       setScanning(false);
-    }
-  };
-
-  const handleGenerateAssets = async () => {
-    setGeneratingAssets(true);
-    setErrorMsg('');
-    try {
-      const res = await apiFetch<CopilotAssetsResponse>(`/v1/sites/${site.site_id}/copilot/generate-assets`, {
-        method: 'POST',
-      });
-      setAssets(res);
-      setAssetTab('llms_txt');
-    } catch (e: unknown) {
-      setErrorMsg(e instanceof Error ? e.message : tr('Asset generation failed', '资产生成失败'));
-    } finally {
-      setGeneratingAssets(false);
     }
   };
 
@@ -233,6 +215,15 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
                 '把真实流量、SDK 是否假活、GSC 排名冲刺词、Google 热门问题和前端报错直接浓缩成“照着改就行”的执行清单，并记录修改前后的指标变化。'
               )}
             </p>
+            <div className="flex flex-wrap items-center gap-1.5 pt-0.5 text-[11.5px] text-[var(--ink-muted)]">
+              <Clock className="h-3.5 w-3.5 shrink-0 text-[var(--spec-human)]" />
+              <span>
+                {tr('Auto-scans daily at 03:30 UTC', '每日 11:30 自动全站诊断更新')}
+                {lastRefreshedAt
+                  ? ` · ${tr('Last updated:', '上次刷新：')} ${formatRelativeTime(lastRefreshedAt, lang)}`
+                  : ''}
+              </span>
+            </div>
           </div>
           <div className="flex max-w-full flex-wrap items-center gap-2">
             <button
@@ -245,17 +236,6 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
               {scanning
                 ? tr('Scanning & Building...', '全站体检生成中...')
                 : tr('Scan & Generate Action Plan', '一键全站诊断并生成行动清单')}
-            </button>
-            <button
-              type="button"
-              onClick={handleGenerateAssets}
-              disabled={generatingAssets}
-              className="btn-secondary text-[12.5px]"
-            >
-              <FileCode2 className="h-3.5 w-3.5" />
-              {generatingAssets
-                ? tr('Generating...', '生成中...')
-                : tr('Generate llms.txt & JSON-LD', '生成 llms.txt 与 JSON-LD 资产')}
             </button>
           </div>
         </div>
@@ -283,7 +263,7 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
             </div>
           </div>
           <div className="p-3.5">
-            <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Latest GEO Score', '最新 GEO 评分')}</div>
+            <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Homepage GEO Score', '首页 GEO 评分')}</div>
             <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--spec-crawler)]">
               {metrics?.geo_score != null ? `${metrics.geo_score}/100` : '—'}
             </div>
@@ -301,62 +281,6 @@ export function SiteCopilotTab({ site, onTasksChanged }: SiteCopilotTabProps) {
           </div>
         )}
       </div>
-
-      {/* Deployable GEO / Schema Assets Studio */}
-      {assets && (
-        <div className="panel overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-3">
-            <div>
-              <h3 className="text-[14.5px] font-semibold text-[var(--ink-primary)]">
-                {tr('Ready-to-Deploy GEO & Structured Data Assets', '可直接复制部署的 llms.txt 与 JSON-LD 结构化代码')}
-              </h3>
-              <p className="text-[12px] text-[var(--ink-muted)]">
-                {tr(
-                  `Grounded in ${assets.source_counts.keywords} keywords, ${assets.source_counts.paa_questions} FAQ items & ${assets.source_counts.pages} pages for ${assets.domain}.`,
-                  `基于 ${assets.domain} 的 ${assets.source_counts.keywords} 个关键词、${assets.source_counts.paa_questions} 条问答与 ${assets.source_counts.pages} 个真实页面自动生成。`
-                )}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => copyText(`asset-${assetTab}`, assets[assetTab] || '')}
-              className="btn-primary text-[12px]"
-            >
-              {copiedId === `asset-${assetTab}` ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-              {copiedId === `asset-${assetTab}` ? tr('Copied', '已复制') : tr('Copy Asset', '复制当前文件')}
-            </button>
-          </div>
-
-          <div className="flex flex-wrap gap-1.5 border-b border-[var(--border-hairline)] px-4 py-2.5">
-            {(
-              [
-                ['llms_txt', 'public/llms.txt'],
-                ['llms_full_txt', 'public/llms-full.txt'],
-                ['json_ld_faq', 'FAQPage JSON-LD'],
-                ['json_ld_app', 'SoftwareApplication JSON-LD'],
-                ['ai_apply_prompt', tr('One-Shot AI Prompt', 'AI 自动应用提示词')],
-              ] as [AssetTab, string][]
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setAssetTab(k)}
-                className={`rounded-md px-3 py-1.5 text-[12px] font-semibold transition-colors ${
-                  assetTab === k
-                    ? 'bg-[var(--accent-ink)] text-[var(--accent-ink-fg)]'
-                    : 'border border-[var(--border-hairline)] bg-[var(--bg-surface)] text-[var(--ink-secondary)]'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          <pre className="max-h-[340px] overflow-auto bg-[#040A14] p-4 font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
-            {assets[assetTab] || ''}
-          </pre>
-        </div>
-      )}
 
       {/* Filter Pills */}
       <div className="flex flex-wrap items-center justify-between gap-2">

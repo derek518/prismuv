@@ -736,6 +736,7 @@ export interface CopilotCurrentMetrics {
   conversion_rate: number;
   open_js_errors: number;
   geo_score: number | null;
+  geo_audit_path?: string | null;
 }
 
 export interface CopilotTasksResponse {
@@ -749,6 +750,8 @@ export interface CopilotTasksResponse {
     dismissed: number;
   };
   current_metrics: CopilotCurrentMetrics;
+  last_refreshed_at?: string | null;
+  auto_schedule_utc?: string;
 }
 
 export interface CopilotAssetsResponse {
@@ -765,6 +768,12 @@ export interface CopilotAssetsResponse {
     pages: number;
     sitemap_pages?: number;
     has_geo_audit: boolean;
+  };
+  existing_status?: {
+    has_llms_txt: boolean;
+    has_json_ld: boolean;
+    audit_path: string | null;
+    audit_score: number | null;
   };
 }
 
@@ -873,4 +882,6 @@ export interface GrowthRefreshResponse {
   tasks: GrowthTaskRow[];
   summary: CopilotTasksResponse['summary'];
   current_metrics: CopilotCurrentMetrics;
+  last_refreshed_at?: string | null;
+  auto_schedule_utc?: string;
 }

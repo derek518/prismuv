@@ -635,6 +635,13 @@ class FakeRepo:
     def list_geo_audits(self, site_id: str, limit: int = 15) -> list[dict[str, Any]]:
         return (self.geo_audits.get(site_id) or [])[:limit]
 
+    def get_homepage_geo_audit(self, site_id: str) -> dict[str, Any] | None:
+        audits = self.geo_audits.get(site_id) or []
+        for a in audits:
+            if (str(a.get("path") or "/").strip() or "/") == "/":
+                return a
+        return audits[0] if audits else None
+
     def list_site_keywords(self, site_id: str, period: str = "30d") -> list[dict[str, Any]]:
         return list((self.site_keywords.get(site_id) or {}).values())
 
@@ -4923,6 +4930,108 @@ def test_gsc_25k_sorting_dedup_and_site_totals_alignment() -> None:
     assert fleet["sites"][0]["gsc_clicks_28d"] == 2
     assert fleet["totals"]["gsc_impressions_28d"] == 8594
     assert fleet["totals"]["gsc_clicks_28d"] == 2
+
+
+def test_homepage_geo_audit_priority_and_clean_llms_txt() -> None:
+    from prismuv_api.copilot import _build_llms_txt
+
+    repo = FakeRepo()
+    cfg = Settings(
+        session_secret="test-secret-0123456789abcdef",
+        ip_salt_secret="test-ip-salt-0123456789abcdef",
+        cookie_secure=False,
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+    )
+    app = create_app(cfg, repo=repo)
+    with TestClient(app) as client:
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        site_res = client.post(
+            "/v1/sites",
+            json={
+                "site_id": "valocalc-test",
+                "name": "valocalc",
+                "domains": ["valocalc.com"],
+                "primary_goal_event": "tool_run_success",
+            },
+        )
+        assert site_res.status_code in (200, 201)
+
+        # Older root audit (score 92) vs newer subpage audit (score 88)
+        repo.geo_audits["valocalc-test"] = [
+            {
+                "id": "sub-1",
+                "site_id": "valocalc-test",
+                "url": "https://valocalc.com/convert/kg-to-lbs",
+                "path": "/convert/kg-to-lbs",
+                "overall_score": 88,
+                "title": "kg to lbs Converter",
+                "meta_description": "Exact kg to lbs and oz converter (1 lb = 0.45359237 kg).",
+                "schema_types": ["WebApplication"],
+                "checks": [
+                    {"id": "llms_txt", "status": "pass", "detail": "OK"},
+                    {"id": "json_ld", "status": "pass", "detail": "OK"},
+                ],
+                "created_at": "2026-12-08T15:00:00+00:00",
+            },
+            {
+                "id": "root-1",
+                "site_id": "valocalc-test",
+                "url": "https://valocalc.com/",
+                "path": "/",
+                "overall_score": 92,
+                "title": "ValoCalc — Browser-Local Financial & Everyday Calculators",
+                "meta_description": "Fast, browser-local calculators for paychecks, loans, credit cards, and everyday conversions.",
+                "schema_types": ["SoftwareApplication", "FAQPage"],
+                "checks": [
+                    {"id": "llms_txt", "status": "pass", "detail": "OK"},
+                    {"id": "json_ld", "status": "pass", "detail": "OK"},
+                ],
+                "created_at": "2026-12-04T10:59:00+00:00",
+            },
+        ]
+        repo.upsert_site_keywords(
+            "valocalc-test",
+            [
+                {"keyword": "tip calculator", "target_path": "/tools/tip-calculator", "search_volume": 90000},
+                {"keyword": "car loan calculator", "target_path": "/tools/car-loan-calculator", "search_volume": 60000},
+            ],
+        )
+        repo.replace_gsc_query_metrics(
+            "valocalc-test",
+            [
+                {"query": "tip calculator", "page": "/tools/tip-calculator", "clicks": 0, "impressions": 996, "ctr": 0.0, "position": 5.9},
+                {"query": "paypal gebühren", "page": "/de/tools/paypal-fee-calculator", "clicks": 0, "impressions": 10, "ctr": 0.0, "position": 20.0},
+            ],
+        )
+
+        tasks_res = client.get("/v1/sites/valocalc-test/copilot/tasks")
+        assert tasks_res.status_code == 200
+        tdata = tasks_res.json()
+        assert tdata["current_metrics"]["geo_score"] == 92
+        assert tdata["current_metrics"]["geo_audit_path"] == "/"
+        assert tdata["auto_schedule_utc"] == "03:30"
+
+        assets_res = client.post("/v1/sites/valocalc-test/copilot/generate-assets")
+        assert assets_res.status_code == 200
+        adata = assets_res.json()
+        assert "Fast, browser-local calculators" in adata["llms_txt"]
+        assert "Exact kg to lbs" not in adata["llms_txt"]
+        assert adata["llms_txt"].index("/tools/tip-calculator") < adata["llms_txt"].index("/de/tools/paypal-fee-calculator")
+        assert adata["existing_status"]["has_llms_txt"] is True
+        assert adata["existing_status"]["has_json_ld"] is True
+        assert adata["existing_status"]["audit_score"] == 92
+
+    # Subpage-only fallback must not leak a subpage meta description as site description
+    sub_only_txt = _build_llms_txt(
+        {"site_id": "subonly", "name": "SubOnly", "domains": ["subonly.example"]},
+        geo_audit={"path": "/convert/kg-to-lbs", "meta_description": "Exact kg to lbs converter"},
+        keywords=[],
+        pages=[],
+    )
+    assert "Exact kg to lbs converter" not in sub_only_txt
+    assert "subonly.example" in sub_only_txt
+
 
 
 
