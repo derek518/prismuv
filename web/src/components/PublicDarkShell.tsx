@@ -116,17 +116,8 @@ export function PublicDarkShell({
           <div className="flex shrink-0 items-center gap-2">
             <button
               type="button"
-              onClick={() => setMobileOpen((v) => !v)}
-              aria-expanded={mobileOpen}
-              aria-label={tr('Open navigation menu', '打开站点导航')}
-              className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 px-2.5 text-[#EBF4F3] hover:bg-white/10 lg:hidden"
-            >
-              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-            </button>
-            <button
-              type="button"
               onClick={toggleLang}
-              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[12.5px] font-medium text-[#EBF4F3] hover:bg-white/10"
+              className="hidden sm:inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[12.5px] font-medium text-[#EBF4F3] hover:bg-white/10"
             >
               <Languages className="h-3.5 w-3.5 text-[#10F5A0]" />
               <span>{lang === 'en' ? '中文' : 'EN'}</span>
@@ -134,11 +125,20 @@ export function PublicDarkShell({
             <Link
               href="/app/sites/new"
               onClick={() => trackPublicEvent('public_cta_clicked', { source: ctaSource, tier: 'header_signup' })}
-              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#10F5A0] px-4 py-1.5 text-[12.5px] font-bold text-[#031510] hover:opacity-90"
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[#10F5A0] px-3.5 sm:px-4 py-1.5 text-[12.5px] font-bold text-[#031510] hover:opacity-90"
             >
               {tr('Try Free', '免费试用')}
               <ArrowRight className="h-3.5 w-3.5" />
             </Link>
+            <button
+              type="button"
+              onClick={() => setMobileOpen((v) => !v)}
+              aria-expanded={mobileOpen}
+              aria-label={tr('Open navigation menu', '打开站点导航')}
+              className="inline-flex min-h-[38px] shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 px-2.5 text-[#EBF4F3] hover:bg-white/10 lg:hidden"
+            >
+              {mobileOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+            </button>
           </div>
         </div>
         {mobileOpen && (
@@ -160,6 +160,16 @@ export function PublicDarkShell({
                 {item.label}
               </Link>
             ))}
+            <div className="col-span-2 mt-1 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5 sm:hidden">
+              <button
+                type="button"
+                onClick={toggleLang}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[12px] font-medium text-[#EBF4F3] hover:bg-white/10"
+              >
+                <Languages className="h-3.5 w-3.5 text-[#10F5A0]" />
+                <span>{lang === 'en' ? '切换中文' : 'English'}</span>
+              </button>
+            </div>
           </nav>
         )}
       </header>

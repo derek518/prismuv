@@ -158,7 +158,7 @@ export function CommandPalette({
             ESC
           </kbd>
         </div>
-        <div className="max-h-80 overflow-y-auto p-1.5">
+        <div tabIndex={-1} className="max-h-80 overflow-y-auto p-1.5">
           {items.length === 0 ? (
             <div className="px-3 py-6 text-center text-[13px] text-[var(--ink-muted)]">
               {tr('No matching command or observatory target.', '没有匹配的命令或站点目标。')}

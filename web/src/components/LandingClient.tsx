@@ -257,18 +257,9 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
               <button
                 type="button"
-                onClick={() => setMobileMenuOpen((v) => !v)}
-                aria-expanded={mobileMenuOpen}
-                aria-label={tr('Open navigation menu', '打开站点导航')}
-                className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 px-2.5 text-[var(--chamber-ink)] hover:bg-white/10 lg:hidden"
-              >
-                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
-              </button>
-              <button
-                type="button"
                 onClick={toggleLang}
                 aria-label="Toggle language"
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2.5 sm:px-3 py-1 text-[12px] font-medium text-[var(--chamber-ink)] hover:bg-white/10"
+                className="hidden sm:inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-2.5 sm:px-3 py-1 text-[12px] font-medium text-[var(--chamber-ink)] hover:bg-white/10"
               >
                 <Languages className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" />
                 <span>{lang === 'en' ? '中文' : 'EN'}</span>
@@ -314,11 +305,20 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               )}
               <Link
                 href="/app"
-                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#10F5A0] via-[#22D3EE] to-[#3B82F6] px-3.5 sm:px-4 py-1.5 text-[12px] font-bold text-[#041512] shadow-[0_8px_20px_rgba(2,8,20,0.45)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
+                className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#10F5A0] via-[#22D3EE] to-[#3B82F6] px-3 sm:px-4 py-1.5 text-[12px] font-bold text-[#041512] shadow-[0_8px_20px_rgba(2,8,20,0.45)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
               >
                 {tr('Observatory', '控制台')}
                 <ArrowRight className="h-3.5 w-3.5" />
               </Link>
+              <button
+                type="button"
+                onClick={() => setMobileMenuOpen((v) => !v)}
+                aria-expanded={mobileMenuOpen}
+                aria-label={tr('Open navigation menu', '打开站点导航')}
+                className="inline-flex min-h-[36px] shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 px-2.5 text-[var(--chamber-ink)] hover:bg-white/10 lg:hidden"
+              >
+                {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
+              </button>
             </div>
           </header>
 
@@ -369,15 +369,37 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               >
                 {tr('Docs & MCP', '接入文档')}
               </Link>
-              {!currentUser && (
-                <Link
-                  href="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="col-span-2 inline-flex min-h-[40px] items-center justify-center rounded-lg border border-white/15 bg-white/5 px-3 py-2 font-semibold text-[#10F5A0] hover:bg-white/10"
+              <div className="col-span-2 mt-1 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+                <button
+                  type="button"
+                  onClick={toggleLang}
+                  className="inline-flex min-h-[38px] items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-3 py-1 text-[12px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:hidden"
                 >
-                  {tr('Sign In / Create Account', '登录或免费注册')}
-                </Link>
-              )}
+                  <Languages className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" />
+                  <span>{lang === 'en' ? '切换中文' : 'English'}</span>
+                </button>
+                {!currentUser ? (
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="inline-flex min-h-[38px] flex-1 items-center justify-center rounded-lg border border-white/15 bg-white/5 px-3 py-2 font-semibold text-[#10F5A0] hover:bg-white/10"
+                  >
+                    {tr('Sign In / Create Account', '登录或免费注册')}
+                  </Link>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      void handleSignOut();
+                    }}
+                    className="inline-flex min-h-[38px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-1.5 text-[12px] text-[var(--chamber-muted)] hover:text-white sm:hidden"
+                  >
+                    <LogOut className="h-3.5 w-3.5" />
+                    <span>{tr('Sign Out', '退出登录')}</span>
+                  </button>
+                )}
+              </div>
             </nav>
           )}
         </div>
