@@ -55,8 +55,8 @@ export function SearchGuidedCoach({
       aria-label={tr('Guided Search & AI Action Coach', '站长搜索与 AI 曝光傻瓜式指引')}
       className="panel min-w-0 overflow-hidden border-[var(--spec-human)]/25 bg-gradient-to-br from-[var(--bg-surface)] to-[var(--spec-human-soft)]/20 p-4 sm:p-5"
     >
-      <div className="flex min-w-0 flex-wrap items-start justify-between gap-4">
-        <div className="min-w-0 flex-1 space-y-1.5">
+      <div className="flex min-w-0 flex-col items-start justify-between gap-3.5 md:flex-row md:items-center">
+        <div className="w-full min-w-0 flex-1 space-y-1.5">
           <div className="flex flex-wrap items-center gap-2 text-[11px]">
             <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/30 bg-[var(--spec-human-soft)] px-2.5 py-0.5 font-semibold text-[var(--spec-human)]">
               <Compass className="h-3 w-3 shrink-0" />
@@ -74,7 +74,7 @@ export function SearchGuidedCoach({
           </p>
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-2">
+        <div className="flex w-full shrink-0 flex-wrap items-center gap-2 md:w-auto">
           {act.action_id === 'connect_gsc' ? (
             <a href={`/v1/sites/${encodeURIComponent(siteId)}/gsc/start`} className="btn-primary text-[12.5px]">
               <Link2 className="h-3.5 w-3.5" />

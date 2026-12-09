@@ -279,7 +279,7 @@ def create_search_intel_router(
                 "reason_en": f'Top query "{top_opp["top_query"]}" already has real impressions. Copy the ready-to-paste Title, Meta & FAQ to convert impressions into clicks.',
                 "reason_zh": f"核心词「{top_opp['top_query']}」已经在谷歌拿到真实曝光；点开复制免代码 Title / 描述 / 2 条 FAQ 贴进页面即可撬动点击。",
                 "cta_en": f"Open Copy Pack for {top_opp['path']}",
-                "cta_zh": "展开这页的免代码修改文案 →",
+                "cta_zh": "展开这页的免代码修改文案",
             }
         elif low_fit_count > 0:
             primary_action = {
