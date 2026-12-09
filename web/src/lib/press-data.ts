@@ -149,7 +149,11 @@ export function buildImageObjectSchema(
     height: shot.height,
     name: shot.alt,
     caption: shot.caption,
+    license: 'https://creativecommons.org/licenses/by/4.0/',
     acquireLicensePage: `${baseUrl}/press`,
+    creditText: 'PrismUV',
+    copyrightNotice: '© PrismUV',
+    creator: { '@type': 'Organization', name: 'PrismUV', url: `${baseUrl}/` },
     inLanguage: 'en',
   };
 }

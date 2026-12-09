@@ -998,6 +998,8 @@ def analyze_html_schemas(html: str, *, url: str = "", http_status: int = 200) ->
                             block_issues.append("ImageObject is missing caption.")
                         if not ent.get("acquireLicensePage"):
                             block_issues.append("ImageObject is missing acquireLicensePage linking to /press.")
+                    elif tname == "Dataset" and not ent.get("license"):
+                        block_issues.append("Dataset is missing license URL (Google Search Console Datasets recommendation).")
                     elif tname == "Organization" and (not ent.get("name") or not ent.get("url")):
                         block_issues.append("Organization is missing name or url.")
         except Exception as exc:

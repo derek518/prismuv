@@ -154,6 +154,9 @@ function analyzeRawSnippetLocal(rawInput: string): LiveSchemaCheckResult {
             if (!ent.caption) issues.push('ImageObject is missing caption.');
             if (!ent.acquireLicensePage) issues.push('ImageObject is missing acquireLicensePage linking to /press.');
           }
+          if (tn === 'Dataset' && !ent.license) {
+            issues.push('Dataset is missing license URL.');
+          }
         }
       }
     } catch (err) {

@@ -71,7 +71,17 @@ export default async function PublicLiveBoardPage({
     name: `${siteName} 7-Day Verified Web Telemetry`,
     url: canonicalUrl,
     description: 'Privacy-first clean human UV, optical purity ratio, and AI edge crawler hits measured by PrismUV.',
-    creator: { '@type': 'Organization', name: 'PrismUV' },
+    license: 'https://creativecommons.org/licenses/by/4.0/',
+    isAccessibleForFree: true,
+    creator: { '@type': 'Organization', name: 'PrismUV', url: `${base}/` },
+    keywords: ['web analytics', 'bot filtering', 'AI crawler telemetry', 'optical purity'],
+    distribution: [
+      {
+        '@type': 'DataDownload',
+        encodingFormat: 'application/json',
+        contentUrl: `${base}/v1/public/live/${encodeURIComponent(slug)}?period=7d`,
+      },
+    ],
   };
 
   const breadcrumbSchema = {
