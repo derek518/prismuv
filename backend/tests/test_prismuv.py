@@ -478,6 +478,84 @@ class FakeRepo:
             ],
         }
 
+    def get_site_ivt_evidence_pack(self, site_id: str, period: str = "30d") -> dict[str, Any]:
+        return {
+            "site_id": site_id,
+            "period": period,
+            "window": {
+                "start": "2026-11-10T00:00:00+00:00",
+                "end": "2026-12-10T12:00:00+00:00",
+            },
+            "summary": {
+                "raw_pv": 100,
+                "clean_pv": 20,
+                "suspect_pv": 10,
+                "bot_pv": 70,
+                "crawler_pv": 0,
+                "purity_pct": 20.0,
+                "ivt_share_pct": 80.0,
+                "datacenter_pv": 65,
+                "webdriver_pv": 45,
+                "honeypot_pv": 2,
+                "cluster_blocked_pv": 12,
+                "fake_crawler_pv": 8,
+            },
+            "top_datacenter_asns": [
+                {
+                    "asn": 14618,
+                    "asn_org": "Amazon Data Services",
+                    "asn_type": "datacenter",
+                    "hits": 40,
+                    "bot_hits": 40,
+                    "avg_bot_score": 95.0,
+                }
+            ],
+            "burst_ip24_clusters": [
+                {
+                    "ip24_hash_prefix": "ab12cd34ef56",
+                    "hits": 25,
+                    "bot_hits": 25,
+                    "unique_paths": 3,
+                    "is_blocklisted": True,
+                }
+            ],
+            "top_targeted_paths": [
+                {
+                    "path": "=cmd('/calc')",
+                    "raw_pv": 50,
+                    "clean_pv": 5,
+                    "suspect_pv": 5,
+                    "bot_pv": 40,
+                    "ivt_pct": 90.0,
+                }
+            ],
+            "top_ivt_referrers": [
+                {
+                    "ref_domain": "(direct / headerless)",
+                    "bot_pv": 65,
+                    "suspect_pv": 5,
+                    "clean_pv": 10,
+                }
+            ],
+            "hourly_peaks": [
+                {
+                    "bucket_utc": "2026-12-10T04:00:00+00:00",
+                    "raw_pv": 30,
+                    "clean_pv": 2,
+                    "suspect_pv": 3,
+                    "bot_pv": 25,
+                }
+            ],
+            "protected_ad_crawlers": [
+                {
+                    "crawler_name": "Mediapartners-Google",
+                    "hits": 14,
+                    "ok_2xx_hits": 14,
+                    "last_seen_at": "2026-12-10T11:30:00+00:00",
+                }
+            ],
+        }
+
     def list_funnels(self, site_id: str) -> list[dict[str, Any]]:
         return [f for f in self.funnels.values() if f["site_id"] == site_id]
 
@@ -7220,6 +7298,102 @@ def test_wave1_badge_quota_adsense_checker_and_bundles(tmp_path: Path, monkeypat
         popup_js = zf.read("prismuv-chrome-geo-checker/popup.js").decode("utf-8")
         assert "data.bot_access" in popup_js and "metrics.llms_status" in popup_js
         assert "crawler_access" not in popup_js and "has_llms_txt" not in popup_js
+
+
+def test_wave2_ivt_evidence_guard_pixel_proxies_and_mcp_parity(tmp_path: Path) -> None:
+    import json
+    import zipfile
+
+    root = Path(__file__).resolve().parents[2]
+    built_sdk = root / "sdk" / "dist" / "f.js"
+    sdk_file = built_sdk if built_sdk.exists() else (tmp_path / "f.js")
+    if not built_sdk.exists():
+        sdk_file.write_text("window.prismuv={guardPixel:function(){}};", encoding="utf-8")
+    schema_file = tmp_path / "schema.sql"
+    schema_file.write_text("-- schema", encoding="utf-8")
+    skill_file = tmp_path / "SKILL.md"
+    skill_file.write_text("# SKILL", encoding="utf-8")
+
+    repo = FakeRepo()
+    s_cfg = Settings(
+        prismuv_sdk_path=sdk_file,
+        prismuv_schema_path=schema_file,
+        prismuv_skill_path=skill_file,
+        public_base_url="https://prismuv.com",
+    )
+    app = create_app(settings=s_cfg, repo=repo, start_scheduler=False)
+
+    with TestClient(app) as client:
+        assert (
+            client.post(
+                "/auth/register",
+                json={"email": "w2@example.com", "password": "WaveTwoPassword!9", "name": "W2"},
+            ).status_code
+            == 201
+        )
+        assert (
+            client.post(
+                "/v1/sites",
+                json={"site_id": "w2-site", "name": "W2Site", "domains": ["w2.example"]},
+            ).status_code
+            == 201
+        )
+
+        ev_json = client.get("/v1/sites/w2-site/ivt-evidence?period=30d&format=json")
+        assert ev_json.status_code == 200
+        payload = ev_json.json()
+        assert payload["summary"]["bot_pv"] == 70
+        assert payload["protected_ad_crawlers"][0]["crawler_name"] == "Mediapartners-Google"
+
+        ev_md = client.get("/v1/sites/w2-site/ivt-evidence?period=30d&format=md")
+        assert ev_md.status_code == 200
+        assert "text/markdown" in ev_md.headers.get("content-type", "")
+        assert "AdSense IVT Compliance & Anomaly Evidence Pack" in ev_md.text
+        assert "Mediapartners-Google" in ev_md.text
+
+        ev_csv = client.get("/v1/sites/w2-site/ivt-evidence?period=30d&format=csv")
+        assert ev_csv.status_code == 200
+        assert "text/csv" in ev_csv.headers.get("content-type", "")
+        # Neutralizes formula-like leading '=' in path cells
+        assert "'=cmd('/calc')" in ev_csv.text
+
+        # SDK bundle includes guardPixel() & stays within byte budget
+        sdk_resp = client.get("/f.js")
+        assert sdk_resp.status_code == 200
+        assert "guardPixel" in sdk_resp.text
+
+        # Discovery /llms.txt & MCP server card parity
+        llms = client.get("/llms.txt").text
+        assert "https://prismuv.com/guides/ai-crawler-referral-ratio-adsense-ivt-2026-benchmark" in llms
+        assert "https://prismuv.com/integrations/vercel" in llms
+        assert len(llms.encode("utf-8")) <= 8192
+
+        card = client.get("/.well-known/mcp/server-card.json").json()
+        pkg = json.loads((root / "mcp" / "package.json").read_text(encoding="utf-8"))
+        srv = json.loads((root / "mcp" / "server.json").read_text(encoding="utf-8"))
+        assert card["version"] == pkg["version"] == srv["version"]
+        assert card["toolsCount"] == 36
+        assert card["name"] == srv["name"]
+
+    # First-party Cloudflare & Vercel starter templates
+    dl_root = root / "web" / "public" / "downloads"
+    cf_zip = dl_root / "prismuv-cf-worker-proxy.zip"
+    vercel_zip = dl_root / "prismuv-vercel-proxy.zip"
+    assert cf_zip.exists() and vercel_zip.exists()
+    with zipfile.ZipFile(cf_zip) as zf:
+        worker_js = zf.read("prismuv-cf-worker-proxy/worker.js").decode("utf-8")
+        assert "mediapartners-google" in worker_js.lower() and "/t/edge" in worker_js
+    with zipfile.ZipFile(vercel_zip) as zf:
+        v_json = zf.read("prismuv-vercel-proxy/vercel.json").decode("utf-8")
+        v_mw = zf.read("prismuv-vercel-proxy/middleware.ts").decode("utf-8")
+        assert "/_t/:path*" in v_json and "/t/edge" in v_mw
+
+    # Strict zero-footprint sibling isolation inside new Wave 2 assets
+    launch_kit = (root / "docs" / "WAVE2_LAUNCH_KIT.md").read_text(encoding="utf-8").lower()
+    readme_txt = (root / "README.md").read_text(encoding="utf-8").lower()
+    for forbidden in ("lokadrop", "valocalc", "novidraw"):
+        assert forbidden not in launch_kit
+        assert forbidden not in readme_txt
 
 
 

@@ -1438,6 +1438,7 @@ export default function SiteObservatoryPage({
             {opsSub === 'ivt' && (
               <SiteIvtTab
                 site={site}
+                period={period}
                 overview={overview}
                 quality={quality}
                 sim={sim}

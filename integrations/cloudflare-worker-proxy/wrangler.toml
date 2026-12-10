@@ -1,0 +1,10 @@
+name = "prismuv-first-party-proxy"
+main = "worker.js"
+compatibility_date = "2025-10-01"
+
+[vars]
+PRISMUV_UPSTREAM = "https://prismuv.com"
+PRISMUV_SITE_ID = "YOUR_SITE_ID"
+
+# Store your per-site edge secret via Wrangler (never commit plaintext secrets):
+# npx wrangler secret put PRISMUV_EDGE_SECRET

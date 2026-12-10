@@ -579,6 +579,134 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
       },
     ],
   },
+  {
+    slug: 'ai-crawler-referral-ratio-adsense-ivt-2026-benchmark',
+    badge: 'Empirical Research · 2026 Benchmark Study',
+    readingTime: '11 min read',
+    updatedDate: '2026-12-10',
+    title: 'We Measured Real AI Crawler-to-Referral Ratios & AdSense IVT Traffic Across Independent Web Tools (2026 Benchmark)',
+    metaTitle: '2026 Benchmark: Real AI Crawler-to-Referral Ratios & AdSense IVT',
+    metaDescription:
+      'Original 30-day empirical telemetry across 8 web properties: 18.8% clean JS human rate, 29.4% spoofed OAI-SearchBot UAs, and 190:1 overall AI crawl-to-referral ratios.',
+    verdictSummary:
+      'Across a rolling 30-day sample of 5,273 JavaScript pageviews and 14,600+ edge bot hits across 8 active web properties instrumented by PrismUV, only 18.8% of JS sessions proved Clean Human while 80.9% triggered automated bot or proxy signals (39.4% navigator.webdriver=true; 37.0% datacenter ASNs). At the network edge, verified AI crawls outnumbered clean AI human referrals by 190.4:1 overall (~35.5:1 for OpenAI live retrieval bots), while 29.4% of claimed OAI-SearchBot traffic failed official IP/ASN checks.',
+    primaryToolCta: { label: 'Run Free AdSense & IVT Check', href: '/adsense-ivt-checker' },
+    secondaryToolCta: { label: 'Explore Live Demo Observatory', href: '/demo' },
+    sections: [
+      {
+        id: 'js-traffic-vs-ivt-breakdown',
+        heading: '1. JS Pageview Purity: 18.8% Clean Human vs. 80.9% Automated & Proxy Noise',
+        paragraphs: [
+          'Most cookieless pageview counters treat every script execution as a human visitor. To test how severe silent scraper noise becomes on utility and content sites open to anonymous traffic, we aggregated 30 days of anonymized production telemetry across 8 active PrismUV properties (5,273 pageview beacons across 9,466 total events).',
+          'Only 993 pageviews (18.8%) passed all behavioral, header, and ASN checks as Clean Human traffic. Confirmed Bots accounted for 3,914 pageviews (74.2%), Suspect Proxy traffic added 352 pageviews (6.7%), and declared non-JS crawlers executing scripts accounted for 14 hits (0.3%). Two dominant forensic signals drove the rejections: 2,080 hits (39.4%) exposed `navigator.webdriver=true` headless signatures and 1,950 hits (37.0%) originated directly from commercial datacenter ASNs.',
+          'For AdSense publishers and paid-acquisition SaaS teams, rendering ad slots or firing Meta `fbq` / Google Ads `gtag` pixels blindly on unverified JS hits guarantees polluted conversion bidding and elevated invalid-traffic risk. Wrapping ad scripts inside a 300ms Fail-Open pre-bid gate (`guardPixel()`) and exporting ASN/IP `/24` evidence logs before policy warnings escalate eliminates blind spots.',
+        ],
+        table: {
+          caption: '30-Day JavaScript Pageview Classification Across 8 Web Properties',
+          headers: ['Optical Bucket / Signal', '30-Day Pageviews', 'Share of JS PVs', 'Operational Action'],
+          rows: [
+            ['Clean Human (`verdict = clean`)', '993', '18.8%', 'Allow AdSense slots + fire conversion pixels cleanly'],
+            ['Confirmed Bot (`verdict = bot`)', '3,914', '74.2%', 'Hold ad slots / gate pixels in Balanced (score >= 30)'],
+            ['Suspect Proxy (`verdict = suspect`)', '352', '6.7%', 'Isolate from conversion funnels; gate in Strict mode'],
+            ['Headless `navigator.webdriver=true`', '2,080', '39.4%', 'Automatic score 100 (`FLAG_WEBDRIVER`)'],
+            ['Datacenter / Cloud ASN (`asn_type`)', '1,950', '37.0%', '+35 baseline penalty unless interactive human proxy'],
+          ],
+        },
+      },
+      {
+        id: 'verified-vs-spoofed-ai-crawlers',
+        heading: '2. Edge AI Crawlers vs. Imposters: 29.4% of Claimed OAI-SearchBot Failed IP Verification',
+        paragraphs: [
+          'Because most AI crawlers do not wait for analytics JavaScript, edge telemetry (`/t/edge`) via Cloudflare Workers or Next.js Middleware provides the only deterministic ground truth of indexing demand. However, relying on raw HTTP `User-Agent` strings alone dramatically overstates AI search attention.',
+          'Cross-checking incoming `ip`, `asn`, and published operator CIDR ranges revealed heavy spoofing: 909 hits claimed `Claude-SearchBot` outside Anthropic networks (`15.9%` spoofed rate), 825 hits faked `OAI-SearchBot` (`29.4%` of all 2,802 claimed `OAI-SearchBot` hits), and 44 hits spoofed `ClaudeBot`.',
+        ],
+        table: {
+          caption: 'Observed 30-Day Verified vs. Spoofed Edge Crawler Distribution',
+          headers: ['Crawler Identity', 'Verified Edge Hits', 'Spoofed Hits (`Fake *`)', 'Category & Primary Impact'],
+          rows: [
+            ['`Claude-SearchBot`', '4,814', '909 (15.9% spoofed)', 'AI Search retrieval indexing'],
+            ['`Googlebot`', '3,120', '0 observed in top table', 'Classic Search & AI Overviews'],
+            ['`GPTBot`', '2,696', '—', 'OpenAI corpus training crawler'],
+            ['`OAI-SearchBot`', '1,977', '825 (29.4% spoofed)', 'ChatGPT Search live grounding'],
+            ['`ClaudeBot`', '1,427', '44 (3.0% spoofed)', 'Anthropic indexing crawler'],
+            ['`ChatGPT-User` / `PerplexityBot`', '84 / 44', '0 / 0', 'On-demand user fetch & answer citation'],
+          ],
+        },
+      },
+      {
+        id: 'ai-crawl-to-referral-ratios',
+        heading: '3. Measuring the Real AI Crawl-to-Referral Ratio (190:1 Total, 35.5:1 OpenAI Search)',
+        paragraphs: [
+          'To measure how server-side bot demand translates into actual clicked human visits, we paired verified AI edge fetches (`11,042` total across OpenAI, Anthropic, and Perplexity indexers) with clean human referrals carrying AI referrer hosts (`58` Clean Pageviews across `28` Clean Unique Visitors, 100% originating from `chatgpt.com` in this 30-day cohort).',
+          'Dividing verified AI crawls by verified AI referral pageviews yields a **190.4:1** global AI crawl-to-referral ratio (~**394:1** per Clean Human UV). Narrowing specifically to OpenAI retrieval and user-triggered crawlers (`OAI-SearchBot` `1,977` + `ChatGPT-User` `84` = `2,061` fetches) produces a much tighter **35.5:1** retrieval-to-click ratio.',
+          'The takeaway echoes empirical GEO findings: single-prompt checks are noisy, while pairing verified edge crawler access + structured SSR clarity + Net RPV attribution shows exactly which pages justify engineering iteration.',
+        ],
+        table: {
+          caption: 'AI Crawl-to-Referral Efficiency Ratios (30-Day Sample)',
+          headers: ['Cohort Slice', 'Verified Bot Fetches', 'Clean AI Referrals', 'Crawl-to-Referral Ratio'],
+          rows: [
+            ['All Verified AI Crawlers (OpenAI + Anthropic + Perplexity)', '11,042', '58 PVs (28 UV)', '190.4 : 1 per PV (394 : 1 per UV)'],
+            ['OpenAI Search Retrieval (`OAI-SearchBot` + `ChatGPT-User`)', '2,061', '58 PVs (chatgpt.com)', '35.5 : 1 per PV (73.6 : 1 per UV)'],
+            ['All Verified OpenAI Crawlers (incl. `GPTBot`)', '4,757', '58 PVs (chatgpt.com)', '82.0 : 1 per PV'],
+          ],
+        },
+        codeBlock: {
+          label: 'Protect Ad Pixels + Export IVT Compliance Evidence Pack in Production',
+          code: `// 1. Gate paid conversion pixels cleanly (<300ms Fail-Open):
+window.prismuv?.guardPixel(() => {
+  window.fbq?.('track', 'Purchase', { value: 19, currency: 'USD' });
+  window.gtag?.('event', 'conversion', { send_to: 'AW-XXXXXXXXX/YYYYYY' });
+});
+
+// 2. Download anonymized 30-day ASN + Burst /24 + Mediapartners Evidence Pack:
+// GET /v1/sites/YOUR_SITE_ID/ivt-evidence?period=30d&format=md`,
+        },
+      },
+    ],
+    walkthrough: {
+      heading: 'How to reproduce these three measurements on your own stack in 5 minutes',
+      summary:
+        'Deploy one first-party proxy template (Cloudflare Worker or Vercel) and verify both AdSense crawlers and AI search referrers without raw IP exposure:',
+      steps: [
+        '1. Serve `/_t/f.js` via first-party Cloudflare Worker (`/integrations/cloudflare-workers`) or Vercel rewrites (`/integrations/vercel`) so ad-blockers never hide clean referrals.',
+        '2. Forward `OAI-SearchBot`, `Claude-SearchBot`, and `Mediapartners-Google` edge hits to `/t/edge` so fake crawler spoofs are stripped before analytics rollups.',
+        '3. Export your 30-day Compliance Evidence Pack (`/v1/sites/{id}/ivt-evidence?format=md`) and audit `ads.txt` + Cloudflare WAF via `/adsense-ivt-checker`.',
+      ],
+    },
+    honestBoundaries: {
+      heading: 'Dataset scope & statistical limitations (read honestly)',
+      items: [
+        'Sample size covers 8 active English/multilingual utility and SaaS web properties over one rolling 30-day window (`5,273` JS pageviews; `14,679` top edge bot hits)—utility/micro-tool traffic typically attracts proportionally higher scraper volume than gated B2B logins.',
+        'Referral volume skews heavily toward `chatgpt.com` (`58` PVs) in this window because Perplexity/Claude desktop referrals occasionally strip `Referer` headers or browse inside in-app views without referrer attribution.',
+        'PrismUV evidence packs (`md`/`csv`/`json`) document server-observed anomalies for publisher self-audits and appeal preparation; Google AdSense retains sole final adjudication over account-level policy decisions.',
+      ],
+    },
+    selfVerifyTip: {
+      heading: 'Audit your own domain for Cloudflare Mediapartners blocks & IVT gaps right now',
+      body: 'Probe `/ads.txt`, `/robots.txt`, and live `Mediapartners-Google` reachability in one POST call or via `/adsense-ivt-checker`:',
+      command: 'curl -s -X POST https://prismuv.com/v1/public/adsense-ivt-check -H "content-type: application/json" -d \'{"url":"https://prismuv.com"}\'',
+    },
+    faqs: [
+      {
+        qEn: 'Why did 29.4% of OAI-SearchBot requests fail official IP verification?',
+        qZh: '为什么近三成（29.4%）自称 OAI-SearchBot 的请求未能通过官方 IP 核验？',
+        aEn: 'Commercial scrapers routinely rotate User-Agent strings to `OAI-SearchBot` or `Claude-SearchBot` hoping site WAF rules allowlist them blindly. Verifying client IPs and ASNs against official operator ranges (Azure AS8075 / published OpenAI CIDRs) immediately catches spoofed bots.',
+        aZh: '大量商业采集器会故意伪装成 OAI-SearchBot 或 Claude-SearchBot 绕过拦截。通过对照 OpenAI/Anthropic 官方公开 CIDR 与 ASN，就能立刻揪出伪造爬虫（Fake Bot）。',
+      },
+      {
+        qEn: 'How much traffic can window.prismuv.guardPixel() inspect before delaying Meta or Google Ads tags?',
+        qZh: '用 guardPixel() 保护 Meta / Google Ads 像素最多会等多久？',
+        aEn: 'At most 300ms. If `/t/v` detects high-confidence `navigator.webdriver=true` or datacenter scraper bots within 300ms, the pixel is suppressed cleanly; any network jitter past 300ms fails open immediately so human conversions never drop.',
+        aZh: '最长仅 300 毫秒。若 300ms 内判为机房或无头脚本则会拦截，网络抖动超时立即严格放行（Fail-Open），绝不影响真人转化归因。',
+      },
+      {
+        qEn: 'Are all statistics in this benchmark anonymized with zero plaintext IPs?',
+        qZh: '报告和取证包里的 /24 网段聚类是否保存了访客真实明文 IP？',
+        aEn: 'Yes. PrismUV never stores raw IP addresses: IPs are hashed immediately upon ingest with a daily rotating SHA-256 salt, and evidence packs expose only truncated `/24` hash prefixes (`ip24_hash_prefix`), ASNs, paths, and anonymized aggregates.',
+        aZh: '绝无明文 IP。所有访问 IP 在入库瞬间已按日轮转盐值完成单向 SHA-256 哈希，取证包仅输出 ASN 归属、截断的网段哈希前缀和受攻击路径。',
+      },
+    ],
+  },
 ];
 
 export const ENGINEERING_GUIDES_BY_SLUG: Record<string, EngineeringGuide> = Object.fromEntries(

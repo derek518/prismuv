@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AlertCircle, ArrowLeft, ArrowRight, BookOpen, ShieldCheck, Terminal } from 'lucide-react';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
-import { PublicDarkShell, PublicFaqSection } from '@/components/PublicDarkShell';
+import { PublicDarkShell, PublicFaqSection, SafeAtText } from '@/components/PublicDarkShell';
 import { ENGINEERING_GUIDES, ENGINEERING_GUIDES_BY_SLUG } from '@/lib/guides-data';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -110,7 +110,9 @@ export default async function GuideArticlePage({
               <BookOpen className="h-3.5 w-3.5" />
               <span>Answer-First Summary Verdict</span>
             </div>
-            <p className="max-w-[78ch] text-[15px] leading-relaxed text-[#E3F2F1]">{guide.verdictSummary}</p>
+            <p className="max-w-[78ch] text-[15px] leading-relaxed text-[#E3F2F1]">
+              <SafeAtText text={guide.verdictSummary} />
+            </p>
             <div className="flex flex-wrap gap-3 pt-1">
               <Link href={guide.primaryToolCta.href} className="btn-emerald text-[13px]">
                 {guide.primaryToolCta.label}
@@ -143,13 +145,13 @@ export default async function GuideArticlePage({
               <h2 className="font-display text-[1.4rem] font-bold text-white">{sec.heading}</h2>
               {sec.paragraphs.map((p, idx) => (
                 <p key={idx} className="max-w-[78ch] text-[14.5px] leading-relaxed text-[#CFE0E5]">
-                  {p}
+                  <SafeAtText text={p} />
                 </p>
               ))}
               {sec.bullets && (
                 <ul className="max-w-[78ch] list-disc space-y-1.5 pl-5 text-[14px] leading-relaxed text-[#B4CAD1]">
                   {sec.bullets.map((b, idx) => (
-                    <li key={idx}>{b}</li>
+                    <li key={idx}><SafeAtText text={b} /></li>
                   ))}
                 </ul>
               )}
@@ -174,7 +176,7 @@ export default async function GuideArticlePage({
                               key={cIdx}
                               className={`px-4 py-2.5 ${cIdx === 0 ? 'font-semibold text-white' : 'text-[#B4CAD1]'}`}
                             >
-                              {cell}
+                              <SafeAtText text={cell} />
                             </td>
                           ))}
                         </tr>
@@ -196,10 +198,12 @@ export default async function GuideArticlePage({
 
           <section className="rounded-lg border border-[#18314D] bg-[#070F1E] p-5 space-y-2.5">
             <h2 className="font-display text-[1.15rem] font-bold text-white">{guide.walkthrough.heading}</h2>
-            <p className="text-[13.5px] leading-relaxed text-[#B4CAD1]">{guide.walkthrough.summary}</p>
+            <p className="text-[13.5px] leading-relaxed text-[#B4CAD1]">
+              <SafeAtText text={guide.walkthrough.summary} />
+            </p>
             <ol className="space-y-1.5 text-[13.5px] leading-relaxed text-[#DCEAEB]">
               {guide.walkthrough.steps.map((st, idx) => (
-                <li key={idx}>{st}</li>
+                <li key={idx}><SafeAtText text={st} /></li>
               ))}
             </ol>
           </section>
@@ -212,7 +216,7 @@ export default async function GuideArticlePage({
               </h3>
               <ul className="list-disc space-y-1.5 pl-5 text-[13.5px] leading-relaxed text-[#B4CAD1]">
                 {guide.honestBoundaries.items.map((item, idx) => (
-                  <li key={idx}>{item}</li>
+                  <li key={idx}><SafeAtText text={item} /></li>
                 ))}
               </ul>
             </div>
@@ -222,7 +226,9 @@ export default async function GuideArticlePage({
                 <ShieldCheck className="h-4 w-4 shrink-0" />
                 <span>{guide.selfVerifyTip.heading}</span>
               </h3>
-              <p className="text-[13.5px] leading-relaxed text-[#CFE0E5]">{guide.selfVerifyTip.body}</p>
+              <p className="text-[13.5px] leading-relaxed text-[#CFE0E5]">
+                <SafeAtText text={guide.selfVerifyTip.body} />
+              </p>
               <div className="flex items-start gap-2 rounded border border-white/10 bg-[#040914] p-3">
                 <Terminal className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10F5A0]" />
                 <code className="overflow-x-auto font-mono text-[11.5px] text-[#DCEAEB]">{guide.selfVerifyTip.command}</code>

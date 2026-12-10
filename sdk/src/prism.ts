@@ -419,16 +419,28 @@
     }
   }, true);
 
-  // Fail-open AdGuard
+  // Fail-open AdGuard & Ad-Pixel Guard
+  let verdictReady = adguard === 'off';
+  const pixelQ: Array<(v: any) => void> = [];
+
   const runAdGuard = () => {
     let done = false;
     const loadAds = (allow: boolean, verdictPayload?: any) => {
       if (done) return;
       done = true;
+      verdictReady = true;
       w.__prismVerdict = verdictPayload || { verdict: 'clean', allow_ads: allow, mode: adguard, shadow: adguard === 'shadow' };
       try {
         w.dispatchEvent(new CustomEvent('prism:verdict', { detail: w.__prismVerdict }));
       } catch {}
+      while (pixelQ.length) {
+        const cb = pixelQ.shift();
+        if (cb) {
+          try {
+            cb(w.__prismVerdict);
+          } catch {}
+        }
+      }
       if (!allow || !adclient) return;
       const ad = d.createElement('script');
       ad.async = true;
@@ -463,6 +475,42 @@
       });
   };
 
+  const guardPixel = (fn: (verdict?: any) => void, opts?: { failOpenMs?: number }) => {
+    if (typeof fn !== 'function') return;
+    if (adguard === 'off' || adguard === 'shadow') {
+      try {
+        fn(w.__prismVerdict || { verdict: 'clean', allow_ads: true, mode: adguard, shadow: adguard === 'shadow' });
+      } catch {}
+      return;
+    }
+    if (verdictReady) {
+      const v = w.__prismVerdict;
+      if (!v || v.allow_ads !== false) {
+        try {
+          fn(v);
+        } catch {}
+      }
+      return;
+    }
+    let settled = false;
+    const finish = (v: any) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(fbTimer);
+      if (!v || v.allow_ads !== false) {
+        try {
+          fn(v);
+        } catch {}
+      }
+    };
+    const waitMs = Math.min(350, Math.max(50, Number(opts?.failOpenMs) || 300));
+    const fbTimer = setTimeout(
+      () => finish({ verdict: 'timeout', allow_ads: true, mode: adguard, shadow: true }),
+      waitMs
+    );
+    pixelQ.push(finish);
+  };
+
   // Public command handler: window.prismuv(...) and window.prism(...) (collision-safe window.pvuv alias)
   const cmd = (action: string, arg1?: any, arg2?: any) => {
     if (action === 'event' && typeof arg1 === 'string' && arg1 && arg1 !== 'pageview' && arg1 !== 'page_leave') {
@@ -484,8 +532,11 @@
       initIds();
     } else if (action === '404') {
       send('/in', buildPayload('not_found'));
+    } else if (action === 'guardPixel') {
+      guardPixel(arg1, arg2);
     }
   };
+  (cmd as any).guardPixel = guardPixel;
   (cmd as any).isValidTraffic = () => (w.__prismVerdict ? w.__prismVerdict.allow_ads !== false : true);
   (cmd as any).track = (name: string, props?: Record<string, any>) => cmd('event', name, props);
   (cmd as any).vid = () => vid;

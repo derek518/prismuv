@@ -39,7 +39,7 @@ export const INTEGRATION_GUIDES: IntegrationGuideSpec[] = [
       'Auto-tracks App Router soft navigations (`history.pushState`) cleanly without custom hooks',
       'Measures real visitor P75 LCP, INP & CLS plus `data-release` frontend crashes',
       'Captures non-JS AI crawlers (`OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`) via `middleware.ts`',
-      'Zero cookie banners — cookieless SHA-256 daily IP hashing',
+      'Zero cookie banners — cookieless SHA-256 daily IP hashing + `guardPixel()` ad-pixel gate',
     ],
     steps: [
       {
@@ -170,6 +170,8 @@ connect-src 'self' https://prismuv.com;`,
     executiveSummary:
       'Serving analytics from `/_t/f.js` on your own domain eliminates third-party ad-blocker blind spots while logging every `OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `Claude-SearchBot`, and `PerplexityBot` edge hit via `ctx.waitUntil()`. Configure strictly fail-open timeouts so upstream issues never interrupt your site.',
     setupTime: '4 minutes',
+    downloadUrl: '/downloads/prismuv-cf-worker-proxy.zip',
+    downloadLabel: 'Download prismuv-cf-worker-proxy.zip (Worker + wrangler.toml)',
     capabilities: [
       'First-party `/_t/f.js`, `/_t/in`, `/_t/v`, `/_t/err` routing on your apex domain',
       'Non-blocking `ctx.waitUntil()` AI crawler logging to `/t/edge` using `PRISMUV_EDGE_SECRET`',
@@ -356,8 +358,8 @@ wp plugin install https://prismuv.com/downloads/prismuv-analytics-adguard.zip --
       {
         qEn: 'Will the WordPress plugin trigger PHP 503 timeouts when traffic spikes?',
         qZh: '高并发访问时，插件会像同步调用免费 IP 接口一样把 WordPress 拖垮报 503 吗？',
-        aEn: 'No. Frontend telemetry runs strictly via async browser requests and optional AI crawler logging executes with `blocking: false` and a `0.4s` timeout after HTML flushes.',
-        aZh: '不会。前台追踪完全由浏览器异步延迟加载，可选的边缘爬虫上报也在响应结束后的非阻塞 `shutdown` 钩子以 `0.4s` 超时发出。',
+        aEn: 'No. Frontend telemetry runs strictly via async browser requests and optional AI crawler logging executes with `blocking: false` and a `1.0s` timeout after `fastcgi_finish_request()` flushes HTML.',
+        aZh: '不会。前台追踪完全由浏览器异步延迟加载，可选的边缘爬虫上报也在 `fastcgi_finish_request()` 刷出响应后的非阻塞 `shutdown` 钩子以 `1.0s` 超时发出。',
       },
     ],
   },
@@ -405,6 +407,63 @@ wp plugin install https://prismuv.com/downloads/prismuv-analytics-adguard.zip --
         qZh: '安装这个浏览器扩展会后台收集我的浏览记录吗？',
         aEn: 'Never. It requests only `activeTab` + `scripting` on explicit icon click and sends zero URLs until you open the popup.',
         aZh: '绝不会。扩展仅使用 `activeTab` 最小权限，只有在你主动点击扩展图标时才读取当前页面并进行一次检测。',
+      },
+    ],
+  },
+  {
+    slug: 'vercel',
+    frameworkName: 'Vercel & Guarded Ad Pixels',
+    badge: 'First-Party /_t Proxy · Vercel Rewrites + guardPixel()',
+    metaTitle: 'Vercel First-Party /_t Analytics Proxy & guardPixel() Setup',
+    metaDescription:
+      'Serve PrismUV via Vercel /_t rewrites to stop 15-30% ad-blocker drops, log AI crawlers cleanly in Edge Middleware, and gate Meta/Google Ads pixels with guardPixel().',
+    h1Title: 'Vercel First-Party /_t Proxy, AI Edge Telemetry & guardPixel() Conversion Gate',
+    executiveSummary:
+      'Eliminate third-party script blockers on Vercel in two steps using first-party `/_t/*` rewrites (`vercel.json`) paired with non-blocking Edge Middleware (`event.waitUntil`), then wrap Meta `fbq` or Google Ads `gtag` calls in `window.prismuv.guardPixel()` (300ms Fail-Open) so automated datacenter bots never pollute paid ad ROAS.',
+    setupTime: '3 minutes',
+    downloadUrl: '/downloads/prismuv-vercel-proxy.zip',
+    downloadLabel: 'Download prismuv-vercel-proxy.zip (vercel.json + middleware.ts)',
+    capabilities: [
+      'Recovers 15-30% of sessions dropped by browser ad blockers via first-party `/_t/*` rewrites',
+      'Logs `OAI-SearchBot`, `ClaudeBot`, `PerplexityBot` & `Mediapartners-Google` in Vercel Edge Middleware',
+      'Protects Meta `fbq` & Google Ads `gtag` pixels via `window.prismuv.guardPixel()` within 300ms',
+      'Fail-open guaranteed (`shadow` / `off` modes run pixel callbacks immediately with zero delay)',
+    ],
+    steps: [
+      {
+        title: '1. Route /_t/f.js and /_t/* cleanly via vercel.json rewrites',
+        detail:
+          'Add first-party rewrite rules in `vercel.json` so browsers load the ~4.3 KB gzip script and `/_t/v` IVT verdict check strictly from your own apex origin.',
+        codeLabel: 'vercel.json',
+        code: `{
+  "rewrites": [
+    { "source": "/_t/f.js", "destination": "https://prismuv.com/f.js" },
+    { "source": "/_t/:path*", "destination": "https://prismuv.com/t/:path*" }
+  ]
+}`,
+      },
+      {
+        title: '2. Gate Paid Conversion Pixels with window.prismuv.guardPixel()',
+        detail:
+          'Load `/_t/f.js` with `data-site="YOUR_SITE_ID"`, `data-endpoint="/_t"`, and `data-adguard="balanced"`, then wrap paid conversion triggers in `window.prismuv.guardPixel()` (strict 300ms Fail-Open timeout).',
+        codeLabel: 'Client pixel gating (Meta / Google Ads safe)',
+        code: `window.prismuv?.guardPixel?.(() => {
+  window.fbq?.('track', 'Lead');
+  window.gtag?.('event', 'conversion', { send_to: 'AW-XXXXXXXXX/YYYYYY' });
+});`,
+      },
+    ],
+    pitfalls: [
+      'Exclude `/_t/` from `middleware.ts` matcher (`(?!_next/static|_next/image|favicon.ico|_t/)`) so Vercel Edge Middleware never runs redundant work on telemetry beacons.',
+      'Pair Vercel Edge Middleware `PRISMUV_EDGE_SECRET` exclusively in Project Environment Variables (never prefix with `NEXT_PUBLIC_`).',
+    ],
+    verifyCommand: `curl -sI https://yourdomain.com/_t/f.js | head -n 5`,
+    faqs: [
+      {
+        qEn: 'How does window.prismuv.guardPixel() prevent blocking real customer conversions?',
+        qZh: '用 guardPixel() 包裹 Google Ads / Meta 转化像素会不会漏掉真人付费转化？',
+        aEn: 'It enforces a strict `300ms` Fail-Open deadline and runs callbacks immediately in `off` or `shadow` modes. Only high-confidence automated datacenter/WebDriver bursts verified before the deadline are withheld.',
+        aZh: '不会。在 `off`/`shadow` 档位会零等待直接放行，即使在严格模式下也强制执行 300ms 超时即放行（Fail-Open），仅阻断明确命中的自动化机房与无头脚本。',
       },
     ],
   },

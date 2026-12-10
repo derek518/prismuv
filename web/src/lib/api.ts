@@ -67,3 +67,13 @@ export function csvExportUrl(
   if (kind === 'sources' && dim) q.set('dim', dim);
   return `/v1/sites/${encodeURIComponent(siteId)}/export.csv?${q.toString()}`;
 }
+
+export function ivtEvidenceExportUrl(
+  siteId: string,
+  period: PeriodKey,
+  format: 'md' | 'csv' | 'json'
+): string {
+  const safePeriod = period === 'today' ? '24h' : period;
+  const q = new URLSearchParams({ period: safePeriod, format });
+  return `/v1/sites/${encodeURIComponent(siteId)}/ivt-evidence?${q.toString()}`;
+}

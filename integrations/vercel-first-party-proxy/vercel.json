@@ -1,0 +1,12 @@
+{
+  "rewrites": [
+    {
+      "source": "/_t/f.js",
+      "destination": "https://prismuv.com/f.js"
+    },
+    {
+      "source": "/_t/:path*",
+      "destination": "https://prismuv.com/t/:path*"
+    }
+  ]
+}

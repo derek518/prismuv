@@ -18,7 +18,7 @@ import {
   Trash2,
   XCircle,
 } from 'lucide-react';
-import { apiFetch, csvExportUrl } from '@/lib/api';
+import { apiFetch, csvExportUrl, ivtEvidenceExportUrl } from '@/lib/api';
 import { buildAiIntegrationPrompt, buildFrameworkSnippet, type FrameworkTab } from '@/lib/snippets';
 import type { InstallVerifyResponse, PeriodKey, SelfTestReport, SiteConfig } from '@/lib/types';
 import { useI18n } from '@/components/I18nProvider';
@@ -766,7 +766,7 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
               ))}
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
             {(
               [
                 ['pages', tr('Pages CSV', '页面明细')],
@@ -785,6 +785,14 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
                 {label}
               </a>
             ))}
+            <a
+              href={ivtEvidenceExportUrl(site.site_id, csvPeriod, 'md')}
+              download
+              className="btn-secondary min-h-[40px] justify-center border-emerald-500/35 text-[12px] text-[var(--spec-human)]"
+            >
+              <Download className="h-3.5 w-3.5" />
+              {tr('IVT Evidence (.md)', 'AdSense 取证包')}
+            </a>
           </div>
         </div>
 

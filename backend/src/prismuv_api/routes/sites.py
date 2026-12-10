@@ -1034,6 +1034,158 @@ def create_sites_router(
             headers={"Content-Disposition": f'attachment; filename="{filename}"'},
         )
 
+    @router.get("/sites/{site_id}/ivt-evidence")
+    def export_site_ivt_evidence(
+        site_id: str,
+        period: Literal["24h", "7d", "30d", "90d"] = Query(default="30d"),
+        format: Literal["json", "md", "csv"] = Query(default="json"),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> Any:
+        site = require_site_access(site_id, user, write=False)
+        pack = repo.get_site_ivt_evidence_pack(site_id, period=period)
+        generated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        site_meta = {
+            "site_id": site_id,
+            "name": site.get("name") or site_id,
+            "domains": list(site.get("domains") or []),
+            "adguard_mode": site.get("adguard_mode") or "shadow",
+            "generated_at_utc": generated_at,
+        }
+        disclaimer = (
+            "Self-audit & supporting diagnostic evidence generated from first-party telemetry (zero plaintext IPs). "
+            "Use this packet to pinpoint abusive ASNs/paths and document pre-bid AdGuard mitigations during publisher reviews."
+        )
+        full_pack = {
+            "site": site_meta,
+            "disclaimer": disclaimer,
+            **pack,
+        }
+
+        if format == "json":
+            return Response(
+                content=json.dumps(full_pack, indent=2),
+                media_type="application/json; charset=utf-8",
+                headers={
+                    "Content-Disposition": f'attachment; filename="prismuv-{site_id}-ivt-evidence-{period}.json"'
+                },
+            )
+
+        summary = pack["summary"]
+        if format == "csv":
+            def _safe_cell(val: Any) -> Any:
+                s = str(val if val is not None else "")
+                return ("'" + s) if s.startswith(("=", "+", "-", "@")) else val
+
+            buf = io.StringIO()
+            writer = csv.writer(buf)
+            writer.writerow(["section", "key", "metric_1", "metric_2", "metric_3", "notes"])
+            writer.writerow(["meta", site_id, period, site_meta["adguard_mode"], generated_at, ",".join(site_meta["domains"])])
+            writer.writerow(["summary", "raw_pv", summary["raw_pv"], summary["clean_pv"], f"{summary['purity_pct']}% purity", f"bot_pv={summary['bot_pv']}, suspect_pv={summary['suspect_pv']}"])
+            writer.writerow(["summary", "ivt_signals", summary["datacenter_pv"], summary["webdriver_pv"], summary["fake_crawler_pv"], f"honeypot={summary['honeypot_pv']}, cluster_blocked={summary['cluster_blocked_pv']}"])
+            for row in pack["top_datacenter_asns"]:
+                writer.writerow(["top_asn", _safe_cell(f"AS{row['asn']} {row['asn_org']}"), row["bot_hits"], row["hits"], row["avg_bot_score"], row["asn_type"]])
+            for row in pack["burst_ip24_clusters"]:
+                writer.writerow(["burst_ip24_hash", row["ip24_hash_prefix"], row["bot_hits"], row["hits"], row["unique_paths"], "blocklisted" if row["is_blocklisted"] else "observed"])
+            for row in pack["top_targeted_paths"]:
+                writer.writerow(["targeted_path", _safe_cell(row["path"]), row["bot_pv"], row["suspect_pv"], row["clean_pv"], f"{row['ivt_pct']}% IVT"])
+            for row in pack["top_ivt_referrers"]:
+                writer.writerow(["ivt_referrer", _safe_cell(row["ref_domain"]), row["bot_pv"], row["suspect_pv"], row["clean_pv"], ""])
+            for row in pack["hourly_peaks"]:
+                writer.writerow(["hourly_peak_utc", row["bucket_utc"], row["bot_pv"], row["suspect_pv"], row["clean_pv"], f"raw_pv={row['raw_pv']}"])
+            for row in pack["protected_ad_crawlers"]:
+                writer.writerow(["protected_ad_crawler", row["crawler_name"], row["hits"], row["ok_2xx_hits"], row["last_seen_at"], "Never suppressed by AdGuard"])
+            return Response(
+                content=buf.getvalue(),
+                media_type="text/csv; charset=utf-8",
+                headers={
+                    "Content-Disposition": f'attachment; filename="prismuv-{site_id}-ivt-evidence-{period}.csv"'
+                },
+            )
+
+        lines = [
+            f"# PrismUV AdSense IVT Compliance & Anomaly Evidence Pack — {site_meta['name']}",
+            "",
+            f"- **Site ID**: `{site_id}`",
+            f"- **Domains**: {', '.join(site_meta['domains']) or 'N/A'}",
+            f"- **Active AdGuard Policy**: `{site_meta['adguard_mode']}`",
+            f"- **Observation Window**: `{period}` ({pack['window']['start']} -> {pack['window']['end']})",
+            f"- **Generated (UTC)**: `{generated_at}`",
+            "",
+            f"> {disclaimer}",
+            "",
+            "## 1. Executive Traffic Purity Summary",
+            f"- Total Raw Pageviews: **{summary['raw_pv']}**",
+            f"- Verified Clean Human Pageviews: **{summary['clean_pv']}** (**{summary['purity_pct']}%** Optical Purity)",
+            f"- Confirmed Bot Hits Isolated: **{summary['bot_pv']}** | Suspect Proxy Hits: **{summary['suspect_pv']}** ({summary['ivt_share_pct']}% non-clean share)",
+            f"- Technical Trigger Breakdown: WebDriver=`{summary['webdriver_pv']}`, Datacenter ASN=`{summary['datacenter_pv']}`, Spoofed AI Crawlers=`{summary['fake_crawler_pv']}`, Honeypot=`{summary['honeypot_pv']}`, Blocklisted /24=`{summary['cluster_blocked_pv']}`",
+            "",
+            "## 2. Top Non-Human & Datacenter ASNs",
+            "| ASN | Organization | Type | Bot/Suspect Hits | Avg Score |",
+            "|---|---|---|---|---|",
+        ]
+        if pack["top_datacenter_asns"]:
+            for r in pack["top_datacenter_asns"]:
+                lines.append(f"| AS{r['asn']} | {r['asn_org']} | {r['asn_type']} | {r['bot_hits']} | {r['avg_bot_score']} |")
+        else:
+            lines.append("| — | No flagged non-human ASN bursts recorded in window | — | 0 | 0 |")
+
+        lines.extend([
+            "",
+            "## 3. High-Burst /24 Hash Clusters (Zero Plaintext IPs)",
+            "| Anonymized /24 Prefix | Bot/Suspect Hits | Total Hits | Unique Paths | Cluster Action |",
+            "|---|---|---|---|---|",
+        ])
+        if pack["burst_ip24_clusters"]:
+            for r in pack["burst_ip24_clusters"]:
+                lines.append(f"| `{r['ip24_hash_prefix']}` | {r['bot_hits']} | {r['hits']} | {r['unique_paths']} | {'blocklisted' if r['is_blocklisted'] else 'scored'} |")
+        else:
+            lines.append("| — | 0 | 0 | 0 | none |")
+
+        lines.extend([
+            "",
+            "## 4. Top Targeted Landing Paths & Referrers",
+            "| Path | Bot PV | Suspect PV | Clean Human PV | Non-Clean % |",
+            "|---|---|---|---|---|",
+        ])
+        if pack["top_targeted_paths"]:
+            for r in pack["top_targeted_paths"]:
+                lines.append(f"| `{r['path']}` | {r['bot_pv']} | {r['suspect_pv']} | {r['clean_pv']} | {r['ivt_pct']}% |")
+        else:
+            lines.append("| `/` | 0 | 0 | 0 | 0% |")
+
+        lines.extend([
+            "",
+            "## 5. Peak Hourly Anomaly Windows (UTC)",
+            "| Hour (UTC) | Bot PV | Suspect PV | Clean PV | Raw PV |",
+            "|---|---|---|---|---|",
+        ])
+        if pack["hourly_peaks"]:
+            for r in pack["hourly_peaks"]:
+                lines.append(f"| `{r['bucket_utc']}` | {r['bot_pv']} | {r['suspect_pv']} | {r['clean_pv']} | {r['raw_pv']} |")
+        else:
+            lines.append("| — | 0 | 0 | 0 | 0 |")
+
+        lines.extend([
+            "",
+            "## 6. Verified Google AdSense Crawler Preservation Log",
+            "Verified `Mediapartners-Google` and `AdsBot-Google` requests (authenticated against official Google IP CIDRs / AS15169) are never suppressed by AdGuard:",
+            "| Crawler | Edge Hits | HTTP 2xx/3xx | Last Seen (UTC) |",
+            "|---|---|---|---|",
+        ])
+        if pack["protected_ad_crawlers"]:
+            for r in pack["protected_ad_crawlers"]:
+                lines.append(f"| `{r['crawler_name']}` | {r['hits']} | {r['ok_2xx_hits']} | `{r['last_seen_at']}` |")
+        else:
+            lines.append("| `Mediapartners-Google` | 0 recorded on `/t/edge` in window | 0 | — |")
+
+        return Response(
+            content="\n".join(lines) + "\n",
+            media_type="text/markdown; charset=utf-8",
+            headers={
+                "Content-Disposition": f'attachment; filename="prismuv-{site_id}-ivt-evidence-{period}.md"'
+            },
+        )
+
     # ---------------- Phase 2: GEO Citability Audit & Keyword Monitor ----------------
 
     def _site_default_url(site: dict[str, Any], path: str = "/") -> str:

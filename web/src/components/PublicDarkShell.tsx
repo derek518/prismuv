@@ -196,9 +196,11 @@ export function PublicDarkShell({
             <Link href="/integrations" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Integrations', '框架接入')}</Link>
             <Link href="/integrations/wordpress" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">WordPress Plugin</Link>
             <Link href="/integrations/chrome-extension" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Chrome GEO Extension</Link>
+            <Link href="/integrations/vercel" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Vercel /_t Proxy</Link>
             <Link href="/mcp" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">36 MCP Tools</Link>
             <Link href="/revenue-attribution" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Creem/Stripe RPV</Link>
             <Link href="/guides" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('GEO Guides', 'GEO 手册')}</Link>
+            <Link href="/guides/ai-crawler-referral-ratio-adsense-ivt-2026-benchmark" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">2026 IVT &amp; AI Benchmark</Link>
             <Link href="/ai-visibility" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('AI Visibility', 'AI 可见性')}</Link>
             <Link href="/answer-engine-optimization" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">AEO &amp; Citations</Link>
             <Link href="/adguard" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">AdGuard IVT</Link>

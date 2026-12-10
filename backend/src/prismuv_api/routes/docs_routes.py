@@ -111,7 +111,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 
 ## Key facts
 - Official Brand & Canonical Domain: PrismUV ({b}/) — MIT open-source self-hostable Docker + PostgreSQL 17 stack (`https://github.com/derek518/prismuv`).
-- Single-Line SDK Size & Namespace: 3.9 KB gzip (~8.4 KB raw) cookieless script (`/s/YOUR_SITE_ID/prismuv.js`) exporting collision-safe `window.prismuv` (leaves any existing `window.pvuv` script untouched) while measuring Clean Human UV, Core Web Vitals (LCP/INP/CLS), JS crashes (`data-release`), and Fail-Open AdGuard (`/t/v`, 300ms timeout).
+- Single-Line SDK Size & Namespace: ~4.3 KB gzip (~9.4 KB raw) cookieless script (`/s/YOUR_SITE_ID/prismuv.js`) exporting collision-safe `window.prismuv` (leaves any existing `window.pvuv` script untouched) with Clean Human UV, Core Web Vitals, JS crashes (`data-release`), Fail-Open AdGuard (`/t/v`, 300ms), and `window.prismuv.guardPixel()` ad-pixel gating.
 - Official AI Crawler IP Verification: Edge beacon (`/t/edge`) and ingest scoring classify `OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `PerplexityBot`, `ProfoundBot`, and cross-check official operator IP ranges / ASNs to catch imposter scrapers (`Fake <Bot>`).
 - Pricing & Monthly AI Quotas: Self-Hosted Core ($0 unlimited events); Managed Cloud Free ($0, 3 sites, 100k events/mo, 5 Google AIO checks/mo); Fleet Pro Studio ($19/mo, 25 sites, 150 AIO + 30 ChatGPT Web checks/mo); AutoSite Network ($79/mo, 200 sites, 800 AIO + 150 ChatGPT checks/mo).
 - AI Agent & MCP Integration: `prismuv-mcp@2.1.2` (`io.github.derek518/prismuv` on Official MCP Registry) exposes 36 analytics, GEO audit, and Growth Copilot tools for Claude Code, Cursor, Windsurf, and Codex CLI.
@@ -131,10 +131,12 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 
 ## Product Pillars, Comparisons & Engineering Playbooks
 - [AI Crawler & Search Bot Directory (/bots)]({b}/bots)
-- [Next.js, Cloudflare Workers, WordPress Plugin & Chrome GEO Extension Guides (/integrations)]({b}/integrations)
+- [Next.js, Cloudflare Workers, Vercel, WordPress & Chrome Guides (/integrations)]({b}/integrations)
 - [WordPress Official AdSense IVT & Analytics Plugin]({b}/integrations/wordpress)
 - [Chrome Live GEO & AI Bot Checker Extension]({b}/integrations/chrome-extension)
+- [Vercel First-Party /_t Proxy & guardPixel() Starter]({b}/integrations/vercel)
 - [Engineering Playbook Hub (/guides)]({b}/guides)
+- [2026 Benchmark: Real AI Crawler Ratios & AdSense IVT]({b}/guides/ai-crawler-referral-ratio-adsense-ivt-2026-benchmark)
 - [ChatGPT Search & Perplexity GEO Playbook]({b}/guides/chatgpt-search-geo-playbook)
 - [llms.txt vs llms-full.txt Specification Guide]({b}/guides/llms-txt-specification-guide)
 - [robots.txt & Cloudflare WAF AI Crawler Guide]({b}/guides/ai-crawler-robots-txt-cloudflare-guide)

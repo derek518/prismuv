@@ -1,13 +1,15 @@
 'use client';
 
 import React from 'react';
+import { Download, FileText, ShieldCheck } from 'lucide-react';
 import { AdGuardSimulator } from '@/components/AdGuardSimulator';
 import { useI18n } from '@/components/I18nProvider';
-import { formatCompact } from '@/lib/api';
+import { formatCompact, ivtEvidenceExportUrl } from '@/lib/api';
 import { localizeIvtSignal } from '@/lib/localize-ui';
 import type {
   AdGuardMode,
   AdGuardSimulation,
+  PeriodKey,
   QualityResponse,
   SiteConfig,
   SiteOverviewResponse,
@@ -15,6 +17,7 @@ import type {
 
 interface SiteIvtTabProps {
   site: SiteConfig;
+  period?: PeriodKey;
   overview: SiteOverviewResponse | null;
   quality: QualityResponse | null;
   sim: AdGuardSimulation | null;
@@ -24,6 +27,7 @@ interface SiteIvtTabProps {
 
 export function SiteIvtTab({
   site,
+  period = '7d',
   overview,
   quality,
   sim,
@@ -69,6 +73,46 @@ export function SiteIvtTab({
           onModeSaved={onModeSaved}
         />
       )}
+
+      {/* AdSense IVT Compliance & Anomaly Evidence Pack */}
+      <div className="panel space-y-3 border border-emerald-500/30 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0 space-y-1">
+            <div className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[var(--spec-human)]">
+              <ShieldCheck className="h-4 w-4 shrink-0" />
+              <span>{tr('AdSense Compliance & Appeal Evidence Pack', 'AdSense 无效流量自查与辅助申诉取证包')}</span>
+            </div>
+            <h2 className="text-[15.5px] font-semibold text-[var(--ink-primary)]">
+              {tr('Export Non-Human ASNs, Burst /24 Clusters & Protected Mediapartners Logs', '一键导出机房 ASN Top 分布、高爆发 /24 网段与 AdSense 爬虫放行日志')}
+            </h2>
+            <p className="text-[12.5px] text-[var(--ink-secondary)]">
+              {tr(
+                'Self-audit diagnostic report summarizing blocked bot spikes, hourly anomaly windows, and verified Mediapartners-Google exemptions across the selected window (zero plaintext IPs).',
+                '自动汇总所选周期内的异常峰值时段、高风险 ASN、封禁网段指纹与 Mediapartners-Google 保护记录（脱敏无明文 IP），供站长排查异常来源页面或提交申诉作辅助举证。'
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                ['md', tr('Markdown Report (.md)', 'Markdown 取证报告')],
+                ['csv', tr('CSV Ledger (.csv)', 'CSV 举证明细表')],
+                ['json', tr('JSON Payload (.json)', '原始 JSON 取证包')],
+              ] as const
+            ).map(([fmt, lbl]) => (
+              <a
+                key={fmt}
+                href={ivtEvidenceExportUrl(site.site_id, period, fmt)}
+                download
+                className="btn-secondary min-h-[38px] text-[12px]"
+              >
+                {fmt === 'md' ? <FileText className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+                <span>{lbl}</span>
+              </a>
+            ))}
+          </div>
+        </div>
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <div className="panel space-y-3 p-5">

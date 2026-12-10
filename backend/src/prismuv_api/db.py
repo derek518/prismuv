@@ -1891,6 +1891,235 @@ class PrismRepository:
             ],
         }
 
+    def get_site_ivt_evidence_pack(self, site_id: str, period: str = "30d") -> dict[str, Any]:
+        start, end, _, _, _ = resolve_period(period)
+        with self.pool.connection() as conn:
+            summary_row = conn.execute(
+                """
+                SELECT
+                    COUNT(*)::int AS raw_pv,
+                    COUNT(*) FILTER (WHERE verdict = 'clean')::int AS clean_pv,
+                    COUNT(*) FILTER (WHERE verdict = 'suspect')::int AS suspect_pv,
+                    COUNT(*) FILTER (WHERE verdict = 'bot')::int AS bot_pv,
+                    COUNT(*) FILTER (WHERE verdict = 'crawler')::int AS crawler_pv,
+                    COUNT(*) FILTER (WHERE asn_type = 'datacenter' AND verdict IN ('bot', 'suspect'))::int AS datacenter_pv,
+                    COUNT(*) FILTER (WHERE (bot_flags & 1) <> 0)::int AS webdriver_pv,
+                    COUNT(*) FILTER (WHERE (bot_flags & 64) <> 0)::int AS honeypot_pv,
+                    COUNT(*) FILTER (WHERE (bot_flags & 256) <> 0)::int AS cluster_blocked_pv,
+                    COUNT(*) FILTER (WHERE (bot_flags & 512) <> 0)::int AS fake_crawler_pv
+                FROM events
+                WHERE site_id = %s AND event = 'pageview' AND ts >= %s AND ts <= %s
+                """,
+                (site_id, start, end),
+            ).fetchone() or {}
+
+            top_asns = conn.execute(
+                """
+                SELECT COALESCE(asn, 0)::int AS asn,
+                       COALESCE(NULLIF(asn_org, ''), 'Unknown ASN') AS asn_org,
+                       COALESCE(NULLIF(asn_type, ''), 'unknown') AS asn_type,
+                       COUNT(*)::int AS hits,
+                       COUNT(*) FILTER (WHERE verdict IN ('bot', 'suspect'))::int AS bot_hits,
+                       COALESCE(ROUND(AVG(bot_score)::numeric, 1), 0)::float AS avg_bot_score
+                FROM events
+                WHERE site_id = %s AND event = 'pageview' AND ts >= %s AND ts <= %s
+                  AND verdict IN ('bot', 'suspect')
+                GROUP BY 1, 2, 3
+                ORDER BY bot_hits DESC, hits DESC
+                LIMIT 15
+                """,
+                (site_id, start, end),
+            ).fetchall()
+
+            burst_ip24 = conn.execute(
+                """
+                SELECT LEFT(COALESCE(e.ip24_hash, ''), 12) AS ip24_hash_prefix,
+                       COUNT(*)::int AS hits,
+                       COUNT(*) FILTER (WHERE e.verdict IN ('bot', 'suspect'))::int AS bot_hits,
+                       COUNT(DISTINCT e.path)::int AS unique_paths,
+                       BOOL_OR(
+                           EXISTS (
+                               SELECT 1 FROM cluster_flags cf
+                               WHERE cf.site_id = %s AND cf.key_hash = e.ip24_hash AND cf.expires_at > NOW()
+                           )
+                       ) AS is_blocklisted
+                FROM events e
+                WHERE e.site_id = %s AND e.event = 'pageview' AND e.ts >= %s AND e.ts <= %s
+                  AND e.ip24_hash IS NOT NULL AND e.ip24_hash <> ''
+                  AND e.verdict IN ('bot', 'suspect')
+                GROUP BY e.ip24_hash
+                ORDER BY bot_hits DESC, hits DESC
+                LIMIT 15
+                """,
+                (site_id, site_id, start, end),
+            ).fetchall()
+
+            targeted_paths = conn.execute(
+                """
+                SELECT path,
+                       COUNT(*)::int AS raw_pv,
+                       COUNT(*) FILTER (WHERE verdict = 'clean')::int AS clean_pv,
+                       COUNT(*) FILTER (WHERE verdict = 'suspect')::int AS suspect_pv,
+                       COUNT(*) FILTER (WHERE verdict = 'bot')::int AS bot_pv
+                FROM events
+                WHERE site_id = %s AND event = 'pageview' AND ts >= %s AND ts <= %s
+                GROUP BY path
+                HAVING COUNT(*) FILTER (WHERE verdict IN ('bot', 'suspect')) > 0
+                ORDER BY (COUNT(*) FILTER (WHERE verdict IN ('bot', 'suspect'))) DESC, raw_pv DESC
+                LIMIT 15
+                """,
+                (site_id, start, end),
+            ).fetchall()
+
+            ivt_referrers = conn.execute(
+                """
+                SELECT COALESCE(NULLIF(ref_domain, ''), '(direct / headerless)') AS ref_domain,
+                       COUNT(*) FILTER (WHERE verdict = 'bot')::int AS bot_pv,
+                       COUNT(*) FILTER (WHERE verdict = 'suspect')::int AS suspect_pv,
+                       COUNT(*) FILTER (WHERE verdict = 'clean')::int AS clean_pv
+                FROM events
+                WHERE site_id = %s AND event = 'pageview' AND ts >= %s AND ts <= %s
+                GROUP BY 1
+                HAVING COUNT(*) FILTER (WHERE verdict IN ('bot', 'suspect')) > 0
+                ORDER BY (COUNT(*) FILTER (WHERE verdict IN ('bot', 'suspect'))) DESC
+                LIMIT 10
+                """,
+                (site_id, start, end),
+            ).fetchall()
+
+            hourly_peaks = conn.execute(
+                """
+                SELECT DATE_TRUNC('hour', ts AT TIME ZONE 'UTC') AS bucket_utc,
+                       COUNT(*)::int AS raw_pv,
+                       COUNT(*) FILTER (WHERE verdict = 'clean')::int AS clean_pv,
+                       COUNT(*) FILTER (WHERE verdict = 'suspect')::int AS suspect_pv,
+                       COUNT(*) FILTER (WHERE verdict = 'bot')::int AS bot_pv
+                FROM events
+                WHERE site_id = %s AND event = 'pageview' AND ts >= %s AND ts <= %s
+                GROUP BY 1
+                HAVING COUNT(*) FILTER (WHERE verdict IN ('bot', 'suspect')) > 0
+                ORDER BY (COUNT(*) FILTER (WHERE verdict IN ('bot', 'suspect'))) DESC, bucket_utc DESC
+                LIMIT 12
+                """,
+                (site_id, start, end),
+            ).fetchall()
+
+            ad_crawlers = conn.execute(
+                """
+                SELECT crawler_name,
+                       COUNT(*)::int AS hits,
+                       COUNT(*) FILTER (WHERE status_code >= 200 AND status_code < 400)::int AS ok_2xx_hits,
+                       MAX(ts) AS last_seen_at
+                FROM edge_crawls
+                WHERE site_id = %s AND ts >= %s AND ts <= %s
+                  AND (crawler_category = 'ad_crawler' OR crawler_name IN ('Mediapartners-Google', 'AdsBot-Google', 'AdsBot-Google-Mobile'))
+                GROUP BY crawler_name
+                ORDER BY hits DESC
+                """,
+                (site_id, start, end),
+            ).fetchall()
+
+        raw_pv = int(summary_row.get("raw_pv") or 0)
+        clean_pv = int(summary_row.get("clean_pv") or 0)
+        suspect_pv = int(summary_row.get("suspect_pv") or 0)
+        bot_pv = int(summary_row.get("bot_pv") or 0)
+        crawler_pv = int(summary_row.get("crawler_pv") or 0)
+        ivt_pv = bot_pv + suspect_pv
+        purity_pct = round((clean_pv / raw_pv) * 100.0, 2) if raw_pv > 0 else 100.0
+        ivt_share_pct = round((ivt_pv / raw_pv) * 100.0, 2) if raw_pv > 0 else 0.0
+
+        return {
+            "site_id": site_id,
+            "period": period,
+            "window": {"start": start.isoformat(), "end": end.isoformat()},
+            "summary": {
+                "raw_pv": raw_pv,
+                "clean_pv": clean_pv,
+                "suspect_pv": suspect_pv,
+                "bot_pv": bot_pv,
+                "crawler_pv": crawler_pv,
+                "purity_pct": purity_pct,
+                "ivt_share_pct": ivt_share_pct,
+                "datacenter_pv": int(summary_row.get("datacenter_pv") or 0),
+                "webdriver_pv": int(summary_row.get("webdriver_pv") or 0),
+                "honeypot_pv": int(summary_row.get("honeypot_pv") or 0),
+                "cluster_blocked_pv": int(summary_row.get("cluster_blocked_pv") or 0),
+                "fake_crawler_pv": int(summary_row.get("fake_crawler_pv") or 0),
+            },
+            "top_datacenter_asns": [
+                {
+                    "asn": int(r["asn"]),
+                    "asn_org": r["asn_org"],
+                    "asn_type": r["asn_type"],
+                    "hits": int(r["hits"]),
+                    "bot_hits": int(r["bot_hits"]),
+                    "avg_bot_score": float(r["avg_bot_score"]),
+                }
+                for r in top_asns
+            ],
+            "burst_ip24_clusters": [
+                {
+                    "ip24_hash_prefix": r["ip24_hash_prefix"],
+                    "hits": int(r["hits"]),
+                    "bot_hits": int(r["bot_hits"]),
+                    "unique_paths": int(r["unique_paths"]),
+                    "is_blocklisted": bool(r["is_blocklisted"]),
+                }
+                for r in burst_ip24
+            ],
+            "top_targeted_paths": [
+                {
+                    "path": r["path"],
+                    "raw_pv": int(r["raw_pv"]),
+                    "clean_pv": int(r["clean_pv"]),
+                    "suspect_pv": int(r["suspect_pv"]),
+                    "bot_pv": int(r["bot_pv"]),
+                    "ivt_pct": round(
+                        ((int(r["bot_pv"]) + int(r["suspect_pv"])) / int(r["raw_pv"])) * 100.0, 2
+                    )
+                    if int(r["raw_pv"]) > 0
+                    else 0.0,
+                }
+                for r in targeted_paths
+            ],
+            "top_ivt_referrers": [
+                {
+                    "ref_domain": r["ref_domain"],
+                    "bot_pv": int(r["bot_pv"]),
+                    "suspect_pv": int(r["suspect_pv"]),
+                    "clean_pv": int(r["clean_pv"]),
+                }
+                for r in ivt_referrers
+            ],
+            "hourly_peaks": [
+                {
+                    "bucket_utc": (
+                        r["bucket_utc"].isoformat()
+                        if hasattr(r["bucket_utc"], "isoformat")
+                        else str(r["bucket_utc"])
+                    ),
+                    "raw_pv": int(r["raw_pv"]),
+                    "clean_pv": int(r["clean_pv"]),
+                    "suspect_pv": int(r["suspect_pv"]),
+                    "bot_pv": int(r["bot_pv"]),
+                }
+                for r in hourly_peaks
+            ],
+            "protected_ad_crawlers": [
+                {
+                    "crawler_name": r["crawler_name"],
+                    "hits": int(r["hits"]),
+                    "ok_2xx_hits": int(r["ok_2xx_hits"]),
+                    "last_seen_at": (
+                        r["last_seen_at"].isoformat()
+                        if hasattr(r["last_seen_at"], "isoformat")
+                        else str(r["last_seen_at"])
+                    ),
+                }
+                for r in ad_crawlers
+            ],
+        }
+
     def get_site_crawlers(self, site_id: str, period: str = "7d") -> dict[str, Any]:
         start, end, _, _, _ = resolve_period(period)
         with self.pool.connection() as conn:
