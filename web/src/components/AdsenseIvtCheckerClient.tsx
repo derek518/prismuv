@@ -204,10 +204,10 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
       {/* Diagnostic Results */}
       {result && (
-        <section className="space-y-6">
+        <section className="min-w-0 space-y-6">
           {/* Score & 3-Pillar Cards */}
           <div className="grid gap-4 lg:grid-cols-12">
-            <div className="flex flex-col justify-between rounded-2xl border border-[#17304D] bg-[#081224] p-5 lg:col-span-4">
+            <div className="flex min-w-0 flex-col justify-between rounded-2xl border border-[#17304D] bg-[#081224] p-5 lg:col-span-4">
               <div>
                 <div className="text-[12px] font-semibold uppercase tracking-wider text-[#8FB0BA]">
                   {tr('AdSense & IVT Readiness', 'AdSense 健康与防护总分')}
@@ -244,7 +244,7 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-3 lg:col-span-8">
+            <div className="grid min-w-0 gap-4 sm:grid-cols-3 lg:col-span-8">
               {[
                 {
                   lbl: tr('ads.txt Integrity', 'ads.txt 合规完整度'),
@@ -269,7 +269,7 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
                     : tr('Unprotected Edge', '缺少事前拦截脚本'),
                 },
               ].map((p) => (
-                <div key={p.lbl} className="rounded-2xl border border-[#17304D] bg-[#081224] p-5">
+                <div key={p.lbl} className="min-w-0 rounded-2xl border border-[#17304D] bg-[#081224] p-5">
                   <div className="text-[12px] text-[#8FB0BA]">{p.lbl}</div>
                   <div className="font-display tabular mt-2 text-[1.75rem] font-bold text-white">
                     {p.val} <span className="text-[13px] font-normal text-[#8FB0BA]">/ {p.max}</span>
@@ -288,7 +288,7 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
           {/* Checks & Crawler Table */}
           <div className="grid gap-6 lg:grid-cols-12">
-            <div className="space-y-3 rounded-2xl border border-[#17304D] bg-[#081224] p-5 lg:col-span-7">
+            <div className="min-w-0 space-y-3 rounded-2xl border border-[#17304D] bg-[#081224] p-5 lg:col-span-7">
               <h2 className="font-display text-[1.15rem] font-bold text-white">
                 {tr('Actionable Policy & Security Checks', '逐项检测结论与整改建议')}
               </h2>
@@ -305,25 +305,25 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
                     ) : (
                       <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-[#FB7185]" />
                     )}
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="text-[13.5px] font-semibold text-white">{chk.title}</div>
-                      <p className="mt-0.5 text-[12.5px] leading-relaxed text-[#A9C3CA]">{chk.detail}</p>
+                      <p className="mt-0.5 break-words text-[12.5px] leading-relaxed text-[#A9C3CA]">{chk.detail}</p>
                     </div>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[#17304D] bg-[#081224] p-5 lg:col-span-5">
+            <div className="min-w-0 rounded-2xl border border-[#17304D] bg-[#081224] p-5 lg:col-span-5">
               <h2 className="font-display text-[1.15rem] font-bold text-white">
                 {tr('robots.txt Crawler Access Matrix', 'robots.txt 广告与 AI 爬虫矩阵')}
               </h2>
               <div className="mt-3 divide-y divide-[#14253B] text-[12.5px]">
                 {result.crawlers.map((c) => (
                   <div key={c.bot} className="flex items-center justify-between gap-2 py-2.5">
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <div className="font-mono font-semibold text-white">{c.bot}</div>
-                      <div className="truncate text-[11.5px] text-[#8FB0BA]">{c.purpose}</div>
+                      <div className="break-words text-[11.5px] text-[#8FB0BA]">{c.purpose}</div>
                     </div>
                     <span
                       className={`shrink-0 rounded px-2 py-0.5 font-mono text-[11px] font-bold ${
@@ -341,7 +341,7 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
           </div>
 
           {/* Ready-to-Copy Fix Snippets */}
-          <div className="rounded-2xl border border-[#17304D] bg-[#081224] p-5 space-y-4">
+          <div className="min-w-0 space-y-4 rounded-2xl border border-[#17304D] bg-[#081224] p-5">
             <h2 className="font-display text-[1.15rem] font-bold text-white">
               {tr('Copy-Ready Fixes for Cloudflare, ads.txt & Pre-Bid Shielding', '一键复制修复配置（ads.txt / Cloudflare WAF / Fail-Open 护盾）')}
             </h2>
@@ -366,7 +366,7 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
                   ],
                 ] as const
               ).map(([key, title, code]) => (
-                <div key={key} className="space-y-2 rounded-xl border border-[#14253B] bg-[#050B16] p-3.5">
+                <div key={key} className="min-w-0 space-y-2 rounded-xl border border-[#14253B] bg-[#050B16] p-3.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[12.5px] font-semibold text-white">{title}</span>
                     <button
@@ -380,7 +380,7 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
                   </div>
                   <pre
                     tabIndex={0}
-                    className="overflow-x-auto whitespace-pre-wrap break-all rounded-lg bg-black/40 p-2.5 font-mono text-[11.5px] text-[#10F5A0]"
+                    className="max-w-full overflow-x-auto whitespace-pre-wrap break-words rounded-lg bg-black/40 p-2.5 font-mono text-[11.5px] text-[#10F5A0]"
                   >
                     {code}
                   </pre>
