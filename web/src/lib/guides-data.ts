@@ -638,7 +638,7 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
         heading: '3. Measuring the Real AI Crawl-to-Referral Ratio (190:1 Total, 35.5:1 OpenAI Search)',
         paragraphs: [
           'To measure how server-side bot demand translates into actual clicked human visits, we paired verified AI edge fetches (`11,042` total across OpenAI, Anthropic, and Perplexity indexers) with clean human referrals carrying AI referrer hosts (`58` Clean Pageviews across `28` Clean Unique Visitors, 100% originating from `chatgpt.com` in this 30-day cohort).',
-          'Dividing verified AI crawls by verified AI referral pageviews yields a **190.4:1** global AI crawl-to-referral ratio (~**394:1** per Clean Human UV). Narrowing specifically to OpenAI retrieval and user-triggered crawlers (`OAI-SearchBot` `1,977` + `ChatGPT-User` `84` = `2,061` fetches) produces a much tighter **35.5:1** retrieval-to-click ratio.',
+          'Dividing verified AI crawls by verified AI referral pageviews yields a `190.4:1` global AI crawl-to-referral ratio (~`394:1` per Clean Human UV). Narrowing specifically to OpenAI retrieval and user-triggered crawlers (`OAI-SearchBot` `1,977` + `ChatGPT-User` `84` = `2,061` fetches) produces a much tighter `35.5:1` retrieval-to-click ratio.',
           'The takeaway echoes empirical GEO findings: single-prompt checks are noisy, while pairing verified edge crawler access + structured SSR clarity + Net RPV attribution shows exactly which pages justify engineering iteration.',
         ],
         table: {

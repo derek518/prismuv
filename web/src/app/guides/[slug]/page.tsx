@@ -163,7 +163,7 @@ export default async function GuideArticlePage({
                       <tr className="border-b border-[#14253B] bg-[#070F1E] text-[#8FB0BA]">
                         {sec.table.headers.map((h) => (
                           <th key={h} className="px-4 py-2.5 font-semibold">
-                            {h}
+                            <SafeAtText text={h} />
                           </th>
                         ))}
                       </tr>
