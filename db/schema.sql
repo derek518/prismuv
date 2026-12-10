@@ -648,3 +648,33 @@ UPDATE sites
 SET edge_secret = 'pve_' || replace(gen_random_uuid()::text, '-', '')
 WHERE COALESCE(edge_secret, '') = '';
 
+-- Wave 0: Weekly ROI Digest opt-in, Self-Serve Password Reset & External Activation Funnel
+ALTER TABLE users ADD COLUMN IF NOT EXISTS weekly_digest_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+
+CREATE TABLE IF NOT EXISTS password_reset_tokens (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    token_hash TEXT UNIQUE NOT NULL,
+    expires_at TIMESTAMPTZ NOT NULL,
+    used_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user
+    ON password_reset_tokens(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS account_lifecycle_events (
+    id BIGSERIAL PRIMARY KEY,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    site_id TEXT,
+    event_name TEXT NOT NULL,
+    is_internal BOOLEAN NOT NULL DEFAULT FALSE,
+    meta JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_account_lifecycle_user_evt
+    ON account_lifecycle_events(user_id, event_name, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_account_lifecycle_internal_evt
+    ON account_lifecycle_events(is_internal, event_name, created_at DESC);
+

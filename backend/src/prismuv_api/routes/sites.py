@@ -25,6 +25,11 @@ from prismuv_api.geo_audit import (
     run_live_geo_audit,
     run_sitemap_batch_geo_audit,
 )
+from prismuv_api.mailer import (
+    format_weekly_roi_webhook_message,
+    render_weekly_roi_digest_email,
+    send_email,
+)
 from prismuv_api.plans import check_quota_or_402
 from prismuv_api.scheduler import sync_telemetry_to_autosite_hub
 from prismuv_api.security import safe_http_request, validate_public_http_url
@@ -131,6 +136,15 @@ class CreateKeywordsRequest(BaseModel):
     target_country: str = "US"
     search_volume: int | None = None
     items: list[KeywordItemInput] = Field(default_factory=list, max_length=50)
+
+
+class AccountPreferencesRequest(BaseModel):
+    weekly_digest_enabled: bool
+
+
+class SendTestDigestRequest(BaseModel):
+    period: Literal["24h", "7d", "30d"] = "7d"
+    channel: Literal["email", "webhook", "both"] = "both"
 
 
 def _require_write_token(user: dict[str, Any]) -> None:
@@ -511,6 +525,19 @@ def create_sites_router(
             public_share_enabled=body.public_share_enabled,
             autosite_sync_enabled=body.autosite_sync_enabled,
         )
+        record_evt = getattr(repo, "record_account_lifecycle_event", None)
+        if callable(record_evt):
+            try:
+                record_evt(
+                    user_id=user["id"],
+                    site_id=site["site_id"],
+                    event_name="site_created",
+                    is_internal=(user.get("role") == "admin"),
+                    meta={"name": site.get("name"), "domain": clean_domains[0]},
+                    dedupe_per_user=True,
+                )
+            except Exception:
+                pass
         return {"site": _sanitize_site_for_user(site, user)}
 
     @router.get("/sites/{site_id}")
@@ -1323,5 +1350,121 @@ def create_sites_router(
         if not ok:
             raise HTTPException(status_code=404, detail="Token not found")
         return {"revoked": True}
+
+    # ---------------- Account Preferences, Weekly ROI Digest & External Activation Funnel ----------------
+
+    @router.patch("/account/preferences")
+    def update_account_preferences(
+        body: AccountPreferencesRequest,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        _require_account_scope(user, write=True)
+        updated = repo.set_user_weekly_digest(user["id"], body.weekly_digest_enabled)
+        return {
+            "weekly_digest_enabled": bool(
+                (updated or {}).get("weekly_digest_enabled", body.weekly_digest_enabled)
+            )
+        }
+
+    @router.get("/digest/weekly/preview")
+    def preview_weekly_digest(
+        period: Literal["24h", "7d", "30d"] = Query(default="7d"),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        _require_account_scope(user, write=False)
+        digest = repo.get_weekly_roi_digest_for_user(user["id"], period=period)
+        subject, _html_body, text_body = render_weekly_roi_digest_email(
+            user_name=str(user.get("name") or ""),
+            digest=digest,
+            app_base_url=settings.public_base_url,
+        )
+        webhook_message = format_weekly_roi_webhook_message(digest, settings.public_base_url)
+        return {
+            "weekly_digest_enabled": bool(user.get("weekly_digest_enabled", True)),
+            "email_enabled": settings.email_enabled,
+            "email_provider": settings.email_provider,
+            "recipient": user.get("email"),
+            "subject": subject,
+            "text_preview": text_body,
+            "webhook_message": webhook_message,
+            "digest": digest,
+        }
+
+    @router.post("/digest/weekly/send-test")
+    def send_test_weekly_digest(
+        body: SendTestDigestRequest = Body(default_factory=SendTestDigestRequest),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        _require_account_scope(user, write=True)
+        digest = repo.get_weekly_roi_digest_for_user(user["id"], period=body.period)
+        subject, html_body, text_body = render_weekly_roi_digest_email(
+            user_name=str(user.get("name") or ""),
+            digest=digest,
+            app_base_url=settings.public_base_url,
+        )
+        webhook_message = format_weekly_roi_webhook_message(digest, settings.public_base_url)
+
+        email_result: dict[str, Any] | None = None
+        if body.channel in ("email", "both"):
+            if settings.email_enabled:
+                email_result = send_email(
+                    settings,
+                    to_email=str(user.get("email") or ""),
+                    subject=subject,
+                    html_body=html_body,
+                    text_body=text_body,
+                )
+            else:
+                email_result = {
+                    "sent": False,
+                    "provider": "none",
+                    "error": "email_not_configured",
+                }
+
+        webhook_result: dict[str, Any] | None = None
+        if body.channel in ("webhook", "both"):
+            hooks = [h for h in repo.list_webhooks(user["id"]) if h.get("enabled")]
+            top_site_id = str((digest.get("sites") or [{}])[0].get("site_id") or "portfolio")
+            delivered = 0
+            attempted = 0
+            last_err = ""
+            for hook in hooks:
+                attempted += 1
+                res = send_single_webhook(
+                    repo,
+                    hook,
+                    event_type="weekly_digest",
+                    message=webhook_message,
+                    site_id=str(hook.get("site_id") or top_site_id),
+                    extra={"totals": digest.get("totals"), "period": body.period},
+                    raise_on_unsafe_url=False,
+                )
+                if res.get("delivered"):
+                    delivered += 1
+                elif res.get("error"):
+                    last_err = str(res["error"])
+            webhook_result = {
+                "attempted": attempted,
+                "delivered": delivered,
+                "error": last_err,
+            }
+
+        return {
+            "ok": True,
+            "email": email_result,
+            "webhooks": webhook_result,
+            "digest": digest,
+        }
+
+    @router.get("/admin/activation-funnel")
+    def admin_activation_funnel(
+        days: int = Query(default=30, ge=1, le=365),
+        include_internal: bool = Query(default=False),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        _require_account_scope(user, write=False)
+        if user.get("role") != "admin":
+            raise HTTPException(status_code=403, detail="Admin access required")
+        return repo.get_external_activation_funnel(days=days, include_internal=include_internal)
 
     return router

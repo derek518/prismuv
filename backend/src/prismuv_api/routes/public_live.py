@@ -4,11 +4,11 @@ from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
 from html.parser import HTMLParser
 import time
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import urljoin, urlparse
 
 from fastapi import APIRouter, HTTPException, Query, Request
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
 import httpx
 from pydantic import BaseModel, Field
 
@@ -385,8 +385,13 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
     router = APIRouter(prefix="/v1/public", tags=["public"])
 
     @router.get("/demo")
-    def public_demo() -> dict[str, Any]:
-        return build_public_demo_payload()
+    def public_demo(
+        period: Literal["24h", "7d", "30d"] = Query(default="7d"),
+    ) -> JSONResponse:
+        return JSONResponse(
+            content=build_public_demo_payload(period=period),
+            headers={"Cache-Control": "public, max-age=120, s-maxage=600"},
+        )
 
     @router.post("/geo-audit")
     def public_geo_audit(body: PublicGeoAuditRequest, request: Request) -> dict[str, Any]:

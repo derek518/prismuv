@@ -7,7 +7,6 @@ import {
   Bot,
   Check,
   ChevronDown,
-  Code2,
   Copy,
   Globe2,
   Languages,
@@ -52,6 +51,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
   const { lang, toggleLang, tr } = useI18n();
   const [demo, setDemo] = useState<DemoPayload | null>(null);
   const [prismSplit, setPrismSplit] = useState(true);
+  const [persona, setPersona] = useState<'adsense' | 'saas' | 'geo'>('adsense');
   const [fwTab, setFwTab] = useState<FrameworkTab>('html');
   const [origin, setOrigin] = useState('https://prismuv.com');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
@@ -163,9 +163,9 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 <PrismMark size={22} variant="dark" />
               </Link>
               <nav aria-label={tr('Primary navigation', '主导航')} className="hidden min-w-0 items-center gap-1 text-[13px] font-medium text-[var(--chamber-muted)] lg:flex xl:gap-2">
-                <a href="#spectrum" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 xl:px-2 transition-colors hover:text-white">
-                  {tr('Live Demo', '效果演示')}
-                </a>
+                <Link href="/demo" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 xl:px-2 transition-colors hover:text-white">
+                  {tr('Live Demo', '在线演示')}
+                </Link>
                 <Link href="/geo-audit" className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center px-1.5 xl:px-2 transition-colors hover:text-white">
                   {tr('GEO Audit', 'GEO 体检')}
                 </Link>
@@ -269,13 +269,13 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
               >
                 {tr('Pricing ($0 / $19)', '价格方案 ($0 / $19)')}
               </a>
-              <a
-                href="#spectrum"
+              <Link
+                href="/demo"
                 onClick={() => setMobileMenuOpen(false)}
                 className="inline-flex min-h-[40px] items-center rounded-lg px-3 py-2 hover:bg-white/10 hover:text-white"
               >
-                {tr('Live Demo', '效果演示')}
-              </a>
+                {tr('Live Demo', '在线演示')}
+              </Link>
               <Link
                 href="/geo-audit"
                 onClick={() => setMobileMenuOpen(false)}
@@ -347,68 +347,187 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
           {/* Centered Hero + Wide Prismatic Observatory Stage */}
           <div className="relative z-20 mx-auto max-w-6xl px-4 pb-12 pt-2 text-center sm:px-6 sm:pt-4">
-            <h1 className="font-display mx-auto max-w-3xl text-[clamp(2.1rem,4.6vw,3.7rem)] font-bold leading-[1.1] tracking-[-0.03em] text-white">
+            <h1 className="font-display mx-auto max-w-4xl text-[clamp(2.1rem,4.5vw,3.65rem)] font-bold leading-[1.1] tracking-[-0.03em] text-white">
               {lang === 'zh' ? (
                 <>
-                  <span className="block">PrismUV: 只看真实人类数据，</span>
-                  <span className="prism-headline-refract">护航广告收益与 AI 搜索增长</span>
+                  <span className="block">PrismUV: 彻底剥离刷量假流量，</span>
+                  <span className="prism-headline-refract">守护 AdSense 收益与 AI 搜索增长</span>
                 </>
               ) : (
                 <>
-                  PrismUV: Pure human <span className="prism-headline-refract">web analytics</span> &amp; AI crawler radar.
+                  Stop Counting Bots.{' '}
+                  <span className="prism-headline-refract">Defend AdSense</span> &amp; AI Search Revenue.
                 </>
               )}
             </h1>
 
             <p className="mx-auto mt-4 max-w-2xl text-[15.5px] leading-relaxed text-[#B2CBD2]">
               {tr(
-                'One <4KB script separating real humans, AI crawlers, and bots with Fail-Open AdSense protection, RPV attribution, and 36 MCP tools.',
-                '引入一行不到 4KB 的脚本，毫秒级分离真实访客、大模型爬虫与机房刷量，内置 300ms AdSense 防护、营收归因与 GEO 体检。'
+                'One <4KB cookieless script separates real humans, official AI crawlers, and datacenter IVT bots — with 300ms Fail-Open AdGuard, Creem/Stripe RPV, and weekly fix plans.',
+                '引入一行不到 4KB 的无 Cookie 脚本，毫秒级隔离真人访客、官方 AI 爬虫与机房刷量，内置 300ms AdSense 防护、Creem/Stripe 营收归因与每周增长行动清单。'
               )}
             </p>
 
-            {/* Dual CTAs */}
+            {/* Focused 2-Button Hero Hierarchy + Inline Audit Shortcut */}
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <Link
-                href="/app/sites/new"
-                onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'hero_free' })}
+                href="/login?mode=signup&next=/app/sites/new"
+                onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'hero_free_signup' })}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-gradient-to-r from-[#10F5A0] to-[#22D3EE] px-6 py-3 text-[13.5px] font-bold text-[#031510] shadow-[0_10px_24px_rgba(2,8,20,0.5)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
               >
                 {tr('Add Your Site Free', '免费接入我的网站')}
                 <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
-                href="/geo-audit"
-                onClick={() => emitSelfEvent('geo_audit_cta_clicked', { surface: 'hero' })}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#10F5A0]/35 bg-[#081A20]/80 px-5 py-3 text-[13.5px] font-semibold text-[#10F5A0] backdrop-blur hover:bg-[#0D252C]"
+                href="/demo"
+                onClick={() => emitSelfEvent('demo_cta_clicked', { surface: 'hero' })}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#10F5A0]/40 bg-[#081A20]/85 px-6 py-3 text-[13.5px] font-semibold text-[#10F5A0] backdrop-blur hover:bg-[#0D252C]"
               >
-                {tr('Run Free GEO Audit', '免费执行 GEO 体检')}
-              </Link>
-              <Link
-                href="/docs"
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/25 bg-white/5 px-5 py-3 text-[13.5px] font-medium text-[var(--chamber-ink)] backdrop-blur hover:bg-white/10"
-              >
-                <Code2 className="h-4 w-4 text-[var(--chamber-cyan)]" />
-                {tr('Docs & AI Agent Guide', '接入指南与 API 文档')}
+                <Radar className="h-4 w-4" />
+                {tr('Try Live Sandbox Demo', '免登录体验交互 Demo')}
               </Link>
             </div>
 
-            {/* 1-Line Single-JS Drop-In Pill */}
+            <div className="mt-3">
+              <Link
+                href="/geo-audit"
+                onClick={() => emitSelfEvent('geo_audit_cta_clicked', { surface: 'hero_inline' })}
+                className="inline-flex min-h-[32px] items-center gap-1 text-[13px] font-medium text-[#A9C3CA] underline-offset-4 hover:text-white hover:underline"
+              >
+                {tr('Or run a free 100-pt GEO Audit on any URL →', '或先免费运行一次 100 分制网站 AI 可见性体检 (GEO Audit) →')}
+              </Link>
+            </div>
+
+            {/* 1-Line Preview Snippet Pill + Direct Site ID Signup Link */}
             <div className="mx-auto mt-6 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-[#071120]/85 px-4 py-3 text-left backdrop-blur">
               <div className="min-w-0 flex-1">
-                <div className="text-[13px] font-semibold text-[var(--chamber-emerald)]">
-                  {tr('1-Line Zero-Config Install · No extra attributes', '一行代码零配置接入 · 自动下发站点与防护策略')}
+                <div className="text-[12.5px] font-semibold text-[var(--chamber-emerald)]">
+                  {tr(
+                    '1-Line Install Preview · Replace "your-site" with your generated Site ID',
+                    '一行代码接入预览 · 免费注册后替换 your-site 为专属站点 ID'
+                  )}
                 </div>
                 <div className="mt-0.5 overflow-x-auto whitespace-nowrap font-mono text-[12.5px] text-[#E6F4F1]">{singleLine}</div>
               </div>
-              <button
-                type="button"
-                onClick={() => copyText('hero-1line', singleLine)}
-                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-white/15"
+              <div className="flex shrink-0 flex-wrap items-center gap-2">
+                <Link
+                  href="/login?mode=signup&next=/app/sites/new"
+                  className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-[#10F5A0]/35 bg-[#10F5A0]/10 px-3 py-2 text-[12px] font-semibold text-[#10F5A0] hover:bg-[#10F5A0]/20"
+                >
+                  {tr('Get Site ID →', '获取专属 ID →')}
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => copyText('hero-1line', singleLine)}
+                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3.5 py-2 text-[12.5px] font-semibold text-white hover:bg-white/15"
+                >
+                  {copiedKey === 'hero-1line' ? <Check className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedKey === 'hero-1line' ? tr('Copied', '已复制') : tr('Copy JS', '复制代码')}
+                </button>
+              </div>
+            </div>
+
+            {/* Interactive 3-Persona Value Switcher */}
+            <div className="mx-auto mt-6 max-w-4xl rounded-2xl border border-[#17304D] bg-[#071222]/90 p-4 text-left backdrop-blur sm:p-5">
+              <div
+                role="tablist"
+                aria-label={tr('Select your workflow focus', '按站点类型查看核心价值')}
+                className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3"
               >
-                {copiedKey === 'hero-1line' ? <Check className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" /> : <Copy className="h-3.5 w-3.5" />}
-                {copiedKey === 'hero-1line' ? tr('Copied', '已复制') : tr('Copy JS', '复制代码')}
-              </button>
+                <span className="text-[12px] font-semibold uppercase tracking-wider text-[#8FB0BA]">
+                  {tr('Built for 3 Core Site Models', '三大高频站点模型专属闭环')}
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {(
+                    [
+                      ['adsense', tr('AdSense Publishers', 'AdSense 内容 / 工具站')],
+                      ['saas', tr('Indie SaaS (RPV)', '出海 SaaS (支付营收 RPV)')],
+                      ['geo', tr('SEO & GEO Builders', 'SEO 与 AI 搜索增长')],
+                    ] as const
+                  ).map(([pid, plabel]) => (
+                    <button
+                      key={pid}
+                      type="button"
+                      role="tab"
+                      aria-selected={persona === pid}
+                      onClick={() => {
+                        setPersona(pid);
+                        emitSelfEvent('persona_switched', { persona: pid });
+                      }}
+                      className={`min-h-[34px] rounded-lg px-3 text-[12px] font-semibold transition-colors ${
+                        persona === pid
+                          ? 'bg-[#10F5A0] text-[#031510]'
+                          : 'border border-white/10 bg-white/5 text-[#C8DDE0] hover:text-white'
+                      }`}
+                    >
+                      {plabel}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {(() => {
+                const activePersona =
+                  persona === 'adsense'
+                    ? {
+                        metric: tr('-94% Invalid Traffic Before AdSense Loads', '拦截 94% 无效机房点击，不误伤正常广告展现'),
+                        href: '/demo?tab=adguard',
+                        cta: tr('Simulate AdGuard in /demo →', '在沙盒试用 AdGuard 挡位模拟 →'),
+                        bullets: [
+                          tr('300ms Fail-Open decision API protects ca-pub slots from bot surges.', '300ms 超时自动放行机制，只屏蔽异常机房 ASN 与无头浏览器刷量。'),
+                          tr('See fake bots vs. official search crawlers separated clearly.', '清晰区分虚假爬虫与 Googlebot/Bingbot，不再污染站长转化分析。'),
+                          tr('Weekly Monday ROI email proves exact blocked bot volume.', '每周一自动发送 ROI 简报，直观汇总 7 天拦截刷量数与保住的收益。'),
+                        ],
+                      }
+                    : persona === 'saas'
+                    ? {
+                        metric: tr('$0.0316 AI-Search RPV Verified via Stripe & Creem', 'Creem / Stripe 实名回款归因：AI 搜索单访客产值高出基线'),
+                        href: '/demo?tab=revenue',
+                        cta: tr('Inspect Live RPV Funnel in /demo →', '在沙盒查看 RPV 营收归因看板 →'),
+                        bullets: [
+                          tr('HMAC webhook sync deducts refunds for true net USD attribution.', '服务端签名校验直连支付网关，自动扣除退款，告别前端假购买事件。'),
+                          tr('Compare ChatGPT, Perplexity, Google & Reddit RPV side by side.', '横向对比 ChatGPT、Perplexity 与 Google 的真实下单率与每访客产值。'),
+                          tr('Pin release tags (v2.4.2) directly onto conversion timelines.', '发版时间轴直连付费转化与报错波动，快速验证改版是否真赚钱。'),
+                        ],
+                      }
+                    : {
+                        metric: tr('#4–#15 GSC Strike-Zone & AI Imposter Detection', '锁定 Google #4–#15 排名冲刺词 + 真假 GPTBot 核验'),
+                        href: '/demo?tab=search',
+                        cta: tr('Explore Search & AI Tab in /demo →', '在沙盒体验搜索与 AI 曝光面板 →'),
+                        bullets: [
+                          tr('Combine GSC impressions/positions with real human conversions.', '将 Search Console 展示/排名词与站内真实人类转化绑定排序。'),
+                          tr('Verify OAI-SearchBot & PerplexityBot ASN vs. Fake GPTBot scrapers.', '通过官方 ASN 范围核验 AI 爬虫真伪，精准生成 llms.txt 与 Schema。'),
+                          tr('Turn findings into copy-ready Copilot tickets for Cursor or Claude.', '一键打包 P0/P1 修复清单，支持 Cursor/Claude 通过 MCP 调取改码。'),
+                        ],
+                      };
+
+                return (
+                  <div className="mt-3.5 grid items-center gap-4 md:grid-cols-12">
+                    <div className="space-y-2 md:col-span-8">
+                      <div className="font-mono text-[12.5px] font-bold text-[#38BDF8]">
+                        {activePersona.metric}
+                      </div>
+                      <ul className="space-y-1.5 text-[13px] text-[#DCECED]">
+                        {activePersona.bullets.map((b) => (
+                          <li key={b} className="flex items-start gap-2">
+                            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10F5A0]" />
+                            <span>{b}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                    <div className="flex flex-col items-start justify-end gap-2 md:col-span-4 md:items-end">
+                      <Link
+                        href={activePersona.href}
+                        onClick={() => emitSelfEvent('persona_demo_clicked', { persona })}
+                        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-[#10F5A0]/40 bg-[#10F5A0]/15 px-4 py-2 text-[12.5px] font-bold text-[#10F5A0] hover:bg-[#10F5A0]/25"
+                      >
+                        {activePersona.cta}
+                      </Link>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Wide Glowing Prismatic Frame holding Live Interactive Traffic Physics Stage */}

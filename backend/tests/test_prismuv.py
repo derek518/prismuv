@@ -55,6 +55,8 @@ class FakeRepo:
         self.ai_citation_runs: dict[str, list[dict[str, Any]]] = {}
         self.releases: dict[str, dict[str, dict[str, Any]]] = {}
         self.global_intel_cache: dict[tuple[str, str], dict[str, Any]] = {}
+        self.password_reset_tokens: dict[str, dict[str, Any]] = {}
+        self.account_lifecycle_events: list[dict[str, Any]] = []
 
     def close(self) -> None:
         pass
@@ -71,6 +73,7 @@ class FakeRepo:
             "password_hash": hash_password(password),
             "plan": "enterprise",
             "role": "admin",
+            "weekly_digest_enabled": True,
         }
         self.users[email.lower()] = u
         return u
@@ -121,6 +124,7 @@ class FakeRepo:
             "password_hash": hash_password(password),
             "plan": "free",
             "role": "user",
+            "weekly_digest_enabled": True,
         }
         self.users[clean_email] = u
         return u
@@ -158,6 +162,7 @@ class FakeRepo:
             "password_hash": None,
             "plan": "free",
             "role": "admin" if is_admin else "user",
+            "weekly_digest_enabled": True,
         }
         self.users[clean_email] = u
         return u
@@ -1333,6 +1338,198 @@ class FakeRepo:
             self.global_intel_cache.pop(k, None)
         return len(expired_keys)
 
+    def create_password_reset_token(
+        self, user_id: str, raw_token: str, ttl_minutes: int = 30
+    ) -> datetime:
+        from prismuv_api.auth import sha256_hex
+
+        tok_hash = sha256_hex(raw_token)
+        now = datetime.now(timezone.utc)
+        for entry in self.password_reset_tokens.values():
+            if entry["user_id"] == user_id and entry["used_at"] is None:
+                entry["used_at"] = now
+        exp = now + timedelta(minutes=max(5, int(ttl_minutes)))
+        self.password_reset_tokens[tok_hash] = {
+            "user_id": user_id,
+            "expires_at": exp,
+            "used_at": None,
+        }
+        return exp
+
+    def consume_password_reset_token(
+        self, raw_token: str, new_password_hash: str
+    ) -> dict[str, Any] | None:
+        from prismuv_api.auth import sha256_hex
+
+        tok_hash = sha256_hex(raw_token)
+        entry = self.password_reset_tokens.get(tok_hash)
+        now = datetime.now(timezone.utc)
+        if not entry or entry["used_at"] is not None or entry["expires_at"] <= now:
+            return None
+        entry["used_at"] = now
+        for u in self.users.values():
+            if u["id"] == entry["user_id"]:
+                u["password_hash"] = new_password_hash
+                self.revoke_all_user_sessions(u["id"])
+                return u
+        return None
+
+    def set_user_weekly_digest(self, user_id: str, enabled: bool) -> dict[str, Any] | None:
+        for u in self.users.values():
+            if u["id"] == user_id:
+                u["weekly_digest_enabled"] = bool(enabled)
+                return u
+        return None
+
+    def list_users_for_weekly_digest(self) -> list[dict[str, Any]]:
+        active_owners = {s["owner_user_id"] for s in self.sites.values() if s.get("status") == "active"}
+        return [
+            u
+            for u in self.users.values()
+            if bool(u.get("weekly_digest_enabled", True)) and u["id"] in active_owners
+        ]
+
+    def get_weekly_roi_digest_for_user(
+        self, user_id: str, period: str = "7d"
+    ) -> dict[str, Any]:
+        user_sites = [
+            s
+            for s in self.sites.values()
+            if s.get("owner_user_id") == user_id and s.get("status") == "active"
+        ]
+        digest_sites: list[dict[str, Any]] = []
+        tot_uv = 0
+        tot_blocked = 0
+        tot_ai = 0
+        tot_rev = 0.0
+        tot_tasks = 0
+        for s in user_sites:
+            sid = s["site_id"]
+            ev_s = [e for e in self.events if e.get("site_id") == sid]
+            clean_uv = len({e.get("visitor_id") for e in ev_s if e.get("event") == "pageview" and e.get("verdict") == "clean"})
+            blocked = sum(1 for e in ev_s if e.get("event") == "pageview" and e.get("verdict") in ("bot", "suspect"))
+            ai_crawls = sum(1 for c in self.edge_crawls if c.get("site_id") == sid and c.get("crawler_category") in ("ai_search", "ai_training"))
+            rev = sum(float(p.get("amount_usd") or 0.0) for p in self.revenue_payments.get(sid, []))
+            open_tasks = [t for t in self.growth_recs.get(sid, {}).values() if t.get("status") == "open"]
+            top_t = open_tasks[0] if open_tasks else None
+            tot_uv += clean_uv
+            tot_blocked += blocked
+            tot_ai += ai_crawls
+            tot_rev += rev
+            tot_tasks += len(open_tasks)
+            digest_sites.append(
+                {
+                    "site_id": sid,
+                    "name": s.get("name") or sid,
+                    "domains": list(s.get("domains") or []),
+                    "clean_uv": clean_uv,
+                    "blocked_bots": blocked,
+                    "edge_ai_crawls": ai_crawls,
+                    "purity_pct": 100.0,
+                    "verified_revenue_usd": round(rev, 2),
+                    "open_tasks_count": len(open_tasks),
+                    "p0_tasks_count": sum(1 for t in open_tasks if t.get("priority") == "P0"),
+                    "top_task": {"title": top_t.get("title"), "target_path": top_t.get("target_path")} if top_t else None,
+                }
+            )
+        return {
+            "period": period,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "totals": {
+                "sites_count": len(digest_sites),
+                "clean_uv": tot_uv,
+                "blocked_bots": tot_blocked,
+                "edge_ai_crawls": tot_ai,
+                "verified_revenue_usd": round(tot_rev, 2),
+                "open_tasks_count": tot_tasks,
+            },
+            "sites": digest_sites,
+        }
+
+    def record_account_lifecycle_event(
+        self,
+        *,
+        user_id: str,
+        event_name: str,
+        site_id: str | None = None,
+        is_internal: bool = False,
+        meta: dict[str, Any] | None = None,
+        dedupe_per_user: bool = False,
+        dedupe_per_site: bool = False,
+    ) -> bool:
+        if dedupe_per_site and site_id:
+            if any(
+                e["user_id"] == user_id and e.get("site_id") == site_id and e["event_name"] == event_name
+                for e in self.account_lifecycle_events
+            ):
+                return False
+        elif dedupe_per_user:
+            if any(
+                e["user_id"] == user_id and e["event_name"] == event_name
+                for e in self.account_lifecycle_events
+            ):
+                return False
+        self.account_lifecycle_events.append(
+            {
+                "user_id": user_id,
+                "site_id": site_id,
+                "event_name": event_name,
+                "is_internal": bool(is_internal),
+                "meta": dict(meta or {}),
+                "created_at": datetime.now(timezone.utc),
+            }
+        )
+        return True
+
+    def get_external_activation_funnel(
+        self, days: int = 30, include_internal: bool = False
+    ) -> dict[str, Any]:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+        stages = [
+            ("signup_completed", "Signup completed"),
+            ("site_created", "Site created"),
+            ("first_verified_beacon", "First verified /t/in beacon"),
+            ("first_action_taken", "First Growth/Copilot action"),
+            ("subscription_activated", "Subscription activated"),
+        ]
+        counts: dict[str, set[str]] = {}
+        internal_users: set[str] = set()
+        for ev in self.account_lifecycle_events:
+            if ev["created_at"] < cutoff:
+                continue
+            if ev["is_internal"]:
+                internal_users.add(ev["user_id"])
+                if not include_internal:
+                    continue
+            counts.setdefault(ev["event_name"], set()).add(ev["user_id"])
+        top_count = len(counts.get("signup_completed", set()))
+        funnel_rows: list[dict[str, Any]] = []
+        prev_count: int | None = None
+        for key, label in stages:
+            cnt = len(counts.get(key, set()))
+            pct_top = round((cnt / top_count) * 100.0, 1) if top_count > 0 else 0.0
+            pct_prev = (
+                round((cnt / prev_count) * 100.0, 1)
+                if prev_count is not None and prev_count > 0
+                else (100.0 if prev_count is None and cnt > 0 else 0.0)
+            )
+            funnel_rows.append(
+                {
+                    "stage": key,
+                    "label": label,
+                    "users": cnt,
+                    "pct_of_signups": pct_top,
+                    "step_conversion_pct": pct_prev,
+                }
+            )
+            prev_count = cnt
+        return {
+            "days": days,
+            "external_only": not include_internal,
+            "internal_excluded_users": len(internal_users),
+            "stages": funnel_rows,
+        }
+
     def save_sitemap_geo_run(self, site_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         bucket = self.sitemap_runs.setdefault(site_id, [])
         rec = {
@@ -1526,6 +1723,198 @@ class FakeRepo:
         for k in expired_keys:
             self.global_intel_cache.pop(k, None)
         return len(expired_keys)
+
+    def create_password_reset_token(
+        self, user_id: str, raw_token: str, ttl_minutes: int = 30
+    ) -> datetime:
+        from prismuv_api.auth import sha256_hex
+
+        tok_hash = sha256_hex(raw_token)
+        now = datetime.now(timezone.utc)
+        for entry in self.password_reset_tokens.values():
+            if entry["user_id"] == user_id and entry["used_at"] is None:
+                entry["used_at"] = now
+        exp = now + timedelta(minutes=max(5, int(ttl_minutes)))
+        self.password_reset_tokens[tok_hash] = {
+            "user_id": user_id,
+            "expires_at": exp,
+            "used_at": None,
+        }
+        return exp
+
+    def consume_password_reset_token(
+        self, raw_token: str, new_password_hash: str
+    ) -> dict[str, Any] | None:
+        from prismuv_api.auth import sha256_hex
+
+        tok_hash = sha256_hex(raw_token)
+        entry = self.password_reset_tokens.get(tok_hash)
+        now = datetime.now(timezone.utc)
+        if not entry or entry["used_at"] is not None or entry["expires_at"] <= now:
+            return None
+        entry["used_at"] = now
+        for u in self.users.values():
+            if u["id"] == entry["user_id"]:
+                u["password_hash"] = new_password_hash
+                self.revoke_all_user_sessions(u["id"])
+                return u
+        return None
+
+    def set_user_weekly_digest(self, user_id: str, enabled: bool) -> dict[str, Any] | None:
+        for u in self.users.values():
+            if u["id"] == user_id:
+                u["weekly_digest_enabled"] = bool(enabled)
+                return u
+        return None
+
+    def list_users_for_weekly_digest(self) -> list[dict[str, Any]]:
+        active_owners = {s["owner_user_id"] for s in self.sites.values() if s.get("status") == "active"}
+        return [
+            u
+            for u in self.users.values()
+            if bool(u.get("weekly_digest_enabled", True)) and u["id"] in active_owners
+        ]
+
+    def get_weekly_roi_digest_for_user(
+        self, user_id: str, period: str = "7d"
+    ) -> dict[str, Any]:
+        user_sites = [
+            s
+            for s in self.sites.values()
+            if s.get("owner_user_id") == user_id and s.get("status") == "active"
+        ]
+        digest_sites: list[dict[str, Any]] = []
+        tot_uv = 0
+        tot_blocked = 0
+        tot_ai = 0
+        tot_rev = 0.0
+        tot_tasks = 0
+        for s in user_sites:
+            sid = s["site_id"]
+            ev_s = [e for e in self.events if e.get("site_id") == sid]
+            clean_uv = len({e.get("visitor_id") for e in ev_s if e.get("event") == "pageview" and e.get("verdict") == "clean"})
+            blocked = sum(1 for e in ev_s if e.get("event") == "pageview" and e.get("verdict") in ("bot", "suspect"))
+            ai_crawls = sum(1 for c in self.edge_crawls if c.get("site_id") == sid and c.get("crawler_category") in ("ai_search", "ai_training"))
+            rev = sum(float(p.get("amount_usd") or 0.0) for p in self.revenue_payments.get(sid, []))
+            open_tasks = [t for t in self.growth_recs.get(sid, {}).values() if t.get("status") == "open"]
+            top_t = open_tasks[0] if open_tasks else None
+            tot_uv += clean_uv
+            tot_blocked += blocked
+            tot_ai += ai_crawls
+            tot_rev += rev
+            tot_tasks += len(open_tasks)
+            digest_sites.append(
+                {
+                    "site_id": sid,
+                    "name": s.get("name") or sid,
+                    "domains": list(s.get("domains") or []),
+                    "clean_uv": clean_uv,
+                    "blocked_bots": blocked,
+                    "edge_ai_crawls": ai_crawls,
+                    "purity_pct": 100.0,
+                    "verified_revenue_usd": round(rev, 2),
+                    "open_tasks_count": len(open_tasks),
+                    "p0_tasks_count": sum(1 for t in open_tasks if t.get("priority") == "P0"),
+                    "top_task": {"title": top_t.get("title"), "target_path": top_t.get("target_path")} if top_t else None,
+                }
+            )
+        return {
+            "period": period,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "totals": {
+                "sites_count": len(digest_sites),
+                "clean_uv": tot_uv,
+                "blocked_bots": tot_blocked,
+                "edge_ai_crawls": tot_ai,
+                "verified_revenue_usd": round(tot_rev, 2),
+                "open_tasks_count": tot_tasks,
+            },
+            "sites": digest_sites,
+        }
+
+    def record_account_lifecycle_event(
+        self,
+        *,
+        user_id: str,
+        event_name: str,
+        site_id: str | None = None,
+        is_internal: bool = False,
+        meta: dict[str, Any] | None = None,
+        dedupe_per_user: bool = False,
+        dedupe_per_site: bool = False,
+    ) -> bool:
+        if dedupe_per_site and site_id:
+            if any(
+                e["user_id"] == user_id and e.get("site_id") == site_id and e["event_name"] == event_name
+                for e in self.account_lifecycle_events
+            ):
+                return False
+        elif dedupe_per_user:
+            if any(
+                e["user_id"] == user_id and e["event_name"] == event_name
+                for e in self.account_lifecycle_events
+            ):
+                return False
+        self.account_lifecycle_events.append(
+            {
+                "user_id": user_id,
+                "site_id": site_id,
+                "event_name": event_name,
+                "is_internal": bool(is_internal),
+                "meta": dict(meta or {}),
+                "created_at": datetime.now(timezone.utc),
+            }
+        )
+        return True
+
+    def get_external_activation_funnel(
+        self, days: int = 30, include_internal: bool = False
+    ) -> dict[str, Any]:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+        stages = [
+            ("signup_completed", "Signup completed"),
+            ("site_created", "Site created"),
+            ("first_verified_beacon", "First verified /t/in beacon"),
+            ("first_action_taken", "First Growth/Copilot action"),
+            ("subscription_activated", "Subscription activated"),
+        ]
+        counts: dict[str, set[str]] = {}
+        internal_users: set[str] = set()
+        for ev in self.account_lifecycle_events:
+            if ev["created_at"] < cutoff:
+                continue
+            if ev["is_internal"]:
+                internal_users.add(ev["user_id"])
+                if not include_internal:
+                    continue
+            counts.setdefault(ev["event_name"], set()).add(ev["user_id"])
+        top_count = len(counts.get("signup_completed", set()))
+        funnel_rows: list[dict[str, Any]] = []
+        prev_count: int | None = None
+        for key, label in stages:
+            cnt = len(counts.get(key, set()))
+            pct_top = round((cnt / top_count) * 100.0, 1) if top_count > 0 else 0.0
+            pct_prev = (
+                round((cnt / prev_count) * 100.0, 1)
+                if prev_count is not None and prev_count > 0
+                else (100.0 if prev_count is None and cnt > 0 else 0.0)
+            )
+            funnel_rows.append(
+                {
+                    "stage": key,
+                    "label": label,
+                    "users": cnt,
+                    "pct_of_signups": pct_top,
+                    "step_conversion_pct": pct_prev,
+                }
+            )
+            prev_count = cnt
+        return {
+            "days": days,
+            "external_only": not include_internal,
+            "internal_excluded_users": len(internal_users),
+            "stages": funnel_rows,
+        }
 
 
 def test_scoring_layers_and_crawlers() -> None:
@@ -6363,6 +6752,168 @@ def test_copilot_page_scoped_delta_batcher_health_and_adguard_off() -> None:
         by_key_r = {t["fingerprint"]: t for t in refreshed}
         assert by_key_r["page-fix"]["impact_delta"]["scope"] == "page"
         assert by_key_r["site-fix"]["impact_delta"]["scope"] == "site"
+
+
+def test_wave0_password_reset_digest_funnel_and_multiperiod_demo(tmp_path: Path, monkeypatch: Any) -> None:
+    import re
+    import prismuv_api.mailer as mailer_mod
+    from prismuv_api.scheduler import run_weekly_roi_digests
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prismuv');", encoding="utf-8")
+    schema_file = tmp_path / "schema.sql"
+    schema_file.write_text("-- schema", encoding="utf-8")
+    skill_file = tmp_path / "SKILL.md"
+    skill_file.write_text("# SKILL", encoding="utf-8")
+
+    # 1. Check email_reset_enabled=False when unconfigured + multi-period /v1/public/demo + /llms.txt <= 8192B
+    repo_unconf = FakeRepo()
+    s_unconf = Settings(
+        prismuv_sdk_path=sdk_file,
+        prismuv_schema_path=schema_file,
+        prismuv_skill_path=skill_file,
+        public_base_url="https://prismuv.com",
+    )
+    app_unconf = create_app(settings=s_unconf, repo=repo_unconf, start_scheduler=False)
+    with TestClient(app_unconf) as c_unconf:
+        prov = c_unconf.get("/auth/providers").json()
+        assert prov["email_reset_enabled"] is False
+        assert prov["email_provider"] == "none"
+
+        d24 = c_unconf.get("/v1/public/demo?period=24h")
+        d7 = c_unconf.get("/v1/public/demo?period=7d")
+        d30 = c_unconf.get("/v1/public/demo?period=30d")
+        assert d24.status_code == 200 and d7.status_code == 200 and d30.status_code == 200
+        assert "max-age=120" in d7.headers.get("cache-control", "")
+        p24, p7, p30 = d24.json(), d7.json(), d30.json()
+        assert p24["summary"]["clean_uv"] < p7["summary"]["clean_uv"] < p30["summary"]["clean_uv"]
+        for key in ("site", "summary", "timeseries", "releases", "pages", "breakdowns", "copilot_tasks", "gsc_queries", "ai_visibility", "funnel", "revenue_by_source", "adguard_detail", "live_stream"):
+            assert key in p7
+
+        llms_resp = c_unconf.get("/llms.txt")
+        assert llms_resp.status_code == 200
+        assert "https://prismuv.com/demo" in llms_resp.text
+        assert len(llms_resp.text.encode("utf-8")) <= 8192
+
+        reg_u = c_unconf.post("/auth/register", json={"email": "founder@example.com", "password": "OldPassword123", "name": "Founder"})
+        assert reg_u.status_code == 201
+        test_res = c_unconf.post("/v1/digest/weekly/send-test", json={"period": "7d", "channel": "email"}).json()
+        assert test_res["email"]["sent"] is False
+        assert test_res["email"]["error"] == "email_not_configured"
+
+    # 2. Full password reset, weekly ROI digest + scheduler, and external activation funnel with Resend configured
+    sent_payloads: list[dict[str, Any]] = []
+
+    class _FakeHttpResp:
+        status_code = 200
+        content = b'{"id":"email_123"}'
+        text = '{"id":"email_123"}'
+
+        @staticmethod
+        def json() -> dict[str, Any]:
+            return {"id": "email_123"}
+
+    def _fake_post(url: str, **kwargs: Any):
+        sent_payloads.append({"url": url, "json": kwargs.get("json")})
+        return _FakeHttpResp()
+
+    monkeypatch.setattr(mailer_mod.httpx, "post", _fake_post)
+
+    repo = FakeRepo()
+    s_conf = Settings(
+        prismuv_sdk_path=sdk_file,
+        prismuv_schema_path=schema_file,
+        prismuv_skill_path=skill_file,
+        public_base_url="https://prismuv.com",
+        admin_email="admin@prismuv.com",
+        admin_password="AdminPassword!123",
+        resend_api_key="re_live_mock_key",
+    )
+    app = create_app(settings=s_conf, repo=repo, start_scheduler=False)
+    with TestClient(app) as client:
+        prov2 = client.get("/auth/providers").json()
+        assert prov2["email_reset_enabled"] is True
+        assert prov2["email_provider"] == "resend"
+
+        # Register external founder + keep old session token
+        assert client.post("/auth/register", json={"email": "ext@example.com", "password": "FirstPassword!9", "name": "Ext"}).status_code == 201
+        old_session = client.cookies.get("prismuv_session")
+        assert old_session
+
+        # Anti-enumeration check: non-existent email returns 200 without creating token
+        unknown_req = client.post("/auth/password-reset/request", json={"email": "missing@example.com"})
+        assert unknown_req.status_code == 200
+        assert len(sent_payloads) == 0
+
+        # Request reset for real account
+        req_res = client.post("/auth/password-reset/request", json={"email": "ext@example.com"})
+        assert req_res.status_code == 200
+        assert len(sent_payloads) == 1
+        match = re.search(r"/reset-password\?token=([A-Za-z0-9_-]+)", sent_payloads[0]["json"]["text"])
+        assert match is not None
+        raw_token = match.group(1)
+
+        # Confirm reset with new password -> old session revoked, new session issued
+        confirm_res = client.post("/auth/password-reset/confirm", json={"token": raw_token, "new_password": "BrandNewPassword!9"})
+        assert confirm_res.status_code == 200
+        assert repo.get_user_by_session_token(old_session) is None
+
+        # Single-use guard: reusing token fails with 400
+        reuse_res = client.post("/auth/password-reset/confirm", json={"token": raw_token, "new_password": "ThirdPassword!9"})
+        assert reuse_res.status_code == 400
+
+        # Old password rejected, new password succeeds
+        assert client.post("/auth/login", json={"email": "ext@example.com", "password": "FirstPassword!9"}).status_code == 401
+        assert client.post("/auth/login", json={"email": "ext@example.com", "password": "BrandNewPassword!9"}).status_code == 200
+
+        # Create site + fire verified /t/in beacon + growth refresh + subscription event for funnel test
+        site_r = client.post("/v1/sites", json={"site_id": "ext-tool", "name": "ExtTool", "domains": ["exttool.com"]})
+        assert site_r.status_code == 201
+        beacon_r = client.post("/t/in", json={"s": "ext-tool", "e": "pageview", "p": "/", "vid": "v1", "sid": "s1", "hi": 1}, headers={"User-Agent": "Mozilla/5.0 Chrome/131.0"})
+        assert beacon_r.status_code == 204
+        assert client.post("/v1/sites/ext-tool/growth/refresh", json={}).status_code == 200
+
+        ext_user = repo.get_user_by_email("ext@example.com")
+        assert ext_user is not None
+        repo.record_account_lifecycle_event(user_id=ext_user["id"], event_name="subscription_activated", is_internal=False, dedupe_per_user=True)
+        # Also record an internal admin signup to prove isolation
+        admin_user = repo.get_user_by_email("admin@prismuv.com")
+        assert admin_user is not None
+        repo.record_account_lifecycle_event(user_id=admin_user["id"], event_name="signup_completed", is_internal=True, dedupe_per_user=True)
+
+        # Toggle digest off -> reflected in /auth/me & /v1/digest/weekly/preview, non-admin blocked from funnel (403)
+        assert client.patch("/v1/account/preferences", json={"weekly_digest_enabled": False}).json()["weekly_digest_enabled"] is False
+        assert client.get("/auth/me").json()["user"]["weekly_digest_enabled"] is False
+        assert client.get("/v1/digest/weekly/preview").json()["weekly_digest_enabled"] is False
+        assert client.get("/v1/admin/activation-funnel").status_code == 403
+
+        # Re-enable digest + test send-test email
+        assert client.patch("/v1/account/preferences", json={"weekly_digest_enabled": True}).json()["weekly_digest_enabled"] is True
+        send_ok = client.post("/v1/digest/weekly/send-test", json={"period": "7d", "channel": "email"}).json()
+        assert send_ok["email"]["sent"] is True
+
+        # Scheduler run_weekly_roi_digests respects opt-in and sends email
+        sent_before = len(sent_payloads)
+        sched_summary = run_weekly_roi_digests(repo, s_conf)
+        assert sched_summary["emails_sent"] >= 1
+        assert len(sent_payloads) > sent_before
+
+        # Login as admin and inspect external activation funnel (internal user excluded by default)
+        assert client.post("/auth/login", json={"email": "admin@prismuv.com", "password": "AdminPassword!123"}).status_code == 200
+        funnel_ext = client.get("/v1/admin/activation-funnel?days=30").json()
+        assert funnel_ext["external_only"] is True
+        assert funnel_ext["internal_excluded_users"] == 1
+        by_stage = {row["stage"]: row["users"] for row in funnel_ext["stages"]}
+        assert by_stage == {
+            "signup_completed": 1,
+            "site_created": 1,
+            "first_verified_beacon": 1,
+            "first_action_taken": 1,
+            "subscription_activated": 1,
+        }
+        funnel_all = client.get("/v1/admin/activation-funnel?days=30&include_internal=true").json()
+        assert funnel_all["external_only"] is False
+        assert funnel_all["stages"][0]["users"] == 2
 
 
 

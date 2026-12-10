@@ -54,6 +54,14 @@ class Settings(BaseSettings):
     autosite_hub_token: str = ""
     indexnow_key: str = ""
 
+    resend_api_key: str = ""
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_use_tls: bool = True
+    email_from: str = "PrismUV <noreply@prismuv.com>"
+
     prismuv_schema_path: Path = Path("/app/db/schema.sql")
     prismuv_sdk_path: Path = Path("/app/sdk/dist/f.js")
     prismuv_skill_path: Path = Path("/app/skill/SKILL.md")
@@ -112,6 +120,18 @@ class Settings(BaseSettings):
     @property
     def creem_api_base(self) -> str:
         return "https://test-api.creem.io" if self.creem_test_mode else "https://api.creem.io"
+
+    @property
+    def email_provider(self) -> str:
+        if self.resend_api_key.strip():
+            return "resend"
+        if self.smtp_host.strip():
+            return "smtp"
+        return "none"
+
+    @property
+    def email_enabled(self) -> bool:
+        return self.email_provider != "none"
 
     @property
     def billing_enabled(self) -> bool:

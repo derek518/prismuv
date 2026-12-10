@@ -226,6 +226,19 @@ def create_copilot_router(
             ai_visibility=ai_visibility,
         )
         generated_count = repo.upsert_growth_recommendations(site_id, items, prune_stale_open=True)
+        rec_evt = getattr(repo, "record_account_lifecycle_event", None)
+        if callable(rec_evt):
+            try:
+                rec_evt(
+                    user_id=user["id"],
+                    site_id=site_id,
+                    event_name="first_action_taken",
+                    is_internal=(user.get("role") == "admin"),
+                    meta={"action": "growth_refresh", "generated_count": generated_count},
+                    dedupe_per_user=True,
+                )
+            except Exception:
+                pass
         all_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
         current = _current_snapshot(repo, site_id)
         pmap = _page_metrics_map(repo, site_id)
@@ -302,6 +315,19 @@ def create_copilot_router(
             ai_visibility=repo.get_ai_visibility_summary(site_id, days=30),
         )
         generated_count = repo.upsert_growth_recommendations(site_id, items, prune_stale_open=True)
+        rec_evt = getattr(repo, "record_account_lifecycle_event", None)
+        if callable(rec_evt):
+            try:
+                rec_evt(
+                    user_id=user["id"],
+                    site_id=site_id,
+                    event_name="first_action_taken",
+                    is_internal=(user.get("role") == "admin"),
+                    meta={"action": "growth_refresh", "generated_count": generated_count},
+                    dedupe_per_user=True,
+                )
+            except Exception:
+                pass
         all_tasks = repo.list_growth_recommendations(site_id, status=None, limit=100)
         current = _current_snapshot(repo, site_id)
         pmap = _page_metrics_map(repo, site_id)
@@ -339,6 +365,20 @@ def create_copilot_router(
         )
         if not updated:
             raise HTTPException(status_code=404, detail="Growth task not found")
+        if body.status == "applied":
+            rec_evt = getattr(repo, "record_account_lifecycle_event", None)
+            if callable(rec_evt):
+                try:
+                    rec_evt(
+                        user_id=user["id"],
+                        site_id=site_id,
+                        event_name="first_action_taken",
+                        is_internal=(user.get("role") == "admin"),
+                        meta={"action": "task_applied", "task_id": str(task_id)},
+                        dedupe_per_user=True,
+                    )
+                except Exception:
+                    pass
         current = _current_snapshot(repo, site_id)
         pmap = _page_metrics_map(repo, site_id)
         return {"task": _attach_impact([updated], current, page_metrics=pmap)[0], "current_metrics": current}

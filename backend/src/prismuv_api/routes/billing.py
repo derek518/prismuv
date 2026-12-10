@@ -399,6 +399,20 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
                     subscription_status="trialing" if event_type == "subscription.trialing" else "active",
                     plan_period_end=period_end,
                 )
+                if event_type in {"checkout.completed", "subscription.active", "subscription.paid"}:
+                    rec_fn = getattr(repo, "record_account_lifecycle_event", None)
+                    if callable(rec_fn):
+                        try:
+                            owner = repo.get_user_by_id(user_id) or {}
+                            rec_fn(
+                                user_id=user_id,
+                                event_name="subscription_activated",
+                                is_internal=(owner.get("role") == "admin"),
+                                meta={"provider": "creem", "plan": mapped_plan or "pro"},
+                                dedupe_per_user=True,
+                            )
+                        except Exception:
+                            pass
             elif event_type in {
                 "subscription.update",
                 "subscription.past_due",
@@ -513,6 +527,19 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
                     stripe_subscription_id=sub_id,
                     subscription_status="active",
                 )
+                rec_fn = getattr(repo, "record_account_lifecycle_event", None)
+                if callable(rec_fn):
+                    try:
+                        owner = repo.get_user_by_id(user_id) or {}
+                        rec_fn(
+                            user_id=user_id,
+                            event_name="subscription_activated",
+                            is_internal=(owner.get("role") == "admin"),
+                            meta={"provider": "stripe", "plan": target_plan},
+                            dedupe_per_user=True,
+                        )
+                    except Exception:
+                        pass
             elif event_type == "customer.subscription.updated" and user_id:
                 sub_status = str(obj.get("status") or "active").strip().lower()
                 if obj.get("cancel_at_period_end") and sub_status == "active":

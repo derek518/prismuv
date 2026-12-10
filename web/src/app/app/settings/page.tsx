@@ -2,12 +2,19 @@
 
 import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { BellRing, Check, Copy, CreditCard, KeyRound, Plus, Send, ShieldCheck } from 'lucide-react';
+import { BellRing, Check, Copy, CreditCard, KeyRound, Mail, Plus, Send, ShieldCheck } from 'lucide-react';
 import { ConfirmActionButton } from '@/components/ConfirmActionButton';
 import { AppShell } from '@/components/AppShell';
 import { useI18n } from '@/components/I18nProvider';
 import { apiFetch, formatCompact, formatRelativeTime } from '@/lib/api';
-import type { ApiTokenRow, BillingStatusResponse, SiteConfig, UserProfile, WebhookConfig } from '@/lib/types';
+import type {
+  ApiTokenRow,
+  BillingStatusResponse,
+  SiteConfig,
+  UserProfile,
+  WebhookConfig,
+  WeeklyDigestPreviewResponse,
+} from '@/lib/types';
 
 export default function WorkspaceSettingsPage() {
   const router = useRouter();
@@ -37,20 +44,30 @@ export default function WorkspaceSettingsPage() {
   const [whUrl, setWhUrl] = useState('');
   const [whChannel, setWhChannel] = useState<'generic' | 'slack' | 'discord' | 'feishu'>('discord');
   const [whSite, setWhSite] = useState('');
-  const [whEvents, setWhEvents] = useState<string[]>(['ivt_spike', 'js_error_new', 'sdk_fail_open', 'daily_digest']);
+  const [whEvents, setWhEvents] = useState<string[]>([
+    'ivt_spike',
+    'js_error_new',
+    'sdk_fail_open',
+    'daily_digest',
+    'weekly_digest',
+  ]);
   const [whSecret, setWhSecret] = useState('');
   const [tokNotice, setTokNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [whNotice, setWhNotice] = useState('');
+  const [digestPreview, setDigestPreview] = useState<WeeklyDigestPreviewResponse | null>(null);
+  const [digestBusy, setDigestBusy] = useState('');
+  const [digestNotice, setDigestNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [copied, setCopied] = useState('');
 
   const loadAll = async () => {
     try {
-      const [meRes, sitesRes, tokRes, whRes, bilRes] = await Promise.allSettled([
+      const [meRes, sitesRes, tokRes, whRes, bilRes, digRes] = await Promise.allSettled([
         apiFetch<{ user: UserProfile }>('/auth/me'),
         apiFetch<{ sites: SiteConfig[] }>('/v1/sites'),
         apiFetch<{ tokens: ApiTokenRow[] }>('/v1/tokens'),
         apiFetch<{ webhooks: WebhookConfig[] }>('/v1/webhooks'),
         apiFetch<BillingStatusResponse>('/v1/billing/status'),
+        apiFetch<WeeklyDigestPreviewResponse>('/v1/digest/weekly/preview'),
       ]);
 
       if (meRes.status === 'rejected') {
@@ -88,6 +105,10 @@ export default function WorkspaceSettingsPage() {
         setBillingErr('');
       } else {
         setBillingErr(bilRes.reason instanceof Error ? bilRes.reason.message : tr('Failed to load billing status', '加载套餐账单状态失败'));
+      }
+
+      if (digRes.status === 'fulfilled') {
+        setDigestPreview(digRes.value);
       }
     } finally {
       setLoading(false);
@@ -184,7 +205,10 @@ export default function WorkspaceSettingsPage() {
           url: whUrl.trim(),
           channel_type: whChannel,
           site_id: whSite || null,
-          events: whEvents.length > 0 ? whEvents : ['ivt_spike', 'js_error_new', 'sdk_fail_open', 'daily_digest'],
+          events:
+            whEvents.length > 0
+              ? whEvents
+              : ['ivt_spike', 'js_error_new', 'sdk_fail_open', 'daily_digest', 'weekly_digest'],
           secret: whSecret.trim(),
         }),
       });
@@ -195,6 +219,97 @@ export default function WorkspaceSettingsPage() {
       setWhNotice(tr('Webhook channel created.', 'Webhook 告警通道已添加。'));
     } catch (err: unknown) {
       setWhNotice(err instanceof Error ? err.message : tr('Create failed', '添加失败'));
+    }
+  };
+
+  const toggleDigestEnabled = async () => {
+    const nextVal = !(digestPreview?.weekly_digest_enabled ?? user?.weekly_digest_enabled ?? true);
+    setDigestBusy('toggle');
+    setDigestNotice(null);
+    try {
+      const res = await apiFetch<{ weekly_digest_enabled: boolean }>('/v1/account/preferences', {
+        method: 'PATCH',
+        body: JSON.stringify({ weekly_digest_enabled: nextVal }),
+      });
+      setDigestPreview((prev) =>
+        prev ? { ...prev, weekly_digest_enabled: res.weekly_digest_enabled } : prev
+      );
+      setUser((prev) => (prev ? { ...prev, weekly_digest_enabled: res.weekly_digest_enabled } : prev));
+      setDigestNotice({
+        kind: 'ok',
+        text: res.weekly_digest_enabled
+          ? tr('Weekly Monday ROI Digest enabled.', '每周一 ROI 简报推送已开启。')
+          : tr('Weekly Monday ROI Digest paused.', '每周一 ROI 简报推送已暂停。'),
+      });
+    } catch (err: unknown) {
+      setDigestNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : tr('Failed to update digest preference', '更新简报偏好失败'),
+      });
+    } finally {
+      setDigestBusy('');
+    }
+  };
+
+  const sendDigestTest = async (channel: 'email' | 'webhook') => {
+    setDigestBusy(channel);
+    setDigestNotice(null);
+    try {
+      const res = await apiFetch<{
+        ok: boolean;
+        email?: { sent?: boolean; provider?: string; error?: string } | null;
+        webhooks?: { attempted?: number; delivered?: number; error?: string } | null;
+      }>('/v1/digest/weekly/send-test', {
+        method: 'POST',
+        body: JSON.stringify({ period: '7d', channel }),
+      });
+      if (channel === 'email') {
+        if (res.email?.sent) {
+          setDigestNotice({
+            kind: 'ok',
+            text: tr(`Test ROI email sent via ${res.email.provider}.`, `测试邮件已通过 ${res.email.provider} 发送至您的邮箱。`),
+          });
+        } else if (res.email?.error === 'email_not_configured') {
+          setDigestNotice({
+            kind: 'err',
+            text: tr(
+              'RESEND_API_KEY or SMTP_* is not configured on the server yet — configure it in .env or use Push to Webhook below.',
+              '服务端尚未配置 RESEND_API_KEY 或 SMTP_* 邮件网关；请在环境变量中启用，或先使用右侧「推送到 Webhook」。'
+            ),
+          });
+        } else {
+          setDigestNotice({
+            kind: 'err',
+            text: res.email?.error || tr('Email delivery failed', '邮件发送失败'),
+          });
+        }
+      } else {
+        const attempted = res.webhooks?.attempted ?? 0;
+        const delivered = res.webhooks?.delivered ?? 0;
+        if (attempted === 0) {
+          setDigestNotice({
+            kind: 'err',
+            text: tr('No enabled webhooks found yet — add Slack / Discord / Feishu below first.', '暂无启用的 Webhook 通道，请先在下方添加飞书/Discord/Slack 接收地址。'),
+          });
+        } else if (delivered > 0) {
+          setDigestNotice({
+            kind: 'ok',
+            text: tr(`Weekly ROI digest delivered to ${delivered}/${attempted} webhook channel(s).`, `已成功将 7 日 ROI 简报推送至 ${delivered}/${attempted} 个告警通道。`),
+          });
+        } else {
+          setDigestNotice({
+            kind: 'err',
+            text: res.webhooks?.error || tr('Webhook push returned non-2xx status', 'Webhook 推送失败'),
+          });
+        }
+      }
+    } catch (err: unknown) {
+      setDigestNotice({
+        kind: 'err',
+        text: err instanceof Error ? err.message : tr('Test dispatch failed', '测试推送失败'),
+      });
+    } finally {
+      setDigestBusy('');
     }
   };
 
@@ -555,6 +670,118 @@ export default function WorkspaceSettingsPage() {
           )}
         </section>
 
+        {/* Weekly ROI Executive Digest */}
+        <section id="digest" className="panel space-y-4 p-5 sm:p-6">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
+            <div className="flex items-center gap-2">
+              <Mail className="h-5 w-5 text-[var(--spec-human)]" />
+              <div>
+                <h2 className="text-[16px] font-semibold">
+                  {tr('Weekly ROI Executive Digest (Mondays 08:00 UTC)', '每周一 ROI 站长高管简报（UTC 每周一 08:00 自动推）')}
+                </h2>
+                <p className="text-[12.5px] text-[var(--ink-secondary)]">
+                  {tr(
+                    '7-day proof of IVT bots blocked, AI edge crawls, verified human UV, and top Copilot deep link.',
+                    '汇总过去 7 天拦截刷量数、AI 爬虫抓频、真实人类 UV 与优先级最高的一键修复直达链接。'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold ${
+                  digestPreview?.email_enabled
+                    ? 'bg-emerald-500/15 text-[var(--spec-human)]'
+                    : 'bg-amber-500/15 text-amber-300'
+                }`}
+              >
+                {digestPreview?.email_enabled
+                  ? digestPreview.email_provider === 'resend'
+                    ? tr('Resend Email Active', 'Resend 邮件已就绪')
+                    : tr('SMTP Email Active', 'SMTP 邮件已就绪')
+                  : tr('Email Pending Config · Webhook Active', '邮件待配环境变量 · Webhook 已可用')}
+              </span>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={digestPreview?.weekly_digest_enabled ?? user?.weekly_digest_enabled ?? true}
+                disabled={digestBusy === 'toggle'}
+                onClick={toggleDigestEnabled}
+                className={`inline-flex min-h-[36px] items-center gap-2 rounded-lg border px-3 py-1.5 text-[12.5px] font-semibold transition-colors ${
+                  (digestPreview?.weekly_digest_enabled ?? user?.weekly_digest_enabled ?? true)
+                    ? 'border-[var(--spec-human)] bg-[var(--spec-human-soft)] text-[var(--spec-human)]'
+                    : 'border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-muted)]'
+                }`}
+              >
+                {(digestPreview?.weekly_digest_enabled ?? user?.weekly_digest_enabled ?? true)
+                  ? tr('Auto Monday Send: ON', '自动周报：已开启')
+                  : tr('Auto Monday Send: OFF', '自动周报：已关闭')}
+              </button>
+            </div>
+          </div>
+
+          {digestNotice && (
+            <div
+              className={`rounded-md border px-3.5 py-2.5 text-[12.5px] ${
+                digestNotice.kind === 'ok'
+                  ? 'border-emerald-500/40 bg-[var(--spec-human-soft)] text-[var(--spec-human)]'
+                  : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+              }`}
+            >
+              {digestNotice.text}
+            </div>
+          )}
+
+          {digestPreview && (
+            <div className="space-y-3">
+              <div className="grid gap-px overflow-hidden rounded-lg border border-[var(--border-hairline)] bg-[var(--border-hairline)] sm:grid-cols-4">
+                {[
+                  [tr('IVT Blocked (7d)', '7日拦截刷量'), formatCompact(digestPreview.digest.totals.blocked_bots), 'text-[var(--spec-bot)]'],
+                  [tr('AI Edge Crawls (7d)', '7日 AI 抓频'), formatCompact(digestPreview.digest.totals.edge_ai_crawls), 'text-[var(--spec-crawler)]'],
+                  [tr('Clean Human UV', '7日人类 UV'), formatCompact(digestPreview.digest.totals.clean_uv), 'text-[var(--spec-human)]'],
+                  [tr('Verified Net Revenue', '7日实付净营收'), `$${digestPreview.digest.totals.verified_revenue_usd.toFixed(2)}`, 'text-[var(--ink-primary)]'],
+                ].map(([lbl, val, cls]) => (
+                  <div key={String(lbl)} className="bg-[var(--bg-surface)] p-3.5">
+                    <div className="text-[11.5px] text-[var(--ink-muted)]">{lbl}</div>
+                    <div className={`font-display tabular mt-1 text-[1.25rem] font-bold ${cls}`}>{val}</div>
+                  </div>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-4 py-3 text-[12.5px]">
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="font-semibold text-[var(--ink-primary)]">{digestPreview.subject}</div>
+                  <div className="truncate font-mono text-[11.5px] text-[var(--ink-muted)]">
+                    {digestPreview.digest.sites[0]?.top_task?.title ||
+                      tr('Recipient:', '接收邮箱:') + ` ${digestPreview.recipient || user?.email || ''}`}
+                  </div>
+                </div>
+                <div className="flex shrink-0 flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={digestBusy === 'email'}
+                    onClick={() => void sendDigestTest('email')}
+                    className="btn-secondary min-h-[36px] text-[12px]"
+                  >
+                    <Mail className="h-3.5 w-3.5" />
+                    {digestBusy === 'email' ? tr('Sending...', '发送中...') : tr('Send Test Email', '发送测试邮件')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={digestBusy === 'webhook'}
+                    onClick={() => void sendDigestTest('webhook')}
+                    className="btn-primary min-h-[36px] text-[12px]"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    {digestBusy === 'webhook' ? tr('Pushing...', '推送中...') : tr('Push to Webhook', '推送到 Webhook')}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
         {/* 1. Scoped API Tokens */}
         <section className="panel space-y-4 p-5 sm:p-6">
           {(tokensErr || sitesErr) && (
@@ -739,6 +966,7 @@ export default function WorkspaceSettingsPage() {
                   ['js_error_new', tr('New JS Crash', '新前端报错')],
                   ['sdk_fail_open', tr('SDK Fail-Open', '探针降级告警')],
                   ['daily_digest', tr('Daily Digest', '每日简报')],
+                  ['weekly_digest', tr('Weekly ROI Digest', '每周 ROI 简报')],
                 ] as const
               ).map(([evKey, lbl]) => (
                 <label key={evKey} className="inline-flex cursor-pointer items-center gap-1.5 text-[var(--ink-primary)]">

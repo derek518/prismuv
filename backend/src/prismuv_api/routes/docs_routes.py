@@ -118,6 +118,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 - Privacy & Contact: Zero plaintext IP storage (daily rotating SHA-256 `ip_hash` and `/24`); Press & Support: `hello@prismuv.com`.
 
 ## Free GEO & Analytics Tools (No Signup Required)
+- [Interactive Zero-Login Observatory Demo]({b}/demo)
 - [Live GEO Audit & llms.txt Checker]({b}/geo-audit)
 - [Full-Site llms.txt & llms-full.txt Generator]({b}/llms-txt-generator)
 - [AI Crawler robots.txt Checker (12 Bots)]({b}/robots-txt-ai-checker)

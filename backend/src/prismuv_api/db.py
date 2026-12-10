@@ -195,6 +195,7 @@ class PrismRepository:
             return conn.execute(
                 """
                 SELECT id::text AS id, email, name, avatar_url, google_sub, password_hash, plan, role,
+                       COALESCE(weekly_digest_enabled, TRUE) AS weekly_digest_enabled,
                        COALESCE(billing_provider, '') AS billing_provider,
                        stripe_customer_id, stripe_subscription_id,
                        creem_customer_id, creem_subscription_id,
@@ -226,7 +227,8 @@ class PrismRepository:
                     avatar_url = COALESCE(EXCLUDED.avatar_url, users.avatar_url),
                     google_sub = COALESCE(EXCLUDED.google_sub, users.google_sub),
                     last_login_at = NOW()
-                RETURNING id::text AS id, email, name, avatar_url, plan, role, created_at
+                RETURNING id::text AS id, email, name, avatar_url, plan, role,
+                          COALESCE(weekly_digest_enabled, TRUE) AS weekly_digest_enabled, created_at
                 """,
                 (clean_email, name or clean_email.split("@")[0], avatar_url, google_sub, role),
             ).fetchone()
@@ -244,7 +246,8 @@ class PrismRepository:
                 INSERT INTO users (email, name, password_hash, plan, role, last_login_at)
                 VALUES (%s, %s, %s, 'free', 'user', NOW())
                 ON CONFLICT (email) DO NOTHING
-                RETURNING id::text AS id, email, name, avatar_url, plan, role, created_at
+                RETURNING id::text AS id, email, name, avatar_url, plan, role,
+                          COALESCE(weekly_digest_enabled, TRUE) AS weekly_digest_enabled, created_at
                 """,
                 (clean_email, display_name, pw_hash),
             ).fetchone()
@@ -270,7 +273,8 @@ class PrismRepository:
         with self.pool.connection() as conn:
             return conn.execute(
                 """
-                SELECT u.id::text AS id, u.email, u.name, u.avatar_url, u.plan, u.role
+                SELECT u.id::text AS id, u.email, u.name, u.avatar_url, u.plan, u.role,
+                       COALESCE(u.weekly_digest_enabled, TRUE) AS weekly_digest_enabled
                 FROM user_sessions s
                 JOIN users u ON u.id = s.user_id
                 WHERE s.token_hash = %s
@@ -353,6 +357,7 @@ class PrismRepository:
             row = conn.execute(
                 """
                 SELECT u.id::text AS id, u.email, u.name, u.avatar_url, u.plan, u.role,
+                       COALESCE(u.weekly_digest_enabled, TRUE) AS weekly_digest_enabled,
                        t.site_id AS scoped_site_id, t.scope AS token_scope, t.id::text AS token_id
                 FROM api_tokens t
                 JOIN users u ON u.id = t.user_id
@@ -3189,6 +3194,7 @@ class PrismRepository:
             return conn.execute(
                 """
                 SELECT id::text AS id, email, name, avatar_url, plan, role,
+                       COALESCE(weekly_digest_enabled, TRUE) AS weekly_digest_enabled,
                        COALESCE(billing_provider, '') AS billing_provider,
                        stripe_customer_id, stripe_subscription_id,
                        creem_customer_id, creem_subscription_id,
@@ -3207,6 +3213,7 @@ class PrismRepository:
             return conn.execute(
                 """
                 SELECT id::text AS id, email, name, avatar_url, plan, role,
+                       COALESCE(weekly_digest_enabled, TRUE) AS weekly_digest_enabled,
                        COALESCE(billing_provider, '') AS billing_provider,
                        stripe_customer_id, stripe_subscription_id,
                        creem_customer_id, creem_subscription_id,
@@ -3225,6 +3232,7 @@ class PrismRepository:
             return conn.execute(
                 """
                 SELECT id::text AS id, email, name, avatar_url, plan, role,
+                       COALESCE(weekly_digest_enabled, TRUE) AS weekly_digest_enabled,
                        COALESCE(billing_provider, '') AS billing_provider,
                        stripe_customer_id, stripe_subscription_id,
                        creem_customer_id, creem_subscription_id,
@@ -5518,3 +5526,311 @@ class PrismRepository:
                 deleted["edge_crawls"] += int(c_ec.rowcount or 0)
             conn.commit()
         return deleted
+
+    # ---------------- Password Reset, Weekly ROI Digest & Activation Funnel ----------------
+
+    def create_password_reset_token(
+        self,
+        user_id: str,
+        raw_token: str,
+        ttl_minutes: int = 30,
+    ) -> datetime:
+        token_hash = sha256_hex(raw_token)
+        expires_at = datetime.now(timezone.utc) + timedelta(minutes=max(5, int(ttl_minutes)))
+        with self.pool.connection() as conn:
+            conn.execute(
+                "UPDATE password_reset_tokens SET used_at = NOW() WHERE user_id = %s::uuid AND used_at IS NULL",
+                (user_id,),
+            )
+            conn.execute(
+                """
+                INSERT INTO password_reset_tokens (user_id, token_hash, expires_at)
+                VALUES (%s::uuid, %s, %s)
+                """,
+                (user_id, token_hash, expires_at),
+            )
+            conn.commit()
+        return expires_at
+
+    def consume_password_reset_token(
+        self,
+        raw_token: str,
+        new_password_hash: str,
+    ) -> dict[str, Any] | None:
+        token_hash = sha256_hex(raw_token)
+        with self.pool.connection() as conn:
+            token_row = conn.execute(
+                """
+                UPDATE password_reset_tokens
+                SET used_at = NOW()
+                WHERE token_hash = %s
+                  AND used_at IS NULL
+                  AND expires_at > NOW()
+                RETURNING id::text AS id, user_id::text AS user_id
+                """,
+                (token_hash,),
+            ).fetchone()
+            if not token_row:
+                conn.rollback()
+                return None
+            user_row = conn.execute(
+                """
+                UPDATE users
+                SET password_hash = %s
+                WHERE id = %s::uuid
+                RETURNING id::text AS id, email, name, avatar_url, plan, role,
+                          COALESCE(weekly_digest_enabled, TRUE) AS weekly_digest_enabled
+                """,
+                (new_password_hash, token_row["user_id"]),
+            ).fetchone()
+            conn.execute(
+                "UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = %s::uuid AND revoked_at IS NULL",
+                (token_row["user_id"],),
+            )
+            conn.commit()
+        return user_row
+
+    def set_user_weekly_digest(self, user_id: str, enabled: bool) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                UPDATE users
+                SET weekly_digest_enabled = %s
+                WHERE id = %s::uuid
+                RETURNING id::text AS id, email, name, avatar_url, plan, role,
+                          COALESCE(weekly_digest_enabled, TRUE) AS weekly_digest_enabled
+                """,
+                (bool(enabled), user_id),
+            ).fetchone()
+            conn.commit()
+        return row
+
+    def list_users_for_weekly_digest(self) -> list[dict[str, Any]]:
+        with self.pool.connection() as conn:
+            return conn.execute(
+                """
+                SELECT u.id::text AS id, u.email, u.name, u.plan, u.role
+                FROM users u
+                WHERE COALESCE(u.weekly_digest_enabled, TRUE) = TRUE
+                  AND EXISTS (
+                      SELECT 1 FROM sites s
+                      WHERE s.owner_user_id = u.id AND s.status = 'active'
+                  )
+                ORDER BY u.created_at ASC
+                """
+            ).fetchall()
+
+    def get_weekly_roi_digest_for_user(
+        self,
+        user_id: str,
+        period: str = "7d",
+    ) -> dict[str, Any]:
+        portfolio = self.get_portfolio_overview(user_id, period=period)
+        sites = list(portfolio.get("sites") or [])
+        site_ids = [str(s["site_id"]) for s in sites if s.get("site_id")]
+
+        rev_map: dict[str, float] = {}
+        if site_ids:
+            start, end, _, _, _ = resolve_period(period)
+            with self.pool.connection() as conn:
+                pay_rows = conn.execute(
+                    """
+                    SELECT site_id,
+                           COUNT(*)::int AS payments_count,
+                           COALESCE(SUM(amount_usd), 0)::float AS net_usd
+                    FROM revenue_payments
+                    WHERE site_id = ANY(%s) AND occurred_at >= %s AND occurred_at <= %s
+                    GROUP BY site_id
+                    """,
+                    (site_ids, start, end),
+                ).fetchall()
+                ev_rev_rows = conn.execute(
+                    """
+                    SELECT site_id,
+                           COALESCE(SUM(revenue_usd), 0)::float AS event_rev_usd
+                    FROM events
+                    WHERE site_id = ANY(%s) AND ts >= %s AND ts <= %s AND verdict = 'clean'
+                    GROUP BY site_id
+                    """,
+                    (site_ids, start, end),
+                ).fetchall()
+            pay_by_site = {r["site_id"]: r for r in pay_rows}
+            ev_by_site = {r["site_id"]: float(r.get("event_rev_usd") or 0.0) for r in ev_rev_rows}
+            for sid in site_ids:
+                prow = pay_by_site.get(sid) or {}
+                if int(prow.get("payments_count") or 0) > 0:
+                    rev_map[sid] = round(float(prow.get("net_usd") or 0.0), 2)
+                else:
+                    rev_map[sid] = round(ev_by_site.get(sid, 0.0), 2)
+
+        digest_sites: list[dict[str, Any]] = []
+        total_blocked = 0
+        total_ai_crawls = 0
+        total_clean_uv = 0
+        total_rev = 0.0
+        total_open_tasks = 0
+
+        for s in sites:
+            sid = str(s["site_id"])
+            blocked_bots = int(s.get("bot_pv") or 0) + int(s.get("suspect_pv") or 0)
+            ai_crawls = int(s.get("edge_ai_crawls") or 0)
+            clean_uv = int(s.get("clean_uv") or 0)
+            rev_usd = round(rev_map.get(sid, 0.0), 2)
+            open_tasks = int(s.get("open_tasks_count") or 0)
+            total_blocked += blocked_bots
+            total_ai_crawls += ai_crawls
+            total_clean_uv += clean_uv
+            total_rev += rev_usd
+            total_open_tasks += open_tasks
+
+            top_task = (
+                {
+                    "title": s.get("top_task_title"),
+                    "target_path": s.get("top_task_path"),
+                }
+                if s.get("top_task_title")
+                else None
+            )
+            digest_sites.append(
+                {
+                    "site_id": sid,
+                    "name": s.get("name") or sid,
+                    "domains": list(s.get("domains") or []),
+                    "clean_uv": clean_uv,
+                    "blocked_bots": blocked_bots,
+                    "edge_ai_crawls": ai_crawls,
+                    "purity_pct": float(s.get("purity_pct") or 100.0),
+                    "verified_revenue_usd": rev_usd,
+                    "open_tasks_count": open_tasks,
+                    "p0_tasks_count": int(s.get("p0_tasks_count") or 0),
+                    "top_task": top_task,
+                }
+            )
+
+        digest_sites.sort(
+            key=lambda item: (item["blocked_bots"] + item["clean_uv"] + item["edge_ai_crawls"]),
+            reverse=True,
+        )
+        return {
+            "period": period,
+            "generated_at": datetime.now(timezone.utc).isoformat(),
+            "totals": {
+                "sites_count": len(digest_sites),
+                "clean_uv": total_clean_uv,
+                "blocked_bots": total_blocked,
+                "edge_ai_crawls": total_ai_crawls,
+                "verified_revenue_usd": round(total_rev, 2),
+                "open_tasks_count": total_open_tasks,
+            },
+            "sites": digest_sites,
+        }
+
+    def record_account_lifecycle_event(
+        self,
+        *,
+        user_id: str,
+        event_name: str,
+        site_id: str | None = None,
+        is_internal: bool = False,
+        meta: dict[str, Any] | None = None,
+        dedupe_per_user: bool = False,
+        dedupe_per_site: bool = False,
+    ) -> bool:
+        clean_evt = str(event_name or "").strip().lower()[:64]
+        if not user_id or not clean_evt:
+            return False
+        payload_json = json.dumps(meta or {}, ensure_ascii=False)
+        with self.pool.connection() as conn:
+            if dedupe_per_site and site_id:
+                exists = conn.execute(
+                    """
+                    SELECT 1 FROM account_lifecycle_events
+                    WHERE user_id = %s::uuid AND site_id = %s AND event_name = %s
+                    LIMIT 1
+                    """,
+                    (user_id, site_id, clean_evt),
+                ).fetchone()
+                if exists:
+                    return False
+            elif dedupe_per_user:
+                exists = conn.execute(
+                    """
+                    SELECT 1 FROM account_lifecycle_events
+                    WHERE user_id = %s::uuid AND event_name = %s
+                    LIMIT 1
+                    """,
+                    (user_id, clean_evt),
+                ).fetchone()
+                if exists:
+                    return False
+            conn.execute(
+                """
+                INSERT INTO account_lifecycle_events (user_id, site_id, event_name, is_internal, meta)
+                VALUES (%s::uuid, %s, %s, %s, %s::jsonb)
+                """,
+                (user_id, site_id, clean_evt, bool(is_internal), payload_json),
+            )
+            conn.commit()
+        return True
+
+    def get_external_activation_funnel(
+        self,
+        days: int = 30,
+        include_internal: bool = False,
+    ) -> dict[str, Any]:
+        window_days = max(1, min(365, int(days)))
+        stages = [
+            ("signup_completed", "Signup completed"),
+            ("site_created", "Site created"),
+            ("first_verified_beacon", "First verified /t/in beacon"),
+            ("first_action_taken", "First Growth/Copilot action"),
+            ("subscription_activated", "Subscription activated"),
+        ]
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                SELECT event_name, COUNT(DISTINCT user_id)::int AS users_count
+                FROM account_lifecycle_events
+                WHERE created_at >= NOW() - make_interval(days => %s)
+                  AND (NOT is_internal OR %s)
+                GROUP BY event_name
+                """,
+                (window_days, bool(include_internal)),
+            ).fetchall()
+            internal_row = conn.execute(
+                """
+                SELECT COUNT(DISTINCT user_id)::int AS internal_users
+                FROM account_lifecycle_events
+                WHERE created_at >= NOW() - make_interval(days => %s)
+                  AND is_internal = TRUE
+                """,
+                (window_days,),
+            ).fetchone() or {}
+        counts = {r["event_name"]: int(r.get("users_count") or 0) for r in rows}
+        top_count = counts.get("signup_completed", 0)
+        funnel_rows: list[dict[str, Any]] = []
+        prev_count: int | None = None
+        for key, label in stages:
+            cnt = counts.get(key, 0)
+            pct_from_top = round((cnt / top_count) * 100.0, 1) if top_count > 0 else 0.0
+            pct_from_prev = (
+                round((cnt / prev_count) * 100.0, 1)
+                if prev_count is not None and prev_count > 0
+                else (100.0 if prev_count is None and cnt > 0 else 0.0)
+            )
+            funnel_rows.append(
+                {
+                    "stage": key,
+                    "label": label,
+                    "users": cnt,
+                    "pct_of_signups": pct_from_top,
+                    "step_conversion_pct": pct_from_prev,
+                }
+            )
+            prev_count = cnt
+        return {
+            "days": window_days,
+            "external_only": not bool(include_internal),
+            "internal_excluded_users": int(internal_row.get("internal_users") or 0),
+            "stages": funnel_rows,
+        }

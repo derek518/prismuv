@@ -12,10 +12,12 @@ interface ProvidersResponse {
   google_oauth: boolean;
   admin_login: boolean;
   email_signup?: boolean;
+  email_reset_enabled?: boolean;
+  email_provider?: string;
   google_redirect_uri?: string;
 }
 
-type AuthMode = 'signin' | 'signup';
+type AuthMode = 'signin' | 'signup' | 'forgot';
 
 function GoogleLogoIcon() {
   return (
@@ -54,6 +56,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [err, setErr] = useState('');
+  const [resetNotice, setResetNotice] = useState('');
   const [showGoogleGuide, setShowGoogleGuide] = useState(false);
   const [copiedCallback, setCopiedCallback] = useState(false);
   const [nextPath, setNextPath] = useState('/app');
@@ -68,6 +71,8 @@ export default function LoginPage() {
       if (qs.get('mode') === 'signup') {
         setAuthMode('signup');
         setEmail('');
+      } else if (qs.get('mode') === 'forgot') {
+        setAuthMode('forgot');
       }
       const nextQ = (qs.get('next') || '').trim();
       if (nextQ.startsWith('/app') && !nextQ.includes('//')) {
@@ -94,6 +99,7 @@ export default function LoginPage() {
   const switchMode = (nextMode: AuthMode) => {
     setAuthMode(nextMode);
     setErr('');
+    setResetNotice('');
   };
 
   const callbackUri = providers.google_redirect_uri || 'https://YOUR_DOMAIN/auth/google/callback';
@@ -107,6 +113,7 @@ export default function LoginPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErr('');
+    setResetNotice('');
     if (authMode === 'signup' && password.length < 8) {
       setErr(tr('Password must be at least 8 characters.', '注册密码长度至少需要 8 位字符。'));
       return;
@@ -114,6 +121,17 @@ export default function LoginPage() {
 
     setLoading(true);
     try {
+      if (authMode === 'forgot') {
+        const res = await apiFetch<{ ok: boolean; email_enabled?: boolean; message: string }>(
+          '/auth/password-reset/request',
+          {
+            method: 'POST',
+            body: JSON.stringify({ email }),
+          }
+        );
+        setResetNotice(res.message);
+        return;
+      }
       if (authMode === 'signup') {
         await apiFetch('/auth/register', {
           method: 'POST',
@@ -135,6 +153,8 @@ export default function LoginPage() {
       setErr(
         e instanceof Error
           ? e.message
+          : authMode === 'forgot'
+          ? tr('Could not send reset link', '重置链接发送失败')
           : authMode === 'signup'
           ? tr('Sign up failed', '注册失败')
           : tr('Sign in failed', '登录失败')
@@ -215,11 +235,15 @@ export default function LoginPage() {
             <h1 className="font-display text-[1.6rem] font-bold text-white">
               {authMode === 'signup'
                 ? tr('Create your PrismUV Account', '免费创建 PrismUV 观测台账户')
+                : authMode === 'forgot'
+                ? tr('Reset your password', '找回并重置密码')
                 : tr('Sign in to PrismUV', '登录 PrismUV 观测台')}
             </h1>
             <p className="mt-1.5 text-[13.5px] text-[var(--ink-secondary)]">
               {authMode === 'signup'
                 ? tr('Launch your own site telemetry & Fail-Open AdGuard workspace.', '立即开通个人或矩阵站点监测与 Fail-Open AdSense 护盾。')
+                : authMode === 'forgot'
+                ? tr('Enter your account email and we will send a 30-minute single-use password reset link.', '输入账号邮箱后，我们将发送 30 分钟内有效的单次安全重置链接。')
                 : tr('Use Google OAuth or your email credentials to access the Observatory.', '使用 Google 账号一键登录或邮箱密码进入控制台。')}
             </p>
 
@@ -323,6 +347,12 @@ export default function LoginPage() {
                 </div>
               )}
 
+              {resetNotice && (
+                <div className="rounded-md border border-emerald-500/40 bg-[var(--spec-human-soft)] px-3.5 py-2.5 text-[13px] text-[var(--spec-human)]">
+                  {resetNotice}
+                </div>
+              )}
+
               {authMode === 'signup' && (
                 <div>
                   <label htmlFor="signup-name" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
@@ -354,23 +384,40 @@ export default function LoginPage() {
                 />
               </div>
 
-              <div>
-                <label htmlFor="login-password" className="mb-1.5 block text-[13px] font-medium text-[var(--ink-secondary)]">
-                  {tr('Password', '密码')}
-                </label>
-                <input
-                  id="login-password"
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={authMode === 'signup' ? tr('At least 8 characters', '至少 8 位密码字符') : '••••••••••••'}
-                  className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--spec-human)]"
-                />
-              </div>
+              {authMode !== 'forgot' && (
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label htmlFor="login-password" className="block text-[13px] font-medium text-[var(--ink-secondary)]">
+                      {tr('Password', '密码')}
+                    </label>
+                    {authMode === 'signin' && (
+                      <button
+                        type="button"
+                        onClick={() => switchMode('forgot')}
+                        className="text-[12px] font-medium text-[#38BDF8] hover:underline"
+                      >
+                        {tr('Forgot password?', '忘记密码？')}
+                      </button>
+                    )}
+                  </div>
+                  <input
+                    id="login-password"
+                    type="password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={authMode === 'signup' ? tr('At least 8 characters', '至少 8 位密码字符') : '••••••••••••'}
+                    className="min-h-[44px] w-full rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2 text-[14px] text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] outline-none focus:border-[var(--spec-human)]"
+                  />
+                </div>
+              )}
 
               <button type="submit" disabled={loading} className="btn-primary min-h-[44px] w-full py-2.5">
-                {authMode === 'signup'
+                {authMode === 'forgot'
+                  ? loading
+                    ? tr('Sending Reset Link...', '发送重置邮件中...')
+                    : tr('Send Password Reset Link', '发送安全重置链接')
+                  : authMode === 'signup'
                   ? loading
                     ? tr('Creating Account...', '创建账号中...')
                     : tr('Create Free Account', '免费创建账户')
@@ -379,6 +426,18 @@ export default function LoginPage() {
                   : tr('Enter Observatory', '进入观测台')}
                 <ArrowRight className="h-4 w-4" />
               </button>
+
+              {authMode === 'forgot' && (
+                <div className="text-center">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('signin')}
+                    className="text-[13px] font-medium text-[#A9C3CA] hover:text-white hover:underline"
+                  >
+                    {tr('← Back to Sign In', '← 返回账号登录')}
+                  </button>
+                </div>
+              )}
 
               <p className="pt-1 text-center text-[12px] text-[var(--ink-muted)]">
                 {tr('By continuing, you agree to our ', '继续登录或注册即表示同意 ')}

@@ -69,6 +69,6 @@ export function middleware(request: NextRequest, event: NextFetchEvent) {
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon\\.|manifest\\.webmanifest|press/|app(?:/|$)|login(?:/|$)|auth(?:/|$)|v1/|t/|s/|p/|f\\.js|prismuv\\.js|health|llms\\.txt|llms-full\\.txt|pricing\\.md|openapi\\.json|\\.well-known/|docs/(?:api|ai-integration|prismuv-skill)\\.md).*)',
+    '/((?!_next/static|_next/image|favicon\\.|manifest\\.webmanifest|press/|app(?:/|$)|login(?:/|$)|reset-password(?:/|$)|auth(?:/|$)|v1/|t/|s/|p/|f\\.js|prismuv\\.js|health|llms\\.txt|llms-full\\.txt|pricing\\.md|openapi\\.json|\\.well-known/|docs/(?:api|ai-integration|prismuv-skill)\\.md).*)',
   ],
 };

@@ -15,6 +15,11 @@ from prismuv_api.copilot import (
     synthesize_growth_recommendations,
 )
 from prismuv_api.db import PrismRepository
+from prismuv_api.mailer import (
+    format_weekly_roi_webhook_message,
+    render_weekly_roi_digest_email,
+    send_email,
+)
 from prismuv_api.plans import decrypt_secret
 from prismuv_api.search_providers import exchange_gsc_refresh_token, fetch_gsc_search_analytics, fetch_gsc_site_totals
 from prismuv_api.webhooks import dispatch_webhooks_for_event
@@ -229,6 +234,68 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
         logger.exception("Daily maintenance failed")
 
 
+def run_weekly_roi_digests(repo: PrismRepository, settings: Settings) -> dict[str, int]:
+    summary = {"users": 0, "emails_sent": 0, "webhooks_sent": 0}
+    list_fn = getattr(repo, "list_users_for_weekly_digest", None)
+    digest_fn = getattr(repo, "get_weekly_roi_digest_for_user", None)
+    if not callable(list_fn) or not callable(digest_fn):
+        return summary
+
+    try:
+        recipients = list_fn()
+    except Exception:
+        logger.exception("Failed loading weekly ROI digest subscribers")
+        return summary
+
+    for u in recipients:
+        uid = str(u.get("id") or "")
+        if not uid:
+            continue
+        summary["users"] += 1
+        try:
+            digest = digest_fn(uid, period="7d")
+            sites = digest.get("sites") or []
+            if not sites:
+                continue
+            if settings.email_enabled and u.get("email"):
+                subject, html_body, text_body = render_weekly_roi_digest_email(
+                    user_name=str(u.get("name") or ""),
+                    digest=digest,
+                    app_base_url=settings.public_base_url,
+                )
+                res = send_email(
+                    settings,
+                    to_email=str(u["email"]),
+                    subject=subject,
+                    html_body=html_body,
+                    text_body=text_body,
+                )
+                if res.get("sent"):
+                    summary["emails_sent"] += 1
+
+            top_site_id = str(sites[0].get("site_id") or "")
+            if top_site_id:
+                msg = format_weekly_roi_webhook_message(digest, settings.public_base_url)
+                sent_wh = dispatch_webhooks_for_event(
+                    repo,
+                    site_id=top_site_id,
+                    event_type="weekly_digest",
+                    message=msg,
+                    extra={"totals": digest.get("totals")},
+                )
+                summary["webhooks_sent"] += int(sent_wh or 0)
+        except Exception:
+            logger.exception("Weekly ROI digest dispatch failed for user=%s", uid)
+
+    logger.info(
+        "Weekly ROI digest completed: users=%s emails_sent=%s webhooks_sent=%s",
+        summary["users"],
+        summary["emails_sent"],
+        summary["webhooks_sent"],
+    )
+    return summary
+
+
 def create_scheduler(repo: PrismRepository, settings: Settings) -> BackgroundScheduler:
     sched = BackgroundScheduler(timezone="UTC")
     sched.add_job(
@@ -243,6 +310,13 @@ def create_scheduler(repo: PrismRepository, settings: Settings) -> BackgroundSch
         args=[repo, settings],
         trigger=CronTrigger(hour=3, minute=30, timezone="UTC"),
         id="prismuv_daily_ivt_sync",
+        replace_existing=True,
+    )
+    sched.add_job(
+        run_weekly_roi_digests,
+        args=[repo, settings],
+        trigger=CronTrigger(day_of_week="mon", hour=8, minute=0, timezone="UTC"),
+        id="prismuv_weekly_roi_digest",
         replace_existing=True,
     )
     return sched

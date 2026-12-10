@@ -15,12 +15,14 @@ from pydantic import BaseModel
 
 from prismuv_api.auth import (
     generate_session_token,
+    hash_password,
     sign_ephemeral_payload,
     verify_ephemeral_payload,
     verify_password,
 )
 from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
+from prismuv_api.mailer import render_password_reset_email, send_email
 from prismuv_api.plans import encrypt_secret
 from prismuv_api.search_providers import (
     GscApiError,
@@ -43,6 +45,43 @@ class RegisterRequest(BaseModel):
     email: str
     password: str
     name: str = ""
+
+
+class PasswordResetRequest(BaseModel):
+    email: str
+
+
+class PasswordResetConfirmRequest(BaseModel):
+    token: str
+    new_password: str
+
+
+def _public_user_dict(user: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "id": user["id"],
+        "email": user["email"],
+        "name": user["name"],
+        "avatar_url": user.get("avatar_url"),
+        "plan": user["plan"],
+        "role": user["role"],
+        "weekly_digest_enabled": bool(user.get("weekly_digest_enabled", True)),
+    }
+
+
+def _record_signup_best_effort(repo: PrismRepository, user: dict[str, Any], provider: str) -> None:
+    fn = getattr(repo, "record_account_lifecycle_event", None)
+    if not callable(fn):
+        return
+    try:
+        fn(
+            user_id=user["id"],
+            event_name="signup_completed",
+            is_internal=(user.get("role") == "admin"),
+            meta={"provider": provider},
+            dedupe_per_user=True,
+        )
+    except Exception:
+        pass
 
 
 def build_auth_dependencies(repo: PrismRepository, settings: Settings):
@@ -116,6 +155,8 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
             "google_oauth": settings.google_oauth_enabled,
             "admin_login": bool(settings.admin_password.strip()),
             "email_signup": True,
+            "email_reset_enabled": settings.email_enabled,
+            "email_provider": settings.email_provider,
             "google_redirect_uri": settings.effective_google_redirect_uri,
         }
 
@@ -316,6 +357,8 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
 
         raw_session, _ = generate_session_token()
         repo.create_user_session(user["id"], raw_session)
+        if not existing_user:
+            _record_signup_best_effort(repo, user, "google")
 
         target_next = _sanitize_next_path(ephem.get("next"))
         resp = RedirectResponse(url=target_next, status_code=302)
@@ -339,17 +382,9 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
 
         raw_session, _ = generate_session_token()
         repo.create_user_session(user["id"], raw_session)
+        _record_signup_best_effort(repo, user, "email")
         _set_session_cookie(response, raw_session)
-        return {
-            "user": {
-                "id": user["id"],
-                "email": user["email"],
-                "name": user["name"],
-                "avatar_url": user.get("avatar_url"),
-                "plan": user["plan"],
-                "role": user["role"],
-            }
-        }
+        return {"user": _public_user_dict(user)}
 
     @router.post("/login")
     def admin_login(body: LoginRequest, response: Response) -> dict[str, Any]:
@@ -361,16 +396,62 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
         raw_session, _ = generate_session_token()
         repo.create_user_session(user["id"], raw_session)
         _set_session_cookie(response, raw_session)
+        return {"user": _public_user_dict(user)}
+
+    @router.post("/password-reset/request")
+    def request_password_reset(body: PasswordResetRequest) -> dict[str, Any]:
+        clean_email = body.email.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", clean_email):
+            raise HTTPException(status_code=400, detail="Please enter a valid email address")
+
+        user = repo.get_user_by_email(clean_email)
+        if user and settings.email_enabled:
+            raw_token = secrets.token_urlsafe(32)
+            repo.create_password_reset_token(user["id"], raw_token, ttl_minutes=30)
+            reset_url = f"{settings.public_base_url.rstrip('/')}/reset-password?token={raw_token}"
+            subject, html_body, text_body = render_password_reset_email(
+                reset_url=reset_url,
+                user_name=str(user.get("name") or ""),
+                expires_minutes=30,
+            )
+            send_email(
+                settings,
+                to_email=user["email"],
+                subject=subject,
+                html_body=html_body,
+                text_body=text_body,
+            )
+
         return {
-            "user": {
-                "id": user["id"],
-                "email": user["email"],
-                "name": user["name"],
-                "avatar_url": user.get("avatar_url"),
-                "plan": user["plan"],
-                "role": user["role"],
-            }
+            "ok": True,
+            "email_enabled": settings.email_enabled,
+            "email_provider": settings.email_provider,
+            "message": (
+                "If an account exists for that email, we have sent a password reset link (valid for 30 minutes)."
+                if settings.email_enabled
+                else "Transactional email is not configured on this instance yet. Use Google Sign-In or ask the workspace admin to configure RESEND_API_KEY."
+            ),
         }
+
+    @router.post("/password-reset/confirm")
+    def confirm_password_reset(body: PasswordResetConfirmRequest, response: Response) -> dict[str, Any]:
+        raw_token = body.token.strip()
+        if len(raw_token) < 16:
+            raise HTTPException(status_code=400, detail="Invalid password reset token")
+        if len(body.new_password) < 8:
+            raise HTTPException(status_code=400, detail="Password must be at least 8 characters")
+        if len(body.new_password) > 128:
+            raise HTTPException(status_code=400, detail="Password must be 128 characters or fewer")
+
+        new_hash = hash_password(body.new_password)
+        user = repo.consume_password_reset_token(raw_token, new_hash)
+        if not user:
+            raise HTTPException(status_code=400, detail="This reset link is invalid or has expired")
+
+        raw_session, _ = generate_session_token()
+        repo.create_user_session(user["id"], raw_session)
+        _set_session_cookie(response, raw_session)
+        return {"ok": True, "user": _public_user_dict(user)}
 
     @router.post("/logout")
     def logout(response: Response, prismuv_session: str | None = Cookie(default=None)) -> dict[str, Any]:
@@ -383,29 +464,10 @@ def create_auth_router(repo: PrismRepository, settings: Settings, resolve_option
     def session_status(user: dict[str, Any] | None = Depends(resolve_optional_user)) -> dict[str, Any]:
         if not user:
             return {"authenticated": False, "user": None}
-        return {
-            "authenticated": True,
-            "user": {
-                "id": user["id"],
-                "email": user["email"],
-                "name": user["name"],
-                "avatar_url": user.get("avatar_url"),
-                "plan": user["plan"],
-                "role": user["role"],
-            },
-        }
+        return {"authenticated": True, "user": _public_user_dict(user)}
 
     @router.get("/me")
     def me(user: dict[str, Any] = Depends(require_user)) -> dict[str, Any]:
-        return {
-            "user": {
-                "id": user["id"],
-                "email": user["email"],
-                "name": user["name"],
-                "avatar_url": user.get("avatar_url"),
-                "plan": user["plan"],
-                "role": user["role"],
-            }
-        }
+        return {"user": _public_user_dict(user)}
 
     return router

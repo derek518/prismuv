@@ -31,6 +31,24 @@ _INGEST_CORS_HEADERS = {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
 }
+_SEEN_FIRST_BEACON_SITES: set[str] = set()
+
+
+def _record_first_beacon_sync(repo: PrismRepository, user_id: str, site_id: str, path: str) -> None:
+    fn = getattr(repo, "record_account_lifecycle_event", None)
+    if not callable(fn):
+        return
+    try:
+        fn(
+            user_id=user_id,
+            site_id=site_id,
+            event_name="first_verified_beacon",
+            is_internal=(site_id == "prismuv"),
+            meta={"path": path},
+            dedupe_per_site=True,
+        )
+    except Exception:
+        pass
 
 
 def _domain_matches(origin_or_ref: str | None, allowed_domains: list[str]) -> bool:
@@ -263,6 +281,17 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
                 "ts": now_ts,
             }
         )
+        if scored.verdict == "clean" and site_id not in _SEEN_FIRST_BEACON_SITES and site.get("owner_user_id"):
+            if len(_SEEN_FIRST_BEACON_SITES) > 10000:
+                _SEEN_FIRST_BEACON_SITES.clear()
+            _SEEN_FIRST_BEACON_SITES.add(site_id)
+            await asyncio.to_thread(
+                _record_first_beacon_sync,
+                repo,
+                str(site["owner_user_id"]),
+                site_id,
+                path,
+            )
         return Response(status_code=204, headers=_INGEST_CORS_HEADERS)
 
     @router.post("/t/v")

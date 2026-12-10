@@ -8,6 +8,7 @@ export interface UserProfile {
   avatar_url?: string | null;
   plan: string;
   role: string;
+  weekly_digest_enabled?: boolean;
 }
 
 export interface SiteConfig {
@@ -143,7 +144,21 @@ export interface SiteOverviewResponse {
   delta_avg_duration_pct?: number;
 }
 
+export interface DemoCopilotTask {
+  id: string;
+  priority: 'P0' | 'P1' | 'P2';
+  category: string;
+  target_path: string;
+  title: string;
+  summary: string;
+  expected_impact: string;
+  steps: string[];
+  copy_snippet: string;
+  status: 'open' | 'applied';
+}
+
 export interface DemoPayload {
+  period?: '24h' | '7d' | '30d' | string;
   site: {
     site_id: string;
     name: string;
@@ -157,13 +172,101 @@ export interface DemoPayload {
     crawler_pv: number;
     suspect_pv: number;
     bot_pv: number;
+    blocked_bots?: number;
     purity_pct: number;
     conversion_rate: number;
     edge_ai_crawls: number;
+    ai_ref_visits?: number;
+    verified_revenue_usd?: number;
+    rpv_usd?: number;
+    delta_uv_pct?: number;
+    delta_rev_pct?: number;
+    geo_score?: number;
     open_js_errors: number;
   };
   timeseries: TimeseriesBucket[];
   releases: ReleasePin[];
+  pages?: {
+    path: string;
+    clean_uv: number;
+    clean_pv: number;
+    bounce_rate: number;
+    avg_duration_ms: number;
+    conversion_rate: number;
+    rpv_usd: number;
+  }[];
+  breakdowns?: {
+    channels: { channel: string; clean_uv: number; conversion_rate: number; pct: number }[];
+    referrers: { source: string; clean_uv: number; conversions: number }[];
+    countries: GeoCountryRow[];
+    devices: { device: string; clean_uv: number; pct: number }[];
+  };
+  copilot_tasks?: DemoCopilotTask[];
+  gsc_queries?: {
+    query: string;
+    page: string;
+    clicks: number;
+    impressions: number;
+    ctr_pct: number;
+    position: number;
+    opportunity_tier: string;
+  }[];
+  ai_visibility?: {
+    crawlers: {
+      crawler: string;
+      category: string;
+      verified: boolean;
+      hits: number;
+      top_path: string;
+      status: string;
+    }[];
+    citations: {
+      prompt: string;
+      engine: string;
+      cited: boolean;
+      brand_mentioned: boolean;
+      rank: number | null;
+      competitor: string;
+    }[];
+  };
+  funnel?: {
+    step: string;
+    event: string;
+    visitors: number;
+    pct_of_top: number;
+    dropoff_pct: number;
+  }[];
+  revenue_by_source?: {
+    source: string;
+    provider: string;
+    clean_uv: number;
+    orders: number;
+    net_usd: number;
+    rpv_usd: number;
+  }[];
+  adguard_detail?: Record<
+    'shadow' | 'loose' | 'balanced' | 'strict',
+    {
+      label: string;
+      blocked_ivt: number;
+      monitored_ivt: number;
+      protected_impressions: number;
+      false_positive_pct: number;
+      est_adsense_saved_usd: number;
+    }
+  >;
+  live_stream?: {
+    id: string;
+    ts_label: string;
+    verdict: 'clean' | 'crawler' | 'suspect' | 'bot';
+    path: string;
+    country: string;
+    source: string;
+    crawler_name: string;
+    asn_org: string;
+    bot_score: number;
+    adguard_action: string;
+  }[];
   ai_crawlers: { crawler: string; category: string; hits: number; top_path: string }[];
   ai_referrals: { source: string; clean_uv: number; conversions: number; conversion_rate: number }[];
   js_errors: { release_tag: string; path: string; message: string; occurrences: number; status: string }[];
@@ -957,4 +1060,46 @@ export interface GrowthRefreshResponse {
   current_metrics: CopilotCurrentMetrics;
   last_refreshed_at?: string | null;
   auto_schedule_utc?: string;
+}
+
+export interface WeeklyDigestSiteItem {
+  site_id: string;
+  name: string;
+  domains: string[];
+  clean_uv: number;
+  blocked_bots: number;
+  edge_ai_crawls: number;
+  purity_pct: number;
+  verified_revenue_usd: number;
+  open_tasks_count: number;
+  p0_tasks_count: number;
+  top_task: {
+    title: string;
+    target_path?: string | null;
+  } | null;
+}
+
+export interface WeeklyDigestPayload {
+  period: string;
+  generated_at: string;
+  totals: {
+    sites_count: number;
+    clean_uv: number;
+    blocked_bots: number;
+    edge_ai_crawls: number;
+    verified_revenue_usd: number;
+    open_tasks_count: number;
+  };
+  sites: WeeklyDigestSiteItem[];
+}
+
+export interface WeeklyDigestPreviewResponse {
+  weekly_digest_enabled: boolean;
+  email_enabled: boolean;
+  email_provider: 'resend' | 'smtp' | 'none' | string;
+  recipient?: string | null;
+  subject: string;
+  text_preview: string;
+  webhook_message: string;
+  digest: WeeklyDigestPayload;
 }

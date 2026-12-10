@@ -72,6 +72,7 @@ export function PublicDarkShell({
 
   const navItems = [
     { href: '/', label: tr('Home', '首页') },
+    { href: '/demo', label: tr('Live Demo', '在线演示') },
     { href: '/geo-audit', label: tr('GEO Audit', 'GEO 体检') },
     { href: '/utm-builder', label: 'UTM Builder' },
     { href: '/og-preview', label: 'OG Preview' },
@@ -183,6 +184,7 @@ export function PublicDarkShell({
           </span>
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             <Link href="/" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Home', '首页')}</Link>
+            <Link href="/demo" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Live Demo', '在线演示')}</Link>
             <Link href="/geo-audit" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('GEO Audit', 'GEO 体检')}</Link>
             <Link href="/llms-txt-generator" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">llms.txt Generator</Link>
             <Link href="/robots-txt-ai-checker" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">robots.txt AI Checker</Link>
