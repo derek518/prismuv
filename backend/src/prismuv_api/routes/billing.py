@@ -11,6 +11,7 @@ from prismuv_api.config import Settings
 from prismuv_api.db import PrismRepository
 from prismuv_api.plans import (
     PLAN_LIMITS,
+    get_effective_plan_limits,
     get_plan_limits,
     verify_creem_signature,
     verify_stripe_signature,
@@ -125,6 +126,8 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
         has_portal = (billing_provider == "creem" and has_creem_cust and settings.creem_enabled) or (
             billing_provider == "stripe" and has_stripe_cust and settings.stripe_enabled
         ) or (has_creem_cust and settings.creem_enabled) or (has_stripe_cust and settings.stripe_enabled)
+        badge_count_fn = getattr(repo, "count_verified_badge_sites_for_user", None)
+        verified_badges = int(badge_count_fn(user["id"])) if callable(badge_count_fn) else 0
 
         return {
             "plan": plan,
@@ -145,7 +148,8 @@ def create_billing_router(repo: PrismRepository, settings: Settings, require_use
             },
             "active_providers": active_providers,
             "enforce_quotas": settings.enforce_plan_quotas,
-            "limits": get_plan_limits(plan),
+            "verified_badge_sites": verified_badges,
+            "limits": get_effective_plan_limits(plan, has_verified_badge=(verified_badges > 0)),
             "usage": usage,
             "plans": [PLAN_LIMITS["free"], PLAN_LIMITS["pro"], PLAN_LIMITS["enterprise"]],
         }

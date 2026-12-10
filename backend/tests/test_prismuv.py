@@ -235,6 +235,8 @@ class FakeRepo:
             "public_share_slug": kwargs.get("public_share_slug"),
             "public_share_enabled": bool(kwargs.get("public_share_enabled")),
             "primary_goal_event": kwargs.get("primary_goal_event", "tool_run_success"),
+            "badge_verified_at": None,
+            "badge_verified_url": "",
             "autosite_sync_enabled": bool(kwargs.get("autosite_sync_enabled")),
             "edge_secret": (kwargs.get("edge_secret") or "").strip() or f"pve_{secrets.token_hex(16)}",
             "status": "active",
@@ -244,6 +246,14 @@ class FakeRepo:
 
     def get_site(self, site_id: str) -> dict[str, Any] | None:
         return self.sites.get(site_id)
+
+    def update_site(self, site_id: str, patch: dict[str, Any]) -> dict[str, Any] | None:
+        s = self.sites.get(site_id)
+        if not s:
+            return None
+        for k, v in (patch or {}).items():
+            s[k] = v
+        return s
 
     def delete_site(self, site_id: str) -> bool:
         existed = self.sites.pop(site_id, None) is not None
@@ -290,8 +300,28 @@ class FakeRepo:
                     "public_share_slug": s["public_share_slug"],
                     "public_share_enabled": s["public_share_enabled"],
                     "primary_goal_event": s["primary_goal_event"],
+                    "badge_verified_at": s.get("badge_verified_at"),
+                    "badge_verified_url": s.get("badge_verified_url", ""),
                 }
         return None
+
+    def mark_site_badge_verified(self, site_id: str, verified_url: str) -> dict[str, Any] | None:
+        s = self.sites.get(site_id)
+        if not s:
+            return None
+        s["badge_verified_at"] = datetime.now(timezone.utc)
+        s["badge_verified_url"] = str(verified_url or "")[:300]
+        return s
+
+    def count_verified_badge_sites_for_user(self, user_id: str) -> int:
+        return sum(
+            1
+            for s in self.sites.values()
+            if s.get("owner_user_id") == user_id
+            and s.get("status", "active") == "active"
+            and bool(s.get("public_share_enabled"))
+            and s.get("badge_verified_at") is not None
+        )
 
     def rotate_site_edge_secret(self, site_id: str) -> dict[str, Any] | None:
         s = self.sites.get(site_id)
@@ -6941,6 +6971,165 @@ def test_wave0_password_reset_digest_funnel_and_multiperiod_demo(tmp_path: Path,
     digest_empty = real_repo.get_weekly_roi_digest_for_user("00000000-0000-0000-0000-000000000001", period="7d")
     assert digest_empty["period"] == "7d"
     assert digest_empty["totals"]["sites_count"] == 0
+
+
+def test_wave1_badge_quota_adsense_checker_and_bundles(tmp_path: Path, monkeypatch: Any) -> None:
+    import zipfile
+    import prismuv_api.adsense_checker as adsense_mod
+    import prismuv_api.routes.sites as sites_mod
+    from prismuv_api.routes.public_live import reset_public_audit_state
+
+    reset_public_audit_state()
+
+    sdk_file = tmp_path / "f.js"
+    sdk_file.write_text("console.log('prismuv');", encoding="utf-8")
+    schema_file = tmp_path / "schema.sql"
+    schema_file.write_text("-- schema", encoding="utf-8")
+    skill_file = tmp_path / "SKILL.md"
+    skill_file.write_text("# SKILL", encoding="utf-8")
+
+    repo = FakeRepo()
+    s_cfg = Settings(
+        prismuv_sdk_path=sdk_file,
+        prismuv_schema_path=schema_file,
+        prismuv_skill_path=skill_file,
+        public_base_url="https://prismuv.com",
+    )
+    app = create_app(settings=s_cfg, repo=repo, start_scheduler=False)
+
+    class _FakeResp:
+        def __init__(self, status_code: int, text: str, headers: dict[str, str] | None = None) -> None:
+            self.status_code = status_code
+            self.text = text
+            self.headers = headers or {"content-type": "text/html; charset=utf-8"}
+
+    with TestClient(app) as client:
+        # 1. Verified Human Badge endpoint + 3x Free Monthly Events Boost
+        assert client.get("/v1/public/verified-badge.svg?slug=nonexistent").status_code == 404
+        assert client.post("/auth/register", json={"email": "pub@example.com", "password": "PubPassword!9", "name": "Pub"}).status_code == 201
+        created = client.post(
+            "/v1/sites",
+            json={
+                "site_id": "pub-tools",
+                "name": "PubTools",
+                "domains": ["pubtools.example"],
+                "public_share_enabled": False,
+            },
+        )
+        assert created.status_code == 201
+
+        # Fails cleanly when public share disabled
+        assert client.post("/v1/sites/pub-tools/verify-badge").status_code == 400
+        # Enable public share -> SVG renders 200
+        patch_res = client.patch(
+            "/v1/sites/pub-tools",
+            json={"public_share_enabled": True, "public_share_slug": "pub-tools"},
+        )
+        assert patch_res.status_code == 200
+        svg_ok = client.get("/v1/public/verified-badge.svg?slug=pub-tools")
+        assert svg_ok.status_code == 200
+        assert "PrismUV Verified" in svg_ok.text
+        assert "% Human" in svg_ok.text
+
+        homepage_html = {"body": "<html><body>No badge yet</body></html>"}
+        monkeypatch.setattr(
+            sites_mod,
+            "safe_http_request",
+            lambda _m, _u, **_kw: _FakeResp(200, homepage_html["body"]),
+        )
+        # Missing badge -> verified False & quota remains 100k
+        v_miss = client.post("/v1/sites/pub-tools/verify-badge").json()
+        assert v_miss["verified"] is False
+        bil_before = client.get("/v1/billing/status").json()
+        assert bil_before["limits"]["monthly_events"] == 100_000
+        assert bil_before["limits"]["badge_quota_bonus_active"] is False
+
+        # Embed badge -> verified True & Free quota upgrades to 300k
+        homepage_html["body"] = (
+            '<html><footer><a href="https://prismuv.com/live/pub-tools">'
+            '<img src="https://prismuv.com/v1/public/verified-badge.svg?slug=pub-tools" /></a></footer></html>'
+        )
+        v_ok = client.post("/v1/sites/pub-tools/verify-badge").json()
+        assert v_ok["verified"] is True
+        assert v_ok["effective_free_monthly_events"] == 300_000
+        bil_after = client.get("/v1/billing/status").json()
+        assert bil_after["verified_badge_sites"] == 1
+        assert bil_after["limits"]["monthly_events"] == 300_000
+        assert bil_after["limits"]["badge_quota_bonus_active"] is True
+
+        # 2. Public AdSense IVT Readiness Probe (/v1/public/adsense-ivt-check)
+        import prismuv_api.routes.public_live as public_live_mod
+
+        assert client.post("/v1/public/adsense-ivt-check", json={"url": "http://127.0.0.1/"}).status_code == 400
+        monkeypatch.setattr(public_live_mod, "validate_public_http_url", lambda u, **_kw: u)
+
+        # Case A: Challenged behind Cloudflare + mismatched ca-pub + disallow Mediapartners
+        def _probe_bad(_m: str, url: str, headers: dict[str, str] | None = None, **_kw: Any):
+            ua = (headers or {}).get("User-Agent", "")
+            if url.endswith("/ads.txt"):
+                return _FakeResp(200, "google.com, pub-1111111111111111, DIRECT, f08c47fec0942fa0", {"content-type": "text/plain"})
+            if url.endswith("/robots.txt"):
+                return _FakeResp(200, "User-agent: Mediapartners-Google\nDisallow: /\n", {"content-type": "text/plain"})
+            if "Mediapartners-Google" in ua:
+                return _FakeResp(403, "<html><title>Just a moment...</title>/cdn-cgi/challenge-platform</html>", {"content-type": "text/html", "cf-mitigated": "challenge"})
+            return _FakeResp(
+                200,
+                '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-9999999999999999"></script>',
+                {"content-type": "text/html", "cf-ray": "abc-SJC", "server": "cloudflare"},
+            )
+
+        monkeypatch.setattr(adsense_mod, "safe_http_request", _probe_bad)
+        bad_res = client.post("/v1/public/adsense-ivt-check", json={"url": "https://bad-adsense.example/tool"})
+        assert bad_res.status_code == 200
+        bad_json = bad_res.json()
+        assert bad_json["cached"] is False
+        assert bad_json["mediapartners_probe"]["cf_challenged"] is True
+        assert bad_json["mediapartners_probe"]["accessible"] is False
+        assert bad_json["html_signals"]["pub_mismatch"] is True
+        assert bad_json["html_signals"]["behind_cloudflare"] is True
+        assert bad_json["readiness_score"] < 50
+
+        # Second call returns cached=True
+        bad_cached = client.post("/v1/public/adsense-ivt-check", json={"url": "https://bad-adsense.example/tool"}).json()
+        assert bad_cached["cached"] is True
+
+        # Case B: Healthy AdSense + PrismUV AdGuard configured
+        def _probe_good(_m: str, url: str, headers: dict[str, str] | None = None, **_kw: Any):
+            if url.endswith("/ads.txt"):
+                return _FakeResp(200, "google.com, pub-2222222222222222, DIRECT, f08c47fec0942fa0", {"content-type": "text/plain"})
+            if url.endswith("/robots.txt"):
+                return _FakeResp(200, "User-agent: *\nAllow: /\n", {"content-type": "text/plain"})
+            return _FakeResp(
+                200,
+                '<script defer src="https://prismuv.com/s/good/prismuv.js" data-adguard="balanced" data-adclient="ca-pub-2222222222222222"></script>',
+                {"content-type": "text/html"},
+            )
+
+        monkeypatch.setattr(adsense_mod, "safe_http_request", _probe_good)
+        good_json = client.post("/v1/public/adsense-ivt-check", json={"url": "https://good-adsense.example"}).json()
+        assert good_json["readiness_score"] >= 90
+        assert good_json["html_signals"]["prismuv_installed"] is True
+
+        # 3. /llms.txt Wave 1 discovery & byte ceiling check
+        llms_txt = client.get("/llms.txt").text
+        assert "https://prismuv.com/adsense-ivt-checker" in llms_txt
+        assert "https://prismuv.com/integrations/wordpress" in llms_txt
+        assert len(llms_txt.encode("utf-8")) <= 8192
+
+    # 4. Packaged downloadable ZIP bundles exist and contain valid manifests
+    dl_root = Path(__file__).resolve().parents[2] / "web" / "public" / "downloads"
+    wp_zip = dl_root / "prismuv-analytics-adguard.zip"
+    chrome_zip = dl_root / "prismuv-chrome-geo-checker.zip"
+    assert wp_zip.exists() and chrome_zip.exists()
+    with zipfile.ZipFile(wp_zip) as zf:
+        names = set(zf.namelist())
+        assert "prismuv-analytics-adguard/prismuv-analytics-adguard.php" in names
+        assert "prismuv-analytics-adguard/readme.txt" in names
+    with zipfile.ZipFile(chrome_zip) as zf:
+        names = set(zf.namelist())
+        assert "prismuv-chrome-geo-checker/manifest.json" in names
+        assert "prismuv-chrome-geo-checker/popup.js" in names
+        assert "prismuv-chrome-geo-checker/icons/icon128.png" in names
 
 
 

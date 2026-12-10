@@ -75,6 +75,26 @@ def get_plan_limits(plan: str | None) -> dict[str, Any]:
     return dict(PLAN_LIMITS.get(key, PLAN_LIMITS["free"]))
 
 
+FREE_BADGE_BONUS_EVENTS = 200_000
+
+
+def get_effective_plan_limits(
+    plan: str | None,
+    *,
+    has_verified_badge: bool = False,
+) -> dict[str, Any]:
+    key = (plan or "free").strip().lower()
+    limits = get_plan_limits(key)
+    if key == "free" and has_verified_badge:
+        limits["monthly_events"] = int(limits["monthly_events"]) + FREE_BADGE_BONUS_EVENTS
+        limits["badge_quota_bonus_active"] = True
+        limits["badge_bonus_events"] = FREE_BADGE_BONUS_EVENTS
+    else:
+        limits["badge_quota_bonus_active"] = False
+        limits["badge_bonus_events"] = 0
+    return limits
+
+
 def check_quota_or_402(
     user: dict[str, Any],
     settings: Settings,

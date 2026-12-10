@@ -678,3 +678,7 @@ CREATE INDEX IF NOT EXISTS idx_account_lifecycle_user_evt
 CREATE INDEX IF NOT EXISTS idx_account_lifecycle_internal_evt
     ON account_lifecycle_events(is_internal, event_name, created_at DESC);
 
+-- Wave 1: Verified Human Traffic Certificate & 3x Free Event Quota Bonus
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS badge_verified_at TIMESTAMPTZ;
+ALTER TABLE sites ADD COLUMN IF NOT EXISTS badge_verified_url TEXT NOT NULL DEFAULT '';
+

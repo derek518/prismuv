@@ -7,7 +7,7 @@ import re
 import secrets
 import time
 from typing import Any, Literal
-from urllib.parse import urljoin, urlparse
+from urllib.parse import quote, urljoin, urlparse
 
 import httpx
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
@@ -598,6 +598,65 @@ def create_sites_router(
     ) -> dict[str, Any]:
         require_site_access(site_id, user, write=False)
         return repo.verify_handshake(site_id)
+
+    @router.post("/sites/{site_id}/verify-badge")
+    def verify_site_badge(
+        site_id: str,
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        _require_write_token(user)
+        site = require_site_access(site_id, user, write=True)
+        slug = str(site.get("public_share_slug") or "").strip()
+        if not site.get("public_share_enabled") or not slug:
+            raise HTTPException(
+                status_code=400,
+                detail="Enable Public Share Board (/live/<slug>) before verifying your badge on your site.",
+            )
+        domains = list(site.get("domains") or [])
+        if not domains:
+            raise HTTPException(status_code=400, detail="Site has no configured domain to verify.")
+        target_url = f"https://{str(domains[0]).strip().removeprefix('https://').removeprefix('http://').rstrip('/')}/"
+        try:
+            resp = safe_http_request(
+                "GET",
+                target_url,
+                headers={"User-Agent": "PrismUV-Badge-Verifier/1.0 (+https://prismuv.com)"},
+                timeout=8.0,
+                max_redirects=3,
+            )
+            html = resp.text or ""
+        except HTTPException:
+            raise
+        except Exception as exc:
+            return {
+                "verified": False,
+                "checked_url": target_url,
+                "reason": f"Could not reach {target_url}: {exc}",
+            }
+
+        lower = html.lower()
+        slug_l = slug.lower()
+        slug_enc_l = quote(slug, safe="").lower()
+        matched = (
+            f"prismuv.com/live/{slug_l}" in lower
+            or f"prismuv.com/live/{slug_enc_l}" in lower
+            or f"verified-badge.svg?slug={slug_l}" in lower
+            or f"verified-badge.svg?slug={slug_enc_l}" in lower
+        )
+        if not matched:
+            return {
+                "verified": False,
+                "checked_url": target_url,
+                "reason": f"Could not find link to prismuv.com/live/{slug} or verified-badge.svg on {target_url}.",
+            }
+        updated = repo.mark_site_badge_verified(site_id, target_url)
+        return {
+            "verified": True,
+            "checked_url": target_url,
+            "bonus_monthly_events": 200_000,
+            "effective_free_monthly_events": 300_000,
+            "site": _sanitize_site_for_user(updated or site, user),
+        }
 
     @router.get("/sites/{site_id}/overview")
     def site_overview(

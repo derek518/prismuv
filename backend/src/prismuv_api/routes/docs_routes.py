@@ -119,6 +119,7 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 
 ## Free GEO & Analytics Tools (No Signup Required)
 - [Interactive Zero-Login Observatory Demo]({b}/demo)
+- [Free AdSense IVT, ads.txt & Mediapartners-Google Checker]({b}/adsense-ivt-checker)
 - [Live GEO Audit & llms.txt Checker]({b}/geo-audit)
 - [Full-Site llms.txt & llms-full.txt Generator]({b}/llms-txt-generator)
 - [AI Crawler robots.txt Checker (12 Bots)]({b}/robots-txt-ai-checker)
@@ -130,7 +131,9 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 
 ## Product Pillars, Comparisons & Engineering Playbooks
 - [AI Crawler & Search Bot Directory (/bots)]({b}/bots)
-- [Next.js & Cloudflare Workers Integration Guides (/integrations)]({b}/integrations)
+- [Next.js, Cloudflare Workers, WordPress Plugin & Chrome GEO Extension Guides (/integrations)]({b}/integrations)
+- [WordPress Official AdSense IVT & Analytics Plugin]({b}/integrations/wordpress)
+- [Chrome Live GEO & AI Bot Checker Extension]({b}/integrations/chrome-extension)
 - [Engineering Playbook Hub (/guides)]({b}/guides)
 - [ChatGPT Search & Perplexity GEO Playbook]({b}/guides/chatgpt-search-geo-playbook)
 - [llms.txt vs llms-full.txt Specification Guide]({b}/guides/llms-txt-specification-guide)
@@ -140,6 +143,8 @@ def create_docs_router(settings: Settings, repo: Any = None) -> APIRouter:
 - [Answer Engine Optimization Tool & AI Citation Tracker]({b}/answer-engine-optimization)
 - [Fail-Open AdSense IVT Shield & Bot Detection]({b}/adguard)
 - [Plausible, Umami & GA4 Same-Criteria Benchmark]({b}/vs/plausible)
+- [DataFast, Rybbit, ClickCease & Ahrefs Web Analytics Alternatives]({b}/vs/datafast)
+- [Peec AI, Otterly.AI & Profound AI Visibility Alternatives]({b}/vs/peec-ai)
 - [PVUV.ai Alternative Comparison]({b}/vs/pvuv-ai)
 - [Profound Alternative Comparison]({b}/vs/profound)
 - [Google Analytics 4 (GA4) Alternative Comparison]({b}/vs/ga4)

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Languages, ShieldCheck } from 'lucide-react';
+import { Check, Copy, Languages, ShieldCheck } from 'lucide-react';
 import { PrismMark } from '@/components/PrismMark';
 import { AnimatedNumber } from '@/components/AnimatedNumber';
 import { DualTrackPrismChart } from '@/components/DualTrackPrismChart';
@@ -36,6 +36,7 @@ export function LiveBoardClient({
   const [period, setPeriod] = useState<PeriodKey>('7d');
   const [board, setBoard] = useState<LiveBoardPayload | null>(initialBoard);
   const [err, setErr] = useState(initialBoard ? '' : '');
+  const [copiedEmbed, setCopiedEmbed] = useState('');
   const skippedInitialFetch = useRef(false);
 
   useEffect(() => {
@@ -219,6 +220,84 @@ export function LiveBoardClient({
               </div>
             </div>
           </>
+        )}
+
+        {/* Verified Human Traffic Certificate (Flippa / Acquire / Partner Due-Diligence Ready) */}
+        {board && (
+          <section className="panel space-y-4 border border-emerald-500/30 bg-[var(--bg-surface)] p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="min-w-0 space-y-1">
+                <div className="inline-flex items-center gap-1.5 font-mono text-[11.5px] font-semibold text-[var(--spec-human)]">
+                  <ShieldCheck className="h-4 w-4 shrink-0" />
+                  <span>{tr('Verified Human Traffic Certificate · Due-Diligence Proof', '真实人类流量核验证书 · Flippa / Acquire / 合作审计可用')}</span>
+                </div>
+                <h2 className="font-display text-[1.15rem] font-bold text-[var(--ink-primary)]">
+                  {tr(
+                    `Independent Bot-Free Purity Proof for ${titleName}`,
+                    `${titleName} 第三方可查真实人类占比证明`
+                  )}
+                </h2>
+                <p className="text-[13px] text-[var(--ink-secondary)]">
+                  {tr(
+                    'Zero Private Revenue Exposed · Independently filters headless scrapers & datacenter ASNs via PrismUV.',
+                    '严格隔离隐私收入与内部账单 · 由 PrismUV 自动剥离机房刷量与伪装脚本后实时签发。'
+                  )}
+                </p>
+              </div>
+              <div className="shrink-0">
+                <img
+                  src={`/v1/public/verified-badge.svg?slug=${encodeURIComponent(slug)}`}
+                  alt={`PrismUV Verified Human Traffic badge for ${titleName}`}
+                  width={236}
+                  height={24}
+                  className="h-6 w-auto"
+                />
+              </div>
+            </div>
+
+            <details className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5 text-[12.5px]">
+              <summary className="cursor-pointer font-semibold text-[var(--ink-primary)]">
+                {tr('Embed this Verified Certificate on Footer or README (unlocks +200K/mo free quota)', '复制验证徽章代码嵌入网站页脚或 GitHub README（免费档自动扩容至 30 万/月）')}
+              </summary>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                {(
+                  [
+                    [
+                      'html',
+                      'HTML Footer Embed',
+                      `<a href="https://prismuv.com/live/${slug}" target="_blank" rel="noopener"><img src="https://prismuv.com/v1/public/verified-badge.svg?slug=${slug}" alt="PrismUV Verified Human Traffic" height="24" /></a>`,
+                    ],
+                    [
+                      'md',
+                      'GitHub Markdown',
+                      `[![PrismUV Verified Human Traffic](https://prismuv.com/v1/public/verified-badge.svg?slug=${slug})](https://prismuv.com/live/${slug})`,
+                    ],
+                  ] as const
+                ).map(([kind, lbl, code]) => (
+                  <div key={kind} className="space-y-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-semibold text-[var(--ink-secondary)]">{lbl}</span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          navigator.clipboard?.writeText(code);
+                          setCopiedEmbed(kind);
+                          setTimeout(() => setCopiedEmbed(''), 1800);
+                        }}
+                        className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] px-2 py-0.5 text-[11px] font-semibold"
+                      >
+                        {copiedEmbed === kind ? <Check className="h-3 w-3 text-[var(--spec-human)]" /> : <Copy className="h-3 w-3" />}
+                        {copiedEmbed === kind ? tr('Copied', '已复制') : tr('Copy', '复制')}
+                      </button>
+                    </div>
+                    <pre tabIndex={0} className="overflow-x-auto font-mono text-[11px] text-[var(--ink-primary)]">
+                      {code}
+                    </pre>
+                  </div>
+                ))}
+              </div>
+            </details>
+          </section>
         )}
 
         {/* SSR Verifiable Methodology Block (guarantees clear headings, copy & machine transparency) */}

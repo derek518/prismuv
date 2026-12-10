@@ -9,6 +9,8 @@ export interface IntegrationGuideSpec {
   h1Title: string;
   executiveSummary: string;
   setupTime: string;
+  downloadUrl?: string;
+  downloadLabel?: string;
   capabilities: string[];
   steps: {
     title: string;
@@ -299,6 +301,110 @@ export default {
         qZh: '如果网页开启了 Cloudflare 边缘整页 HTML 缓存（`HIT`），Worker 中间件还能统计 AI 爬虫吗？',
         aEn: 'Yes—when the Cloudflare Worker runs in front of your asset/route pipeline before cache returns, `ctx.waitUntil()` captures every cache HIT sweep by `Googlebot`, `OAI-SearchBot`, and `ClaudeBot`.',
         aZh: '可以！Worker 运行在请求管线前端，即便页面直接命中缓存毫秒级返图，`ctx.waitUntil()` 仍可稳定记录每次爬虫抓取。',
+      },
+    ],
+  },
+  {
+    slug: 'wordpress',
+    frameworkName: 'WordPress',
+    badge: 'Official Plugin · AdSense & Cloudflare Safe',
+    metaTitle: 'WordPress Privacy Analytics & AdSense IVT Plugin (Cloudflare Safe)',
+    metaDescription:
+      'Replace crashing PHP click blockers on WordPress with PrismUV: Cloudflare CF-Connecting-IP safe, Mediapartners-Google protected, <4KB script, zero 503 IP-API failures.',
+    h1Title: 'WordPress Cookieless Analytics & Cloudflare-Safe AdSense IVT Protection Plugin',
+    executiveSummary:
+      'Install the lightweight official PrismUV WordPress plugin (`v1.0.0`) to track clean human visitors and AI search crawlers (`OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`) while fixing two common WordPress AdSense plugin failures: Cloudflare proxy shared-IP false bans and synchronous IP-API 503 crashes.',
+    setupTime: '2 minutes',
+    downloadUrl: '/downloads/prismuv-analytics-adguard.zip',
+    downloadLabel: 'Download prismuv-analytics-adguard.zip (v1.0.0 · WordPress 5.8+)',
+    capabilities: [
+      'Safely resolves Cloudflare CF-Connecting-IP / X-Forwarded-For without banning proxy IPs',
+      'Never performs blocking synchronous PHP API calls on page load (zero 503 server spikes)',
+      'Explicitly protects Mediapartners-Google and AdsBot-Google from suppression rules',
+      'Optional non-blocking shutdown AI crawler telemetry (/t/edge) for OAI-SearchBot & ClaudeBot',
+    ],
+    steps: [
+      {
+        title: '1. Upload prismuv-analytics-adguard.zip inside WordPress Admin',
+        detail:
+          'Download the official ZIP package, navigate to Plugins -> Add New -> Upload Plugin inside wp-admin, and click Activate.',
+        codeLabel: 'wp-admin -> Plugins -> Add New -> Upload Plugin',
+        code: `# Or install via WP-CLI once uploaded to your server:
+wp plugin install https://prismuv.com/downloads/prismuv-analytics-adguard.zip --activate`,
+      },
+      {
+        title: '2. Enter your free Site ID in Settings -> PrismUV',
+        detail:
+          'Create a free account and Site ID on PrismUV, paste the Site ID into Settings -> PrismUV, choose Balanced AdGuard mode (300ms Fail-Open), and optionally add your AdSense ca-pub ID.',
+        codeLabel: 'Resulting <head> output injected automatically on public pages',
+        code: `<script src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js" defer data-adguard="balanced"></script>`,
+      },
+    ],
+    pitfalls: [
+      'Avoid stacking old PHP IP-counter AdSense blockers behind Cloudflare proxy: reading REMOTE_ADDR makes every visitor appear from the same Cloudflare node IP and hides ads sitewide.',
+      'Exclude https://prismuv.com/s/*/prismuv.js and /_t/* from JS delay/combine plugins like WP Rocket Delay JS if you want pre-bid AdGuard checks running before AdSense initializes.',
+      'Keep Mediapartners-Google and AdsBot-Google allowed in Cloudflare WAF and /robots.txt—check both instantly using https://prismuv.com/adsense-ivt-checker .',
+    ],
+    verifyCommand: `curl -sI https://yourdomain.com/ | grep -i cf-ray && curl -s https://yourdomain.com/ | grep -o "prismuv.js"`,
+    faqs: [
+      {
+        qEn: 'How does PrismUV fix Cloudflare shared-IP false bans found in legacy AICP WordPress plugins?',
+        qZh: 'PrismUV 插件如何避免类似老牌 WP 防点击插件在 Cloudflare 下的全站误封？',
+        aEn: 'Instead of banning IP addresses in a local PHP transient based on `REMOTE_ADDR`, PrismUV resolves `CF-Connecting-IP` cleanly, scores WebDriver/honeypot/datacenter signals out-of-band, and enforces a 300ms Fail-Open check before ads render.',
+        aZh: 'PrismUV 优先安全读取 `CF-Connecting-IP`，不靠本地 PHP 计数器粗暴封 IP，而是结合前端真实交互特征与 300ms 超时放行机制保护正常用户展示广告。',
+      },
+      {
+        qEn: 'Will the WordPress plugin trigger PHP 503 timeouts when traffic spikes?',
+        qZh: '高并发访问时，插件会像同步调用免费 IP 接口一样把 WordPress 拖垮报 503 吗？',
+        aEn: 'No. Frontend telemetry runs strictly via async browser requests and optional AI crawler logging executes with `blocking: false` and a `0.4s` timeout after HTML flushes.',
+        aZh: '不会。前台追踪完全由浏览器异步延迟加载，可选的边缘爬虫上报也在响应结束后的非阻塞 `shutdown` 钩子以 `0.4s` 超时发出。',
+      },
+    ],
+  },
+  {
+    slug: 'chrome-extension',
+    frameworkName: 'Chrome Extension (GEO & AI Bot Checker)',
+    badge: 'Browser Companion · Manifest V3 Extension',
+    metaTitle: 'PrismUV Chrome Extension: Instant GEO & AI Crawler Audit',
+    metaDescription:
+      'Audit any live webpage from Chrome: inspect SSR words, JSON-LD Schema, /llms.txt, and OAI-SearchBot/ClaudeBot robots.txt rules in 1 click.',
+    h1Title: 'PrismUV Chrome Extension: Live GEO Readiness & AI Crawler Checker',
+    executiveSummary:
+      'Inspect SEO & AI answer-engine readiness on any active browser tab in one click. Built strictly on Manifest V3 with minimal `activeTab` permission—zero background browsing tracking.',
+    setupTime: '1 minute',
+    downloadUrl: '/downloads/prismuv-chrome-geo-checker.zip',
+    downloadLabel: 'Download prismuv-chrome-geo-checker.zip (Manifest V3)',
+    capabilities: [
+      'Inspects active DOM SSR word count, JSON-LD blocks, and og:image tags locally',
+      'Fetches live 100-pt GEO readiness score, /llms.txt status, and OAI-SearchBot/ClaudeBot access',
+      'Deep links directly into Full Sitemap GEO Audit and AdSense IVT Readiness Checker',
+    ],
+    steps: [
+      {
+        title: '1. Download & unpack the Manifest V3 Chrome bundle',
+        detail:
+          'Download prismuv-chrome-geo-checker.zip, unzip it locally, open chrome://extensions, toggle Developer mode ON, and click Load unpacked.',
+        codeLabel: 'chrome://extensions -> Load unpacked',
+        code: `unzip prismuv-chrome-geo-checker.zip -d prismuv-chrome-geo-checker`,
+      },
+      {
+        title: '2. Click the PrismUV icon on any landing page or competitor URL',
+        detail:
+          'View instant local DOM metrics alongside live /robots.txt AI permissions and /llms.txt availability, then jump to the full AdSense or Sitemap checker if gaps appear.',
+        codeLabel: 'Endpoint called on explicit popup click',
+        code: `POST https://prismuv.com/v1/public/geo-audit`,
+      },
+    ],
+    pitfalls: [
+      'Browser internal tabs (chrome://, about:blank) do not expose webpage DOMs; navigate to any public http/https URL before clicking.',
+    ],
+    verifyCommand: `curl -s https://prismuv.com/downloads/prismuv-chrome-geo-checker.zip -I`,
+    faqs: [
+      {
+        qEn: 'Does the Chrome extension track my browsing history in the background?',
+        qZh: '安装这个浏览器扩展会后台收集我的浏览记录吗？',
+        aEn: 'Never. It requests only `activeTab` + `scripting` on explicit icon click and sends zero URLs until you open the popup.',
+        aZh: '绝不会。扩展仅使用 `activeTab` 最小权限，只有在你主动点击扩展图标时才读取当前页面并进行一次检测。',
       },
     ],
   },

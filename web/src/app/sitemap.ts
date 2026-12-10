@@ -12,6 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/`, lastModified: now, changeFrequency: 'weekly', priority: 1.0 },
     { url: `${base}/demo`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/geo-audit`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },
+    { url: `${base}/adsense-ivt-checker`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },
     { url: `${base}/llms-txt-generator`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },
     { url: `${base}/robots-txt-ai-checker`, lastModified: now, changeFrequency: 'weekly', priority: 0.9 },
     { url: `${base}/schema-checker`, lastModified: now, changeFrequency: 'weekly', priority: 0.95 },

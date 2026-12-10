@@ -381,6 +381,7 @@ class PrismRepository:
                        COALESCE(autopilot_config, '{}'::jsonb) AS autopilot_config,
                        adclient,
                        public_share_slug, public_share_enabled, primary_goal_event,
+                       badge_verified_at, COALESCE(badge_verified_url, '') AS badge_verified_url,
                        autosite_sync_enabled, edge_secret, status, created_at
                 FROM sites
                 WHERE owner_user_id = %s::uuid AND status = 'active'
@@ -398,6 +399,7 @@ class PrismRepository:
                        COALESCE(autopilot_config, '{}'::jsonb) AS autopilot_config,
                        adclient,
                        public_share_slug, public_share_enabled, primary_goal_event,
+                       badge_verified_at, COALESCE(badge_verified_url, '') AS badge_verified_url,
                        autosite_sync_enabled, edge_secret, status, created_at
                 FROM sites
                 WHERE site_id = %s
@@ -410,7 +412,8 @@ class PrismRepository:
             return conn.execute(
                 """
                 SELECT site_id, name, domains, timezone, group_tag, adguard_mode,
-                       public_share_slug, public_share_enabled, primary_goal_event
+                       public_share_slug, public_share_enabled, primary_goal_event,
+                       badge_verified_at, COALESCE(badge_verified_url, '') AS badge_verified_url
                 FROM sites
                 WHERE public_share_slug = %s AND public_share_enabled = TRUE AND status = 'active'
                 """,
@@ -449,6 +452,7 @@ class PrismRepository:
                           COALESCE(autopilot_config, '{}'::jsonb) AS autopilot_config,
                           adclient,
                           public_share_slug, public_share_enabled, primary_goal_event,
+                          badge_verified_at, COALESCE(badge_verified_url, '') AS badge_verified_url,
                           autosite_sync_enabled, edge_secret, status, created_at
                 """,
                 (
@@ -511,6 +515,7 @@ class PrismRepository:
                           COALESCE(autopilot_config, '{{}}'::jsonb) AS autopilot_config,
                           adclient,
                           public_share_slug, public_share_enabled, primary_goal_event,
+                          badge_verified_at, COALESCE(badge_verified_url, '') AS badge_verified_url,
                           autosite_sync_enabled, edge_secret, status, created_at
                 """,
                 tuple(vals),
@@ -546,12 +551,48 @@ class PrismRepository:
                           COALESCE(autopilot_config, '{}'::jsonb) AS autopilot_config,
                           adclient,
                           public_share_slug, public_share_enabled, primary_goal_event,
+                          badge_verified_at, COALESCE(badge_verified_url, '') AS badge_verified_url,
                           autosite_sync_enabled, edge_secret, status, created_at
                 """,
                 (new_secret, site_id),
             ).fetchone()
             conn.commit()
         return row
+
+    def mark_site_badge_verified(self, site_id: str, verified_url: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                UPDATE sites
+                SET badge_verified_at = NOW(), badge_verified_url = %s
+                WHERE site_id = %s
+                RETURNING site_id, owner_user_id::text AS owner_user_id, name, domains, timezone,
+                          group_tag, adguard_mode, adguard_config,
+                          COALESCE(autopilot_config, '{}'::jsonb) AS autopilot_config,
+                          adclient,
+                          public_share_slug, public_share_enabled, primary_goal_event,
+                          badge_verified_at, COALESCE(badge_verified_url, '') AS badge_verified_url,
+                          autosite_sync_enabled, edge_secret, status, created_at
+                """,
+                (str(verified_url or "")[:300], site_id),
+            ).fetchone()
+            conn.commit()
+        return row
+
+    def count_verified_badge_sites_for_user(self, user_id: str) -> int:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                SELECT COUNT(*)::int AS c
+                FROM sites
+                WHERE owner_user_id = %s::uuid
+                  AND status = 'active'
+                  AND public_share_enabled = TRUE
+                  AND badge_verified_at IS NOT NULL
+                """,
+                (user_id,),
+            ).fetchone()
+        return int((row or {}).get("c") or 0)
 
     def delete_site(self, site_id: str) -> bool:
         orphan_tables = (

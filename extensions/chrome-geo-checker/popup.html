@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>PrismUV GEO &amp; AI Bot Checker</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="wrap">
+      <header class="hdr">
+        <div class="brand">
+          <span class="prism-bar"></span>
+          <span>PrismUV GEO Checker</span>
+        </div>
+        <span id="status-pill" class="pill">Auditing...</span>
+      </header>
+
+      <div id="url-box" class="url-box">Reading current tab...</div>
+
+      <section id="score-row" class="score-row" hidden>
+        <div class="score-card">
+          <div class="lbl">Live GEO Score</div>
+          <div id="geo-score" class="val">—</div>
+        </div>
+        <div class="score-card">
+          <div class="lbl">SSR Words (DOM)</div>
+          <div id="dom-words" class="val">—</div>
+        </div>
+      </section>
+
+      <section id="checks" class="checks" hidden>
+        <div class="row">
+          <span>llms.txt</span>
+          <strong id="chk-llms">—</strong>
+        </div>
+        <div class="row">
+          <span>OAI-SearchBot / ClaudeBot</span>
+          <strong id="chk-bots">—</strong>
+        </div>
+        <div class="row">
+          <span>JSON-LD Schema Blocks</span>
+          <strong id="chk-schema">—</strong>
+        </div>
+        <div class="row">
+          <span>Open Graph Image</span>
+          <strong id="chk-og">—</strong>
+        </div>
+      </section>
+
+      <div id="error-box" class="err" hidden></div>
+
+      <footer class="actions">
+        <a id="link-geo" href="https://prismuv.com/geo-audit" target="_blank" rel="noopener noreferrer" class="btn-primary">
+          Open Full Sitemap Audit →
+        </a>
+        <a id="link-adsense" href="https://prismuv.com/adsense-ivt-checker" target="_blank" rel="noopener noreferrer" class="btn-secondary">
+          AdSense &amp; IVT Check
+        </a>
+      </footer>
+    </main>
+    <script src="popup.js"></script>
+  </body>
+</html>

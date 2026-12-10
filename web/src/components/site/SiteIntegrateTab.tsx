@@ -61,6 +61,8 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
   const [showEdgeSecret, setShowEdgeSecret] = useState(false);
   const [rotatingSecret, setRotatingSecret] = useState(false);
   const [secretNotice, setSecretNotice] = useState('');
+  const [verifyingBadge, setVerifyingBadge] = useState(false);
+  const [badgeNotice, setBadgeNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
     setSiteName(site.name);
@@ -206,6 +208,43 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
       setSecretNotice(e instanceof Error ? e.message : tr('Rotate failed', '轮换失败'));
     } finally {
       setRotatingSecret(false);
+    }
+  };
+
+  const handleVerifyBadge = async () => {
+    setVerifyingBadge(true);
+    setBadgeNotice(null);
+    try {
+      const res = await apiFetch<{
+        verified: boolean;
+        checked_url?: string;
+        bonus_monthly_events?: number;
+        effective_free_monthly_events?: number;
+        reason?: string;
+        site?: SiteConfig;
+      }>(`/v1/sites/${encodeURIComponent(site.site_id)}/verify-badge`, { method: 'POST' });
+      if (res.verified) {
+        if (res.site) onSiteUpdated(res.site);
+        setBadgeNotice({
+          kind: 'ok',
+          text: tr(
+            `Badge verified on ${res.checked_url || 'homepage'}! Free monthly quota unlocked: 300,000 events/mo.`,
+            `已在 ${res.checked_url || '网站首页'} 检测到认证徽章！免费版每月事件额度已自动解锁为 300,000 条。`
+          ),
+        });
+      } else {
+        setBadgeNotice({
+          kind: 'err',
+          text: res.reason || tr('Badge snippet not detected on homepage yet.', '暂未在首页检测到徽章链接，请先部署后再核验。'),
+        });
+      }
+    } catch (e: unknown) {
+      setBadgeNotice({
+        kind: 'err',
+        text: e instanceof Error ? e.message : tr('Badge verification failed', '徽章核验失败'),
+      });
+    } finally {
+      setVerifyingBadge(false);
     }
   };
 
@@ -587,6 +626,111 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
             )}
           </form>
         </div>
+      </div>
+
+      {/* 2.5 Verified Human Certificate & 3x Quota PLG Flywheel */}
+      <div className="panel space-y-4 border border-emerald-500/30 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
+          <div>
+            <h3 className="text-[15.5px] font-semibold">
+              {tr(
+                'Verified Human Traffic Badge · Unlock 3× Free Monthly Events (100K → 300K)',
+                '挂载「真实人类流量核验徽章」· 免费版月额度立升 3 倍（10 万 → 30 万条）'
+              )}
+            </h3>
+            <p className="text-[12.5px] text-[var(--ink-secondary)]">
+              {tr(
+                'Enable Public Share Board above, embed the live SVG badge on your footer or README, and click Verify to claim +200K/mo events automatically.',
+                '上方开启公开看板 (/live) 并把认证徽章嵌入网站页脚或 GitHub README 后点击一键核验，立即自动赠送每月 +20 万事件额度。'
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center gap-2.5">
+            {site.badge_verified_at ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-[var(--spec-human-soft)] px-3 py-1 font-mono text-[11.5px] font-semibold text-[var(--spec-human)]">
+                <CheckCircle2 className="h-3.5 w-3.5" />
+                {tr('Badge Verified (+200K/mo)', '已核验解锁 (+20万/月)')}
+              </span>
+            ) : (
+              <span className="rounded-full bg-[var(--bg-inset)] px-3 py-1 font-mono text-[11.5px] text-[var(--ink-muted)]">
+                {tr('Not Verified Yet', '尚未核验徽章')}
+              </span>
+            )}
+            <button
+              type="button"
+              disabled={verifyingBadge || !site.public_share_enabled}
+              onClick={handleVerifyBadge}
+              className="btn-primary text-[12px]"
+            >
+              {verifyingBadge ? tr('Checking Homepage...', '核验首页中...') : tr('Verify Badge on Homepage', '一键核验并扩容')}
+            </button>
+          </div>
+        </div>
+
+        {badgeNotice && (
+          <div
+            className={`rounded-md border px-3 py-2 text-[12.5px] ${
+              badgeNotice.kind === 'ok'
+                ? 'border-emerald-500/40 bg-[var(--spec-human-soft)] text-[var(--spec-human)]'
+                : 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+            }`}
+          >
+            {badgeNotice.text}
+          </div>
+        )}
+
+        {(() => {
+          const slugSafe = (shareSlugInput || site.public_share_slug || site.site_id).trim();
+          const badgeImgUrl = `${origin}/v1/public/verified-badge.svg?slug=${encodeURIComponent(slugSafe)}`;
+          const badgePageUrl = `${origin}/live/${encodeURIComponent(slugSafe)}`;
+          const htmlSnippet = `<a href="${badgePageUrl}" target="_blank" rel="noopener"><img src="${badgeImgUrl}" alt="PrismUV Verified Human Traffic" height="24" /></a>`;
+          const mdSnippet = `[![PrismUV Verified Human Traffic](${badgeImgUrl})](${badgePageUrl})`;
+          return (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-3 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-3.5 py-2.5 text-[12px]">
+                <span className="font-semibold text-[var(--ink-secondary)]">{tr('Live SVG Preview:', '实时徽章预览：')}</span>
+                <img
+                  src={`/v1/public/verified-badge.svg?slug=${encodeURIComponent(slugSafe)}`}
+                  alt="PrismUV Verified Badge Preview"
+                  width={236}
+                  height={24}
+                  className="h-6 w-auto"
+                />
+                {!site.public_share_enabled && (
+                  <span className="text-amber-300">
+                    {tr('Enable & save Public Share Board above first.', '请先在上方勾选「启用公开审计看板 (/live)」并保存。')}
+                  </span>
+                )}
+              </div>
+
+              <div className="grid gap-3 md:grid-cols-2">
+                {(
+                  [
+                    ['badge-html', tr('Footer HTML Embed', '网站页脚 HTML 代码'), htmlSnippet],
+                    ['badge-md', tr('GitHub README Markdown', 'GitHub README Markdown'), mdSnippet],
+                  ] as const
+                ).map(([key, title, code]) => (
+                  <div key={key} className="space-y-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[12px] font-semibold text-[var(--ink-secondary)]">{title}</span>
+                      <button
+                        type="button"
+                        onClick={() => copy(key, code)}
+                        className="inline-flex items-center gap-1 rounded border border-[var(--border-hairline)] px-2 py-0.5 text-[11px] font-semibold"
+                      >
+                        {copied === key ? <Check className="h-3 w-3 text-[var(--spec-human)]" /> : <Copy className="h-3 w-3" />}
+                        {copied === key ? tr('Copied', '已复制') : tr('Copy', '复制')}
+                      </button>
+                    </div>
+                    <pre tabIndex={0} className="overflow-x-auto font-mono text-[11px] text-[var(--ink-primary)]">
+                      {code}
+                    </pre>
+                  </div>
+                ))}
+              </div>
+            </div>
+          );
+        })()}
       </div>
 
       {/* 3. CSV Exports & Danger Zone */}

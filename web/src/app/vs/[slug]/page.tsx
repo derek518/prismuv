@@ -54,7 +54,7 @@ export default async function VsComparisonPage({
     '@type': 'Article',
     headline: spec.h1Title,
     description: spec.metaDescription,
-    dateModified: '2026-12-06',
+    dateModified: '2026-12-10',
     datePublished: '2026-12-06',
     mainEntityOfPage: `${base}/vs/${spec.slug}`,
     author: { '@type': 'Organization', name: 'PrismUV' },

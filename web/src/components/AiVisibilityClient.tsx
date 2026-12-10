@@ -190,16 +190,30 @@ export function AiVisibilityClient({
           )}
         </h1>
 
-        <div className="panel border-l-4 border-l-[#22D3EE] p-6">
+        <div className="panel space-y-4 border-l-4 border-l-[#22D3EE] p-6">
           <h2 className="text-[14px] font-bold uppercase tracking-wider text-[#22D3EE]">
-            {tr('Answer-First Verdict: Why Crawl Telemetry + Citation Probes Beat Guessing', '核心结论：爬虫实况 + 引用探测 + 收入归因三合一')}
+            {tr('Answer-First Verdict: The Empirical 3-Signal GEO Triad', '核心结论：爬虫实况 + 引用探测 + 收入归因三合一')}
           </h2>
-          <p className="mt-2 max-w-[78ch] text-[15px] leading-relaxed text-[#CFE0E5]">
+          <p className="max-w-[78ch] text-[15px] leading-relaxed text-[#CFE0E5]">
             {tr(
-              'Most standalone AI visibility tools poll ChatGPT prompts in isolation — leaving you blind to whether OAI-SearchBot actually crawled your latest deploy or whether AI answers send paying customers. PrismUV unites an AI overview tracker, ChatGPT rank tracker, edge crawler analytics, and Creem/Stripe RPV attribution into one engineering console starting free at $0 or $19/mo Pro.',
-              '大多数单一 AI 可见性工具只能定期轮询几次问答截图，却看不到 OAI-SearchBot / ClaudeBot 是否抓取了你的新页面，也不知道 AI 引流到底带来了多少付费用户。PrismUV 把 AI 爬虫雷达、Google AI Overview 与 ChatGPT 联网引用追踪、以及支付网关净营收（RPV）合为一体，提供免费版与 $19/月 Pro 档。'
+              'Single AI answers are non-deterministic. Most standalone AI visibility tools poll synthetic ChatGPT prompts in isolation — leaving you blind to whether OAI-SearchBot actually crawled your deploy or whether citations convert. PrismUV grounds GEO in three deterministic signals: edge AI crawls (/t/edge), multi-engine citation stability, and Creem/Stripe Net RPV from $0 Free or $19/mo Pro.',
+              '单次大模型回答天生具有随机性，只靠轮询截图容易误判。PrismUV 把重点锚定在三条可实证的闭环指标上：① 边缘服务器 AI 爬虫实况（/t/edge）、② 多引擎持续稳定缺口、③ 来自 chatgpt.com / perplexity.ai 的真实人类净营收 RPV，提供免费版与 $19/月 Pro 档。'
             )}
           </p>
+          <div className="grid gap-3 pt-1 sm:grid-cols-3 text-[12.5px]">
+            <div className="rounded-lg border border-white/10 bg-black/25 p-3">
+              <div className="font-mono font-bold text-[#38BDF8]">1. Deterministic Edge Crawls</div>
+              <div className="mt-1 text-[#A9C3CA]">{tr('Verify OAI-SearchBot & ClaudeBot physically fetch your HTML and /llms.txt first.', '第一时间核实官方爬虫有没有实际来抓过页面。')}</div>
+            </div>
+            <div className="rounded-lg border border-white/10 bg-black/25 p-3">
+              <div className="font-mono font-bold text-white">2. Multi-Engine Citation Gaps</div>
+              <div className="mt-1 text-[#A9C3CA]">{tr('Detect persistent gaps across Google AIO & ChatGPT with 24h global cache.', '通过 24h 共享缓存过滤随机噪点，锁定稳定短板。')}</div>
+            </div>
+            <div className="rounded-lg border border-white/10 bg-black/25 p-3">
+              <div className="font-mono font-bold text-[#10F5A0]">3. Human Clicks &amp; Net RPV</div>
+              <div className="mt-1 text-[#A9C3CA]">{tr('Prove which AI citations actually drive tool runs and Stripe/Creem revenue.', '只用真实人类的下单和工具使用量核算投资回报。')}</div>
+            </div>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-3">

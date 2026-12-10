@@ -24,6 +24,8 @@ export interface SiteConfig {
   primary_goal_event: string;
   autosite_sync_enabled: boolean;
   edge_secret?: string;
+  badge_verified_at?: string | null;
+  badge_verified_url?: string;
   status: string;
   created_at?: string;
 }
@@ -682,6 +684,8 @@ export interface PlanTierInfo {
   daily_ai_usd_cap?: number;
   max_webhooks: number;
   retention_days: number;
+  badge_quota_bonus_active?: boolean;
+  badge_bonus_events?: number;
 }
 
 export interface BillingStatusResponse {
@@ -700,6 +704,7 @@ export interface BillingStatusResponse {
   available_plans?: { pro: boolean; enterprise: boolean };
   active_providers?: ('creem' | 'stripe')[];
   enforce_quotas: boolean;
+  verified_badge_sites?: number;
   limits: PlanTierInfo;
   usage: {
     sites: number;

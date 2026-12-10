@@ -534,6 +534,279 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
       },
     ],
   },
+  {
+    slug: 'datafast',
+    competitorName: 'DataFast',
+    metaTitle: 'DataFast Alternative (Verified Dec 2026): PrismUV vs DataFast',
+    metaDescription:
+      'Compare PrismUV vs DataFast (2026): verified Stripe/Creem Net RPV, 300ms Fail-Open AdSense IVT shield, AI crawler telemetry, GEO audits & self-hosted MIT.',
+    badge: 'Comparison · Revenue-First Indie & Publisher Analytics (Verified Dec 2026)',
+    h1Title: 'DataFast Alternative for Publishers & SaaS Builders: PrismUV vs. DataFast',
+    executiveVerdict:
+      'DataFast is a sharp founder-built analytics tool tailored toward attribution of social posts and marketing spend to Stripe revenue. Choose PrismUV when you also monetize with Google AdSense (Fail-Open IVT AdGuard), need edge AI crawler & ChatGPT Citation tracking, want WordPress proxy-safe protection, 36 MCP tools, Creem payouts, or free MIT self-hosting.',
+    whenCompetitorWins: [
+      'Your top priority is correlating daily X/social posting streaks directly with SaaS revenue growth in DataFast’s social workflow.',
+      'You run strictly paid SaaS products with zero display advertising (AdSense) and zero need for self-hosted data ownership.',
+    ],
+    whenPrismuvWins: [
+      'You operate content, utility tool, or hybrid SaaS sites needing pre-bid 300ms Fail-Open AdGuard blocking datacenter scrapers before AdSense fires.',
+      'You want signed webhooks for both Creem (Alipay-friendly for indie builders) and Stripe deducting refunds for true Net RPV by AI search engine.',
+      'You use Claude Code or Cursor and want 36 live MCP tools plus automated Sitemap GEO audits and WordPress/Cloudflare first-party proxies.',
+    ],
+    comparisonRows: [
+      ['Verification Date & License', 'Verified Dec 2026 · MIT Open-Core + $0 Free / $19 Pro', 'Verified Dec 2026 · Proprietary Cloud Only'],
+      ['AdSense Pre-Bid IVT Shield', 'Built-in 300ms Fail-Open `/t/v` + WordPress & Cloudflare safe', 'Not included'],
+      ['Payment Revenue (RPV)', 'Creem + Stripe signed webhooks (refund-adjusted Net USD)', 'Stripe & social marketing attribution'],
+      ['AI Edge Crawlers & GEO Radar', 'Logs OAI-SearchBot/ClaudeBot/PerplexityBot + 50-page GEO Audit', 'Referrer list only, no edge crawler log or GEO auditor'],
+      ['AI Coding Assistant Integration', '36 native MCP tools (`npx -y prismuv-mcp`)', 'Standard web dashboard only'],
+      ['World Map Hotkey & Public Proof', 'Press `M` on `/demo` or dashboard + Verified Human Certificate badge', 'Live map & revenue milestones'],
+    ],
+    deepSections: [
+      {
+        heading: 'Closing the AdSense + AI Search blind spot beyond Stripe attribution',
+        paragraphs: [
+          'Indie founders frequently launch free micro-tools and content clusters alongside SaaS subscriptions. Without separating datacenter scrapers before AdSense fires or measuring whether OAI-SearchBot actually indexes landing pages cleanly, revenue leaks silently.',
+          'PrismUV pairs clean RPV revenue attribution with a 3-layer IVT defense engine, official ASN crawler verification (catching Fake GPTBot imposters), and prioritized Weekly Growth Copilot tickets.',
+        ],
+      },
+    ],
+    migrationSnippetTitle: 'Add PrismUV (3.9 KB gzip) alongside DataFast with zero global namespace collision',
+    migrationSnippet: `<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js" data-adguard="balanced"></script>`,
+    faqs: [
+      {
+        qEn: 'Does PrismUV support both Stripe and Creem for Net RPV tracking?',
+        qZh: 'PrismUV 是否同时支持 Stripe 与 Creem 的实付营收与单访客产值 RPV 归因？',
+        aEn: 'Yes. Connect Stripe and/or Creem signed webhooks (`/t/pay`) to credit net revenue after refunds straight to SEO queries, ChatGPT referrals, and release tags.',
+        aZh: '是的，支持同时接入 Stripe 与 Creem 签名回调，并自动扣减退款后再归因到来源渠道与搜索词。',
+      },
+      {
+        qEn: 'Can I start free on PrismUV without entering a credit card?',
+        qZh: '能免绑卡免费开始用 PrismUV 吗？',
+        aEn: 'Yes. Cloud Free covers 3 sites and 100k events/month (automatically upgraded to 300k/month when you verify a public Human Traffic Certificate badge).',
+        aZh: '可以，免费云端套餐支持 3 个站点、每月 10 万事件（挂 Verified 徽章可扩容至 30 万/月），或全功能免费 MIT 自部署。',
+      },
+    ],
+  },
+  {
+    slug: 'rybbit',
+    competitorName: 'Rybbit',
+    metaTitle: 'Rybbit Analytics Alternative (Verified Dec 2026): PrismUV vs Rybbit',
+    metaDescription:
+      'Compare PrismUV vs Rybbit Analytics (2026): cookieless MIT web analytics plus AdSense pre-bid IVT defense, edge AI crawler telemetry & Net RPV.',
+    badge: 'Comparison · Modern Open-Source Analytics (Verified Dec 2026)',
+    h1Title: 'Rybbit Alternative: PrismUV vs. Rybbit Analytics Side-by-Side',
+    executiveVerdict:
+      'Rybbit stands out with rich visual session replay and product analytics ergonomics on an open-source codebase. Choose PrismUV when you prefer an ultra-lightweight 3.9 KB cookieless tag built for AdSense IVT protection, AI Search/GEO optimization, GSC rank action plans, and zero-bloat Postgres self-hosting.',
+    whenCompetitorWins: [
+      'You need visual session journeys, ClickHouse-style event exploration, and multi-step SaaS UI replays inside a product analytics workspace.',
+    ],
+    whenPrismuvWins: [
+      'You want a tiny 3.9 KB script that shields AdSense slots in 300ms without recording heavy DOM session replays.',
+      'You want Google Search Console queries fused directly with Creem/Stripe Net RPV and weekly prioritized P0/P1 Growth Copilot tasks.',
+      'You prefer single-database PostgreSQL 17 Docker deployment (lower RAM/CPU on a $5 VPS) plus full WordPress plugin support.',
+    ],
+    comparisonRows: [
+      ['Stack & Script Size', 'FastAPI + PG17 + Next.js · 3.9 KB gzip script', 'Next.js + ClickHouse/Postgres product analytics stack'],
+      ['AdSense IVT AdGuard', 'Pre-bid 300ms Fail-Open + Counterfactual simulator', 'Not included'],
+      ['GEO & AI Search Visibility', 'Edge `/t/edge` crawls, AIO/ChatGPT checks, llms.txt & Schema audits', 'Basic referrer tracking'],
+      ['Revenue Attribution', 'Signed Creem + Stripe Net USD RPV', 'Goal events without built-in AdSense shield'],
+      ['AI Coding Assistant MCP', '36 built-in REST/MCP tools (`prismuv-mcp`)', 'External/newer MCP wrappers'],
+    ],
+    deepSections: [
+      {
+        heading: 'Operational simplicity on small VPS nodes & tool portfolios',
+        paragraphs: [
+          'Running ClickHouse alongside Postgres increases memory footprint on entry-level VPS servers. PrismUV partitions monthly PostgreSQL 17 tables natively and bundles traffic purity, error tracking, GSC ranking, and AI visibility into one compact stack.',
+        ],
+      },
+    ],
+    migrationSnippetTitle: 'Drop-in 1-line install for WordPress, Next.js, or Cloudflare Workers',
+    migrationSnippet: `<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js" data-release="v1.0.0"></script>`,
+    faqs: [
+      {
+        qEn: 'Which is lighter to self-host on a single VPS: PrismUV or Rybbit?',
+        qZh: '在小型 VPS 上自部署，PrismUV 与 Rybbit 哪个资源占用更低？',
+        aEn: 'PrismUV runs on a single PostgreSQL 17 database with automatic monthly table partitioning and retention rules, avoiding separate columnar analytical engines.',
+        aZh: 'PrismUV 仅依赖单个 PostgreSQL 17 数据库配合按月分区与留存清理，内存开销小且运维极简单。',
+      },
+    ],
+  },
+  {
+    slug: 'peec-ai',
+    competitorName: 'Peec AI',
+    metaTitle: 'Peec AI Alternative (Verified Dec 2026): PrismUV vs Peec AI',
+    metaDescription:
+      'Compare PrismUV vs Peec AI (2026): combine Google AI Overview & ChatGPT citations with real edge AI crawler hits, human conversions & Creem/Stripe RPV.',
+    badge: 'Comparison · AI Search Visibility & GEO Execution (Verified Dec 2026)',
+    h1Title: 'Peec AI Alternative With Real Crawler Telemetry & Revenue Loop: PrismUV vs. Peec AI',
+    executiveVerdict:
+      'Peec AI provides polished multi-seat AI brand visibility reporting for marketing teams tracking ChatGPT and Perplexity answers. Choose PrismUV when you want the empirical full loop from $0 Free / $19 Pro: server-side OAI-SearchBot/ClaudeBot crawl verification, 50-page technical GEO fixes, actual human referral clicks, and verified USD revenue.',
+    whenCompetitorWins: [
+      'You are an agency or brand marketing team wanting unlimited team seats dedicated purely to executive brand-sentiment slides across LLMs.',
+    ],
+    whenPrismuvWins: [
+      'You want to verify whether AI bots physically crawled your pages (`/t/edge`) before paying for synthetic prompt checks.',
+      'You want non-probabilistic action items (robots.txt fixes, llms.txt generation, FAQPage JSON-LD, GSC #4–#15 strike-zone optimization) synced to Cursor via MCP.',
+      'You want full cookieless web analytics, AdSense IVT protection, and Stripe/Creem RPV in the exact same $19/mo Pro subscription.',
+    ],
+    comparisonRows: [
+      ['Verification Date & Pricing', 'Verified Dec 2026 · $0 Free / $19 Pro / $79 Network (or MIT Self-Host)', 'Verified Dec 2026 · Commercial SaaS tiers starting ~€89+/mo'],
+      ['Deterministic Edge AI Crawls', 'Yes — `/t/edge` + Official ASN check catches Fake GPTBot imposters', 'No server edge crawler telemetry'],
+      ['Technical GEO Execution', '100-pt GEO Audit, 50-page Sitemap sweep, llms.txt & Schema builders', 'Monitoring dashboard without site code-fix MCP tools'],
+      ['Human Traffic & AdSense Shield', 'Full <4KB analytics, Core Web Vitals & 300ms Fail-Open AdGuard', 'Not included'],
+      ['Verified Revenue (RPV)', 'Direct Creem & Stripe RPV from `chatgpt.com` / `perplexity.ai`', 'External analytics needed'],
+    ],
+    deepSections: [
+      {
+        heading: 'Overcoming single-prompt randomness with the Empirical GEO Triad',
+        paragraphs: [
+          'Because generative AI answers vary run-to-run, tracking synthetic prompts in isolation can mislead operators. PrismUV grounds GEO visibility in three verifiable anchors: real edge AI bot crawl frequency, stable multi-engine citation gaps, and verified human referrals converting into Creem or Stripe revenue.',
+        ],
+      },
+    ],
+    migrationSnippetTitle: 'Measure real ChatGPT & Perplexity human traffic alongside crawler monitoring',
+    migrationSnippet: `<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js"></script>`,
+    faqs: [
+      {
+        qEn: 'Why combine AI citation tracking with edge crawler telemetry and web analytics?',
+        qZh: '为什么不能只买 Peec AI 这类纯 AI 回答监控工具？',
+        aEn: 'Checking citations alone cannot tell you if Cloudflare WAF blocked OAI-SearchBot or whether AI referrals actually buy your product. PrismUV links crawl -> citation -> conversion in one tool.',
+        aZh: '只测问答截图看不到爬虫是否被防火墙拦截，也看不到 AI 带来的人类访客是否真的付费下单；PrismUV 把抓取、引用和净收入 RPV 全部串通。',
+      },
+    ],
+  },
+  {
+    slug: 'otterly',
+    competitorName: 'Otterly.AI',
+    metaTitle: 'Otterly.AI Alternative (Verified Dec 2026): PrismUV vs Otterly.AI',
+    metaDescription:
+      'Compare PrismUV vs Otterly.AI (2026): live AI citation monitor, Chrome GEO Checker extension, robots.txt/llms.txt tools & clean human RPV analytics.',
+    badge: 'Comparison · AI Search Monitoring & Chrome GEO Toolkit (Verified Dec 2026)',
+    h1Title: 'Otterly.AI Alternative for Indie & Technical SEOs: PrismUV vs. Otterly.AI',
+    executiveVerdict:
+      'Otterly.AI is a popular entry-point AI search tracker featuring GEO checklists and Chrome tooling. Choose PrismUV when you want an all-in-one open-core platform combining AI citation monitoring, free instant Chrome GEO extension, full cookieless analytics, 300ms AdSense protection, and 36 MCP coding tools.',
+    whenCompetitorWins: [
+      'You primarily need automated recurring prompt monitoring inside Semrush-aligned brand reporting workflows.',
+    ],
+    whenPrismuvWins: [
+      'You want free unlimited single-URL tools (/geo-audit, /llms-txt-generator, /adsense-ivt-checker) plus a free Manifest V3 Chrome GEO extension.',
+      'You want proof of actual edge crawler hits (`/t/edge`) and paid conversions coming back from ChatGPT and Perplexity.',
+      'You prefer paying $0 (Free/MIT Self-Host) or $19/mo Pro instead of prompt-only monitoring subscriptions.',
+    ],
+    comparisonRows: [
+      ['AI Overview & ChatGPT Tracking', 'Built-in with 24h cross-site global dedupe cache', 'Built-in scheduled prompt tracking'],
+      ['Chrome Extension & Free Tools', 'Free MV3 Chrome Extension + 8 public no-signup SEO/AdSense tools', 'GEO extension + gated workspace trials'],
+      ['Edge AI Bot ASN Verification', 'Detects OAI-SearchBot/ClaudeBot vs Fake GPTBot spoofs', 'Prompt output tracking only'],
+      ['Cookieless Human Web Analytics', 'Yes (<4KB SDK, GSC sync, funnels, Web Vitals)', 'Not included'],
+      ['MCP Automation', '36 tools updating code & generating assets directly', 'Not included'],
+    ],
+    deepSections: [
+      {
+        heading: 'Turn audit warnings into shipped code inside Cursor or Claude Code',
+        paragraphs: [
+          'Audits stall when teams receive PDF lists without implementation capacity. PrismUV connects prompt gaps and technical GEO misses straight to your coding assistant via `prismuv-mcp`.',
+        ],
+      },
+    ],
+    migrationSnippetTitle: 'Pair the free Chrome GEO Checker with live first-party telemetry',
+    migrationSnippet: `<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js" data-release="v1.0.0"></script>`,
+    faqs: [
+      {
+        qEn: 'Is PrismUV Chrome GEO Checker free without a paid account?',
+        qZh: 'PrismUV 免费的 Chrome GEO 检测扩展需要付费账号吗？',
+        aEn: 'No. Download `prismuv-chrome-geo-checker.zip` free at `/integrations/chrome-extension` to inspect active tabs anytime.',
+        aZh: '不需要，可在 `/integrations/chrome-extension` 免费下载并在任何公开网页一键体检。',
+      },
+    ],
+  },
+  {
+    slug: 'clickcease',
+    competitorName: 'ClickCease',
+    metaTitle: 'ClickCease Alternative for AdSense Publishers (Verified Dec 2026)',
+    metaDescription:
+      'Compare PrismUV vs ClickCease (2026): ClickCease shields Google Ads PPC spend; PrismUV defends AdSense publishers & tool sites with 300ms Fail-Open AdGuard.',
+    badge: 'Comparison · Publisher IVT vs. Advertiser Click-Fraud (Verified Dec 2026)',
+    h1Title: 'ClickCease Alternative for AdSense & Content Tool Sites: PrismUV vs. ClickCease',
+    executiveVerdict:
+      'ClickCease (by CHEQ Essentials) is engineered for performance advertisers protecting Google Ads & Meta PPC budgets via automatic IP exclusion lists. PrismUV solves the opposite side of the ad ecosystem: protecting AdSense publishers, utility web apps, and Cloudflare-fronted content sites from datacenter bot invalid traffic (IVT) before ad slots fire — without touching `Mediapartners-Google`.',
+    whenCompetitorWins: [
+      'You spend heavily on Google Ads / PPC campaigns and want automated IP exclusions pushed directly into your Google Ads account.',
+    ],
+    whenPrismuvWins: [
+      'You earn display revenue via Google AdSense and need a pre-bid 300ms Fail-Open script that stops headless click bots and datacenter scrapers without causing 503s.',
+      'Your WordPress or Next.js site sits behind Cloudflare proxy and suffered false IP bans from legacy PHP anti-click plugins.',
+      'You also want full privacy web analytics, AI crawler tracking, and verified Stripe/Creem RPV starting at $0 Free.',
+    ],
+    comparisonRows: [
+      ['Primary Use Case', 'AdSense Publisher IVT Shield + Privacy Analytics & GEO', 'Paid Search (Google Ads) Click-Fraud PPC Protection'],
+      ['Pre-Bid Publisher Guard', '300ms Fail-Open `/t/v` before `adsbygoogle` renders', 'Focused on ad-click IP exclusion rules'],
+      ['Cloudflare & Mediapartners Safe', 'Verified `CF-Connecting-IP` + explicit `Mediapartners-Google` bypass', 'Requires PPC campaign integration'],
+      ['Pricing & Open Source', '$0 Free / $19 Pro + MIT Self-Hosted Docker', 'Commercial PPC ad-spend tiers'],
+      ['WordPress Plugin', 'Free native WP plugin (`v1.0.0`) with zero IP-API crashes', 'WP click monitoring plugin for PPC advertisers'],
+    ],
+    deepSections: [
+      {
+        heading: 'Why AdSense publishers need a completely different architecture than PPC advertisers',
+        paragraphs: [
+          'PPC protection reacts after a click hits an ad campaign by feeding IPs back to Google Ads. AdSense publishers risk clawbacks or ad-serving limits if automated scraper traffic loads display slots directly on-site. Pre-bid browser telemetry + datacenter ASN filtering stops invalid impressions proactively while failing open cleanly at 300ms.',
+        ],
+      },
+    ],
+    migrationSnippetTitle: 'Verify your AdSense readiness & add 300ms Fail-Open AdGuard',
+    migrationSnippet: `<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js" data-adguard="balanced" data-adclient="ca-pub-XXXXXXXXXXXX"></script>`,
+    faqs: [
+      {
+        qEn: 'Will PrismUV ever suppress ads for Mediapartners-Google contextual crawlers?',
+        qZh: '开启 PrismUV 防刷后，会误伤 Google AdSense 自身的 Mediapartners-Google 爬虫吗？',
+        aEn: 'Never. Both `/s/{site}/prismuv.js` scoring and the official WordPress plugin explicitly preserve `Mediapartners-Google` and `AdsBot-Google`. You can verify crawler access free at `/adsense-ivt-checker`.',
+        aZh: '不会。后端分拣引擎与 WordPress 插件均显式放行 `Mediapartners-Google` 与 `AdsBot-Google`，可通过 `/adsense-ivt-checker` 随时免费复测。',
+      },
+    ],
+  },
+  {
+    slug: 'ahrefs-web-analytics',
+    competitorName: 'Ahrefs Web Analytics',
+    metaTitle: 'Ahrefs Web Analytics Alternative (Verified Dec 2026): PrismUV vs Ahrefs',
+    metaDescription:
+      'Compare PrismUV vs Ahrefs Web Analytics (2026): keep full data ownership in PostgreSQL, add 300ms AdSense IVT shielding, edge AI crawler telemetry & Creem/Stripe RPV.',
+    badge: 'Comparison · SEO Suite Free Analytics vs. Open-Core Revenue & IVT Observatory (Verified Dec 2026)',
+    h1Title: 'Ahrefs Web Analytics Alternative With Full Ownership & AdSense Shield: PrismUV vs. Ahrefs',
+    executiveVerdict:
+      'Ahrefs Web Analytics offers generous free cookieless traffic reporting inside the Ahrefs ecosystem. Choose PrismUV when you refuse vendor lock-in, want to self-host in your own PostgreSQL 17 database, need pre-bid AdSense invalid traffic shielding, want Creem/Stripe verified RPV per source, or automate workflows across 36 MCP tools.',
+    whenCompetitorWins: [
+      'You already live inside Ahrefs Site Explorer daily and want quick, no-cost hosted traffic widgets with zero infrastructure setup.',
+    ],
+    whenPrismuvWins: [
+      'You want 100% database ownership under an MIT license (zero feeding proprietary third-party ecosystems with your conversion funnels).',
+      'You monetize via Google AdSense and need 300ms Fail-Open IVT protection plus Fake GPTBot ASN fraud alerts.',
+      'You measure paid conversions via Creem/Stripe webhooks and release-linked JS crashes rather than traffic counts alone.',
+    ],
+    comparisonRows: [
+      ['Data Ownership', '100% yours (MIT Self-Hosted PG17 or Managed Cloud)', 'Hosted on Ahrefs infrastructure'],
+      ['Bot & AdSense IVT Shielding', '3-layer Human/Crawler/Suspect/Bot + 300ms Fail-Open AdGuard', 'Basic bot filtering in traffic dashboard'],
+      ['Edge AI Crawler Telemetry', 'Logs OAI-SearchBot/ClaudeBot/PerplexityBot + catches Fake GPTBot', 'Focused on Ahrefs external Brand Radar ecosystem'],
+      ['Verified Net RPV (Creem / Stripe)', 'Native webhook reconciliation subtracting refunds', 'Standard URL/event goals only'],
+      ['MCP Coding Agent API', '36 tools (`npx -y prismuv-mcp`)', 'External/gated API ecosystems'],
+    ],
+    deepSections: [
+      {
+        heading: 'From passive traffic counts to owned publisher & SaaS defense',
+        paragraphs: [
+          'Free hosted trackers monetize as lead magnets for larger enterprise SEO suites. PrismUV is architected as a sovereign analytics and revenue defense layer: transparent $0 Free / $19 Pro cloud plans or full MIT self-hosting with WordPress, Next.js, and Cloudflare Worker integrations.',
+        ],
+      },
+    ],
+    migrationSnippetTitle: 'Own your clean analytics & AdSense shield in one 3.9 KB script',
+    migrationSnippet: `<script defer src="https://prismuv.com/s/YOUR_SITE_ID/prismuv.js" data-adguard="balanced"></script>`,
+    faqs: [
+      {
+        qEn: 'Can I migrate cleanly from Ahrefs Web Analytics without losing historical benchmarks?',
+        qZh: '从 Ahrefs Web Analytics 切过来可以双挂并行对照吗？',
+        aEn: 'Yes. Run PrismUV alongside Ahrefs Web Analytics cleanly on `window.prismuv` so you can verify bot separation deltas and RPV attribution before switching.',
+        aZh: '可以。PrismUV 使用独立全局变量，能并行对照剔除机器量后的真实人类转化与 RPV 差异。',
+      },
+    ],
+  },
 ];
 
 export const VS_COMPARISONS_BY_SLUG: Record<string, VsComparisonSpec> = Object.fromEntries(

@@ -278,12 +278,36 @@ export function AiVisibilityPanel({ site, onCoachRefresh }: AiVisibilityPanelPro
         </div>
       </div>
 
-      {/* Cadence & Global Cache Rule Hint */}
-      <div className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)]/60 px-3.5 py-2 text-[12px] text-[var(--ink-secondary)]">
-        {tr(
-          'Autopilot hosted: Eligible sites automatically probe top 4 prompts via Google AI Overview every 14 days (24h global cross-site cache = $0 hit). Use the button below only if you want an immediate re-check.',
-          '已接入全自动托管：系统每 14 天自动帮付费/管理员站点测核心 4 题 Google AI Overview（命中 24h 全平台共享缓存直接 $0 零扣费）；下方按钮仅在你想立刻重测或切换引擎时使用。'
-        )}
+      {/* Empirical 3-Signal GEO Triad & Auto Cache Hint */}
+      <div className="space-y-2 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)]/70 p-3.5 text-[12px] text-[var(--ink-secondary)]">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="font-semibold text-[var(--ink-primary)]">
+            {tr(
+              'Empirical GEO Triad (Built Against Single-Prompt Non-Determinism)',
+              '实证 GEO 三联闭环（拒绝玄学单次 Prompt 波动焦虑）'
+            )}
+          </span>
+          <a
+            href={`/app/sites/${encodeURIComponent(site.site_id)}?tab=actions`}
+            className="font-semibold text-[var(--spec-human)] hover:underline"
+          >
+            {tr('Convert Citation Gaps to Copilot Fixes →', '直达本周增长行动修复引用缺口 →')}
+          </a>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-3 text-[11.5px]">
+          <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-2">
+            <strong className="text-[var(--spec-crawler)]">1. {tr('Deterministic Edge Crawls', '1. 真实服务器爬虫抓频')}</strong>
+            <div className="mt-0.5">{tr('Verify OAI-SearchBot & ClaudeBot physically fetch your pages first.', '先核验 OAI-SearchBot / ClaudeBot 有没有真正来抓取路径。')}</div>
+          </div>
+          <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-2">
+            <strong className="text-[var(--ink-primary)]">2. {tr('Multi-Engine Stable Gaps', '2. 多引擎持续稳定缺口')}</strong>
+            <div className="mt-0.5">{tr('14-day Autopilot sweeps with 24h global cache ($0 repeat hit).', '14 天定期对比 Google AIO / ChatGPT 引用缺口（24h 共享缓存 $0）。')}</div>
+          </div>
+          <div className="rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-2.5 py-2">
+            <strong className="text-[var(--spec-human)]">3. {tr('Verified AI Referral RPV', '3. 真实 AI 引流与 RPV 变现')}</strong>
+            <div className="mt-0.5">{tr('Measure real human clicks & Stripe/Creem sales from chatgpt.com.', '直连真实人类点击与净营收，只优化能带来付费用户的页面。')}</div>
+          </div>
+        </div>
       </div>
 
       {/* Toolbar */}

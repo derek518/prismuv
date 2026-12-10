@@ -186,6 +186,7 @@ export function PublicDarkShell({
             <Link href="/" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Home', '首页')}</Link>
             <Link href="/demo" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Live Demo', '在线演示')}</Link>
             <Link href="/geo-audit" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('GEO Audit', 'GEO 体检')}</Link>
+            <Link href="/adsense-ivt-checker" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">AdSense IVT Checker</Link>
             <Link href="/llms-txt-generator" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">llms.txt Generator</Link>
             <Link href="/robots-txt-ai-checker" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">robots.txt AI Checker</Link>
             <Link href="/schema-checker" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Schema Checker</Link>
@@ -193,6 +194,8 @@ export function PublicDarkShell({
             <Link href="/og-preview" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">OG Preview</Link>
             <Link href="/bots" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('AI Bots Directory', 'AI 爬虫百科')}</Link>
             <Link href="/integrations" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Integrations', '框架接入')}</Link>
+            <Link href="/integrations/wordpress" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">WordPress Plugin</Link>
+            <Link href="/integrations/chrome-extension" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Chrome GEO Extension</Link>
             <Link href="/mcp" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">36 MCP Tools</Link>
             <Link href="/revenue-attribution" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Creem/Stripe RPV</Link>
             <Link href="/guides" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('GEO Guides', 'GEO 手册')}</Link>
@@ -203,6 +206,12 @@ export function PublicDarkShell({
             <Link href="/vs/umami" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Umami</Link>
             <Link href="/vs/fathom" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Fathom</Link>
             <Link href="/vs/posthog" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs PostHog</Link>
+            <Link href="/vs/datafast" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs DataFast</Link>
+            <Link href="/vs/rybbit" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Rybbit</Link>
+            <Link href="/vs/peec-ai" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Peec AI</Link>
+            <Link href="/vs/otterly" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Otterly.AI</Link>
+            <Link href="/vs/clickcease" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs ClickCease</Link>
+            <Link href="/vs/ahrefs-web-analytics" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Ahrefs Analytics</Link>
             <Link href="/vs/pvuv-ai" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs PVUV.ai</Link>
             <Link href="/vs/profound" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">vs Profound</Link>
             <Link href="/vs/ga4" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>

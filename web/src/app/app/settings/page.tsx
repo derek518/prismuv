@@ -472,6 +472,11 @@ export default function WorkspaceSettingsPage() {
                 <span className="rounded-full bg-[var(--spec-human-soft)] px-3 py-1 font-mono text-[12px] font-bold uppercase text-[var(--spec-human)]">
                   {billing.limits.label} ({billing.plan})
                 </span>
+                {billing.limits.badge_quota_bonus_active && (
+                  <span className="rounded-full border border-emerald-400/40 bg-emerald-500/15 px-2.5 py-1 font-mono text-[11px] font-semibold text-[#10F5A0]">
+                    {tr('3× Badge Bonus Active (300k/mo)', '认证徽章 3 倍额度生效中 (30万/月)')}
+                  </span>
+                )}
                 {billing.subscription_status && billing.subscription_status !== 'inactive' && (
                   <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-inset)] px-2.5 py-1 font-mono text-[11px] font-medium text-[var(--ink-secondary)]">
                     {billing.subscription_status}
@@ -790,7 +795,7 @@ export default function WorkspaceSettingsPage() {
                     className="btn-secondary min-h-[36px] text-[12px]"
                   >
                     <Mail className="h-3.5 w-3.5" />
-                    {digestBusy === 'email' ? tr('Sending...', '发送中...') : tr('Send Test Email', '发送测试邮件')}
+                    {digestBusy === 'email' ? tr('Sending...', '发送中...') : tr('Send Preview Now', '立即发预览邮件')}
                   </button>
                   <button
                     type="button"
