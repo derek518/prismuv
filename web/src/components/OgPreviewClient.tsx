@@ -91,6 +91,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
       setTwitterCard(typed.resolved.card_type === 'summary' ? 'summary' : 'summary_large_image');
       setImageBroken(false);
       trackPublicEvent('public_og_check_run', { score: typed.score });
+      trackPublicEvent('tool_run_success', { tool: 'og-preview', score: typed.score });
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('Unable to inspect URL right now.', '暂时无法抓取目标页面。'));
     } finally {
@@ -463,7 +464,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
                 <td className="px-4 py-2.5 font-semibold text-white">Discord / Telegram</td>
                 <td className="px-4 py-2.5 font-mono text-[#10F5A0]">1200x630</td>
                 <td className="px-4 py-2.5 font-mono">~65 chars</td>
-                <td className="px-4 py-2.5 text-[#B4CAD1]">Ignores SVG/WebP thumbnails on some older embeds—stick to PNG or JPEG under 5 MB.</td>
+                <td className="px-4 py-2.5 text-[#B4CAD1]">Ignores SVG/WebP thumbnails on some older embeds; stick to PNG or JPEG under 5 MB.</td>
               </tr>
             </tbody>
           </table>

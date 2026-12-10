@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { IBM_Plex_Sans, JetBrains_Mono, Sora } from 'next/font/google';
+import { IBM_Plex_Sans, JetBrains_Mono } from 'next/font/google';
 import { ThemeProvider } from '@/components/ThemeProvider';
 import { I18nProvider } from '@/components/I18nProvider';
 import { PrismSelfTracker } from '@/components/PrismSelfTracker';
@@ -10,13 +10,6 @@ const ibmPlexSans = IBM_Plex_Sans({
   subsets: ['latin'],
   weight: ['400', '500', '600', '700'],
   variable: '--font-sans',
-  display: 'optional',
-});
-
-const sora = Sora({
-  subsets: ['latin'],
-  weight: ['600', '700'],
-  variable: '--font-display',
   display: 'optional',
 });
 
@@ -32,7 +25,7 @@ const siteBase = getSiteBaseUrl();
 export const metadata: Metadata = {
   metadataBase: new URL(siteBase),
   title: {
-    default: 'PrismUV — Optical Web Analytics, IVT Shield & GEO Crawler Observatory',
+    default: 'PrismUV: Optical Web Analytics, IVT Shield & GEO Crawler Observatory',
     template: '%s · PrismUV',
   },
   description:
@@ -47,14 +40,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     siteName: 'PrismUV',
-    title: 'PrismUV — Split Noisy Traffic into Pure Human Truth',
+    title: 'PrismUV: Split Noisy Traffic into Pure Human Truth',
     description:
       '1-line single-JS telemetry (<4KB gzip), 3-layer IVT bot separation, Fail-Open AdGuard, AI citation radar, Creem/Stripe RPV attribution, and 36-tool MCP server.',
     url: siteBase,
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'PrismUV — Optical Web Analytics & AdSense Guard',
+    title: 'PrismUV: Optical Web Analytics & AdSense Guard',
     description:
       '1-line JS installation, real human UV filtering, Creem/Stripe RPV attribution, GEO & AI Citation radar, and 36 MCP tools.',
   },
@@ -71,7 +64,7 @@ export default function RootLayout({
     <html
       lang="en"
       data-theme="darkroom"
-      className={`${ibmPlexSans.variable} ${sora.variable} ${jetbrainsMono.variable}`}
+      className={`${ibmPlexSans.variable} ${jetbrainsMono.variable}`}
       suppressHydrationWarning
     >
       <head>

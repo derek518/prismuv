@@ -296,6 +296,10 @@ export function SchemaCheckerClient({
         score: data.schema_health_score,
         array_wrapped: data.array_wrapped_count,
       });
+      trackPublicEvent('tool_run_success', {
+        tool: 'schema-checker',
+        score: data.schema_health_score,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('Unable to scan URL schemas.', '暂时无法解析目标网页 Schema。'));
     } finally {

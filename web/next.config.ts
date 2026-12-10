@@ -14,6 +14,7 @@ const nextConfig: NextConfig = {
       { source: '/f.js', destination: `${internalApi}/f.js` },
       { source: '/p/:path*', destination: `${internalApi}/p/:path*` },
       { source: '/llms.txt', destination: `${internalApi}/llms.txt` },
+      { source: '/llms-full.txt', destination: `${internalApi}/llms-full.txt` },
       { source: '/openapi.json', destination: `${internalApi}/openapi.json` },
       { source: '/docs/api.md', destination: `${internalApi}/docs/api.md` },
       { source: '/docs/ai-integration.md', destination: `${internalApi}/docs/ai-integration.md` },

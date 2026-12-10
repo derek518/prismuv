@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   AlertTriangle,
@@ -90,8 +90,9 @@ export function GeoAuditToolClient({
   const [copiedLlms, setCopiedLlms] = useState(false);
   const [copiedBadge, setCopiedBadge] = useState<'html' | 'md' | ''>('');
   const [copiedSdk, setCopiedSdk] = useState(false);
+  const autoRanParamRef = useRef(false);
 
-  const runAudit = async (overrideUrl?: string) => {
+  const runAudit = useCallback(async (overrideUrl?: string) => {
     const target = (overrideUrl ?? urlInput).trim();
     if (!target) {
       setError(tr('Please enter a public https:// URL to inspect.', '请输入一个可公开访问的 https:// 网址。'));
@@ -115,12 +116,26 @@ export function GeoAuditToolClient({
         score: data.readiness_score,
         llms_status: data.metrics?.llms_status,
       });
+      trackPublicEvent('tool_run_success', {
+        tool: 'geo-audit',
+        score: data.readiness_score,
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('Unable to run GEO audit right now.', '暂时无法执行 GEO 体检。'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [tr, urlInput]);
+
+  useEffect(() => {
+    if (autoRanParamRef.current || typeof window === 'undefined') return;
+    const rawParam = new URLSearchParams(window.location.search).get('url')?.trim();
+    if (!rawParam) return;
+    const normalized = /^https?:\/\//i.test(rawParam) ? rawParam : `https://${rawParam}`;
+    autoRanParamRef.current = true;
+    setUrlInput(normalized);
+    void runAudit(normalized);
+  }, [runAudit]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -144,11 +159,12 @@ export function GeoAuditToolClient({
 
   const badgeSvgUrl = result ? `/v1/public/geo-badge.svg?url=${encodeURIComponent(result.url)}` : '';
   const absBadgeUrl = result ? `https://prismuv.com/v1/public/geo-badge.svg?url=${encodeURIComponent(result.url)}` : '';
+  const verifyHref = result ? `https://prismuv.com/geo-audit?url=${encodeURIComponent(result.url)}` : 'https://prismuv.com/geo-audit';
   const badgeHtmlSnippet = result
-    ? `<a href="https://prismuv.com/geo-audit" target="_blank" rel="noopener"><img src="${absBadgeUrl}" alt="PrismUV GEO Readiness Score" width="216" height="24" /></a>`
+    ? `<a href="${verifyHref}" target="_blank" rel="noopener"><img src="${absBadgeUrl}" alt="PrismUV GEO Readiness Score" width="216" height="24" /></a>`
     : '';
   const badgeMdSnippet = result
-    ? `[![PrismUV GEO Readiness](${absBadgeUrl})](https://prismuv.com/geo-audit)`
+    ? `[![PrismUV GEO Readiness](${absBadgeUrl})](${verifyHref})`
     : '';
   const sdkSnippet = '<script defer src="https://prismuv.com/s/your-site/prismuv.js"></script>';
 
@@ -298,15 +314,16 @@ export function GeoAuditToolClient({
             </div>
           </div>
 
+          <div className="mt-4 min-h-[120px]">
           {error && (
-            <div role="alert" className="mt-4 flex items-start gap-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-[13px] text-rose-200">
+            <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-[13px] text-rose-200">
               <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
               <span>{error}</span>
             </div>
           )}
 
           {loading && !result && (
-            <div className="mt-6 grid gap-3 rounded-lg border border-[#182C45] bg-[#050C17] p-5 sm:grid-cols-4">
+            <div className="mt-2 grid gap-3 rounded-lg border border-[#182C45] bg-[#050C17] p-5 sm:grid-cols-4">
               {['Fetching SSR HTML...', 'Probing /robots.txt...', 'Inspecting /llms.txt...', 'Parsing JSON-LD...'].map((step) => (
                 <div key={step} className="animate-pulse rounded-md border border-[#14253B] bg-[#091526] p-3 font-mono text-[12px] text-[#8FB0BA]">
                   {step}
@@ -407,13 +424,10 @@ export function GeoAuditToolClient({
                   </button>
                   <button
                     type="button"
-                    onClick={() => {
-                      setActiveTab('badge');
-                      copyBadge('html', badgeHtmlSnippet);
-                    }}
+                    onClick={() => copyBadge('html', badgeHtmlSnippet)}
                     className="btn-secondary px-3 py-1.5 text-[12px]"
                   >
-                    <ShieldCheck className="h-3.5 w-3.5 text-[#22D3EE]" />
+                    {copiedBadge === 'html' ? <Check className="h-3.5 w-3.5 text-[#10F5A0]" /> : <ShieldCheck className="h-3.5 w-3.5 text-[#22D3EE]" />}
                     {copiedBadge === 'html' ? tr('Copied Badge HTML ✓', '已复制徽章代码 ✓') : tr('Copy GEO Badge', '复制 GEO 评分徽章')}
                   </button>
                   <Link
@@ -423,6 +437,35 @@ export function GeoAuditToolClient({
                   >
                     {tr('Monitor Site Free ->', '免费追踪该站 ->')}
                   </Link>
+                </div>
+              </div>
+
+              {/* Inline Verifiable GEO Badge Preview & 1-Click Copy (no tab jump) */}
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#172A42] bg-[#050C17] px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img src={badgeSvgUrl} alt="PrismUV GEO Readiness Score" width={216} height={24} className="shrink-0" />
+                  <span className="text-[12px] text-[#9CB7C0]">
+                    {tr('Live verifiable badge links back to this domain audit.', '可点击回链到本域名实时验真报告的站外徽章。')}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => copyBadge('html', badgeHtmlSnippet)}
+                    className="btn-secondary px-2.5 py-1 text-[12px]"
+                  >
+                    {copiedBadge === 'html' ? <Check className="h-3.5 w-3.5 text-[#10F5A0]" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedBadge === 'html' ? tr('Copied HTML ✓', '已复制 HTML ✓') : tr('Copy HTML', '复制 HTML')}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => copyBadge('md', badgeMdSnippet)}
+                    className="btn-secondary px-2.5 py-1 text-[12px]"
+                  >
+                    {copiedBadge === 'md' ? <Check className="h-3.5 w-3.5 text-[#10F5A0]" /> : <Copy className="h-3.5 w-3.5" />}
+                    {copiedBadge === 'md' ? tr('Copied MD ✓', '已复制 MD ✓') : tr('Copy Markdown', '复制 Markdown')}
+                  </button>
                 </div>
               </div>
 
@@ -667,6 +710,7 @@ export function GeoAuditToolClient({
               </div>
             </div>
           )}
+          </div>
         </div>
       </section>
 

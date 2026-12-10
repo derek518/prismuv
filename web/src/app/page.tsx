@@ -7,7 +7,7 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'PrismUV — Pure Human Web Analytics & AI Crawler GEO Radar',
+  title: 'PrismUV: Pure Human Web Analytics & AI Crawler GEO Radar',
   description:
     'PrismUV delivers real time web analytics & AI search analytics in 1 line (<4KB). Separate humans, AI crawlers & bots with AdGuard IVT, GEO & 36 MCP tools.',
   alternates: {
@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   openGraph: {
     url: `${base}/`,
     type: 'website',
-    title: 'PrismUV — Pure Human Web Analytics & AI Crawler GEO Radar',
+    title: 'PrismUV: Pure Human Web Analytics & AI Crawler GEO Radar',
     description:
       'Deploy privacy-first web analytics & AI crawler analytics in 1 line (/s/YOUR_SITE/prismuv.js). Plausible alternative with Fail-Open AdGuard & Growth Copilot.',
   },
@@ -56,7 +56,7 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     qEn: 'How are AI citation quotas and custom conversion funnels priced across tiers?',
     qZh: '付费档位的 AI 引用监测配额、转化漏斗和自部署版本怎么收费？',
-    aEn: 'Self-hosted deployments on your own PostgreSQL cluster pay zero per-event fees. Cloud workspaces include Free (3 sites, 5 Google AI Overview checks/mo), Pro ($19/mo: 25 sites, 150 Google AIO + 30 ChatGPT Web checks/mo), and Enterprise ($79/mo: 200 sites, 800 AIO + 150 ChatGPT checks/mo) via Creem or Stripe — all with funnels, RPV revenue attribution, webhooks, and 36 MCP tools.',
+    aEn: 'Self-hosted deployments on your own PostgreSQL cluster pay zero per-event fees. Cloud workspaces include Free (3 sites, 5 Google AI Overview checks/mo), Pro ($19/mo: 25 sites, 150 Google AIO + 30 ChatGPT Web checks/mo), and Enterprise ($79/mo: 200 sites, 800 AIO + 150 ChatGPT checks/mo) via Creem or Stripe, all with funnels, RPV revenue attribution, webhooks, and 36 MCP tools.',
     aZh: '私有自部署运行在你自己的 PostgreSQL 集群上无任何按事件收费。云端工作区提供 Free（3 站、每月 5 次 Google AIO 探测）、Pro（$19/月：25 站、每月 150 次 Google AIO + 30 次 ChatGPT 联网引用）与 Enterprise（$79/月：200 站、每月 800 次 AIO + 150 次 ChatGPT），均内置漏斗、Creem/Stripe 真实 RPV、Webhook 告警与 36 项 MCP 工具。',
   },
   {
@@ -68,7 +68,7 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     qEn: 'How does PrismUV compare as a Plausible or Google Analytics alternative?',
     qZh: '作为 Plausible 或 Google Analytics 的替代方案，PrismUV 有哪些差异？',
-    aEn: 'Unlike Plausible, Umami, or GA4—which lack invalid-traffic ad shielding, AI crawler edge telemetry, and Creem/Stripe revenue attribution—PrismUV is a privacy-first web analytics platform that adds a 3-layer IVT score, Fail-Open AdGuard for Google AdSense protection, Sitemap GEO audits, AI answer citation tracking, and 36 MCP tools starting free for self-hosting or $19/mo on cloud.',
+    aEn: 'Unlike Plausible, Umami, or GA4, which lack invalid-traffic ad shielding, AI crawler edge telemetry, and Creem/Stripe revenue attribution, PrismUV is a privacy-first web analytics platform that adds a 3-layer IVT score, Fail-Open AdGuard for Google AdSense protection, Sitemap GEO audits, AI answer citation tracking, and 36 MCP tools starting free for self-hosting or $19/mo on cloud.',
     aZh: '相比缺乏广告防刷、AI 爬虫雷达与支付归因的 Plausible、Umami 或 GA4，PrismUV 作为面向独立站与 SaaS 的新一代统计平台，原生内置三层 IVT 评分、300ms Fail-Open AdSense 护航、全站 GEO 体检、AI 回答引用监控与 36 项 MCP 工具，可免费开源自部署或 $19/月使用云端版。',
   },
 ];
@@ -96,11 +96,13 @@ export default function HomePage() {
     name: 'PrismUV',
     url: `${base}/`,
     email: 'hello@prismuv.com',
-    logo: `${base}/icon.png`,
+    logo: `${base}/icon-512.png`,
     sameAs: [
       'https://github.com/derek518/prismuv',
       'https://www.npmjs.com/package/prismuv-mcp',
       'https://glama.ai/mcp/servers/derek518/prismuv',
+      'https://peerlist.io/derek518/project/prismuv',
+      'https://mcprush.com/derek518/prismuv-mcp',
     ],
   };
 

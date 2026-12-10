@@ -73,6 +73,7 @@ export function LlmsTxtGeneratorClient({
       }
       setResult(data as LlmsGenerateResult);
       trackPublicEvent('public_llms_txt_generated', { pages: data.pages_inspected });
+      trackPublicEvent('tool_run_success', { tool: 'llms-txt-generator', pages: data.pages_inspected });
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('Unable to inspect sitemap right now.', '暂时无法解析目标网站。'));
     } finally {

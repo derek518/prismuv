@@ -7,15 +7,12 @@ import {
   Bot,
   Check,
   ChevronDown,
-  ChevronRight,
   Code2,
   Copy,
   Globe2,
   Languages,
   LogOut,
   Menu,
-  Pause,
-  Play,
   Radar,
   ShieldCheck,
   Sparkles,
@@ -59,9 +56,6 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
   const [origin, setOrigin] = useState('https://prismuv.com');
   const [currentUser, setCurrentUser] = useState<UserProfile | null>(null);
   const [copiedKey, setCopiedKey] = useState('');
-  const [tickerIdx, setTickerIdx] = useState(0);
-  const [tickerPaused, setTickerPaused] = useState(false);
-  const [tickerHovered, setTickerHovered] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
@@ -91,20 +85,6 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     setCurrentUser(null);
   };
 
-  useEffect(() => {
-    if (tickerPaused || tickerHovered) return;
-    if (
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    ) {
-      return;
-    }
-    const timer = setInterval(() => {
-      setTickerIdx((prev) => (prev + 1) % 5);
-    }, 4500);
-    return () => clearInterval(timer);
-  }, [tickerPaused, tickerHovered]);
-
   const emitSelfEvent = (eventName: string, props?: Record<string, unknown>) => {
     try {
       (window as unknown as { pvuv?: (...a: unknown[]) => void }).pvuv?.('event', eventName, props || {});
@@ -125,49 +105,6 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     adguardMode: 'shadow',
     releaseTag: 'v3.2.0',
   });
-
-  const liveEvents = [
-    {
-      c: '#10F5A0',
-      tag: 'HUMAN · 18ms',
-      txt: tr(
-        'US · /tools/image-compressor · CLEAN HUMAN (0) · ADS ALLOWED',
-        '美国 · /tools/image-compressor · 真实人类 (0) · 允许广告 18ms'
-      ),
-    },
-    {
-      c: '#22D3EE',
-      tag: 'AI CRAWL',
-      txt: tr(
-        'OAI-SearchBot · /llms.txt · EDGE AI FETCH 200 OK',
-        'OAI-SearchBot · /llms.txt · 边缘 AI 收录抓取 200 OK'
-      ),
-    },
-    {
-      c: '#FB7185',
-      tag: 'IVT BLOCK',
-      txt: tr(
-        'AS14061 DigitalOcean · WEBDRIVER · BLOCKED BY ADGUARD',
-        'AS14061 机房爬虫 · WebDriver + 零交互 · 已被 AdGuard 屏蔽'
-      ),
-    },
-    {
-      c: '#FBBF24',
-      tag: 'AI GOAL',
-      txt: tr(
-        'JP · ChatGPT Citation · tool_run_success -> $19.00 GOAL',
-        '日本 · 来自 ChatGPT 引流 · 完成工具转化 +$19.00'
-      ),
-    },
-    {
-      c: '#22D3EE',
-      tag: 'GEO INDEX',
-      txt: tr(
-        'ClaudeBot/1.0 · /docs/prismuv-skill.md · GEO INDEXED',
-        'ClaudeBot/1.0 · /docs/prismuv-skill.md · 已捕获大模型索引'
-      ),
-    },
-  ];
 
   const comparisonRows = [
     {
@@ -208,10 +145,6 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
     },
   ];
 
-  const visibleTickerSlots = [0, 1, 2].map(
-    (offset) => liveEvents[(tickerIdx + offset) % liveEvents.length]
-  );
-
   return (
     <div data-theme="darkroom" className="relative min-h-screen bg-[#050914] text-[var(--ink-primary)]">
       <a
@@ -221,10 +154,10 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
         {tr('Skip to main content', '跳到主要内容')}
       </a>
 
-      {/* Top-level Banner Header Floating Over Hero Chamber */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-30">
-        <div className="pointer-events-auto mx-auto max-w-7xl px-4 pt-4 sm:px-6">
-          <header className="flex flex-nowrap items-center justify-between gap-2 rounded-full border border-white/15 bg-[var(--chamber-surface)]/85 px-3 py-1.5 backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.45)] sm:px-4">
+      {/* Clean Borderless Sticky Topbar Pinned at y = 0 */}
+      <div className="sticky top-0 z-30 border-b border-white/10 bg-[#050914]/85 backdrop-blur-xl">
+        <div className="mx-auto max-w-7xl px-4 sm:px-6">
+          <header className="flex h-[60px] flex-nowrap items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-3 xl:gap-5">
               <Link href="/" className="inline-flex min-h-[36px] shrink-0 items-center hover:opacity-90">
                 <PrismMark size={22} variant="dark" />
@@ -264,45 +197,47 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 <Languages className="h-3.5 w-3.5 text-[var(--chamber-emerald)]" />
                 <span>{lang === 'en' ? '中文' : 'EN'}</span>
               </button>
-              {currentUser ? (
-                <>
+              <div className="hidden min-w-[104px] items-center justify-end gap-1.5 sm:flex">
+                {currentUser ? (
+                  <>
+                    <Link
+                      href="/app"
+                      title={currentUser.name || currentUser.email}
+                      className="inline-flex min-h-[36px] shrink-0 items-center gap-2 rounded-full border border-emerald-400/25 bg-white/5 p-1 text-[12px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 xl:pl-1.5 xl:pr-3"
+                    >
+                      {currentUser.avatar_url ? (
+                        <img
+                          src={currentUser.avatar_url}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="h-6 w-6 shrink-0 rounded-full object-cover"
+                        />
+                      ) : (
+                        <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-[11px] font-bold text-[#10F5A0]">
+                          {(currentUser.name || currentUser.email || 'U').slice(0, 1).toUpperCase()}
+                        </span>
+                      )}
+                      <span className="hidden max-w-[80px] truncate xl:inline">{currentUser.name || currentUser.email}</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleSignOut}
+                      aria-label={tr('Sign out', '退出登录')}
+                      title={tr('Sign out', '退出登录')}
+                      className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[var(--chamber-muted)] hover:bg-white/10 hover:text-white"
+                    >
+                      <LogOut className="h-4 w-4" />
+                    </button>
+                  </>
+                ) : (
                   <Link
-                    href="/app"
-                    title={currentUser.name || currentUser.email}
-                    className="hidden min-h-[36px] shrink-0 items-center gap-2 rounded-full border border-emerald-400/25 bg-white/5 p-1 text-[12px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:inline-flex xl:pl-1.5 xl:pr-3"
+                    href="/login"
+                    className="inline-flex min-h-[36px] shrink-0 whitespace-nowrap items-center rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-[12px] font-medium text-[var(--chamber-ink)] hover:bg-white/10"
                   >
-                    {currentUser.avatar_url ? (
-                      <img
-                        src={currentUser.avatar_url}
-                        alt=""
-                        referrerPolicy="no-referrer"
-                        className="h-6 w-6 shrink-0 rounded-full object-cover"
-                      />
-                    ) : (
-                      <span className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-emerald-500/20 text-[11px] font-bold text-[#10F5A0]">
-                        {(currentUser.name || currentUser.email || 'U').slice(0, 1).toUpperCase()}
-                      </span>
-                    )}
-                    <span className="hidden max-w-[104px] truncate xl:inline">{currentUser.name || currentUser.email}</span>
+                    {tr('Sign In', '登录')}
                   </Link>
-                  <button
-                    type="button"
-                    onClick={handleSignOut}
-                    aria-label={tr('Sign out', '退出登录')}
-                    title={tr('Sign out', '退出登录')}
-                    className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/15 bg-white/5 text-[var(--chamber-muted)] hover:bg-white/10 hover:text-white sm:inline-flex"
-                  >
-                    <LogOut className="h-4 w-4" />
-                  </button>
-                </>
-              ) : (
-                <Link
-                  href="/login"
-                  className="hidden min-h-[36px] shrink-0 whitespace-nowrap items-center rounded-full border border-white/15 bg-white/5 px-3.5 py-1 text-[12px] font-medium text-[var(--chamber-ink)] hover:bg-white/10 sm:inline-flex"
-                >
-                  {tr('Sign In', '登录')}
-                </Link>
-              )}
+                )}
+              </div>
               <Link
                 href="/app"
                 className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-gradient-to-r from-[#10F5A0] via-[#22D3EE] to-[#3B82F6] px-3 sm:px-4 py-1.5 text-[12px] font-bold text-[#041512] shadow-[0_8px_20px_rgba(2,8,20,0.45)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
@@ -407,33 +342,28 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
       <main id="main-content">
         {/* 1. PRISMATIC AURORA HERO CHAMBER */}
-        <section className="aurora-hero relative overflow-hidden pt-24 sm:pt-24">
+        <section className="aurora-hero relative overflow-hidden pt-10 sm:pt-14">
           <PrismaticAuroraBackdrop variant="hero" />
 
-          {/* Centered Cinematic Hero + Wide Prismatic Observatory Stage */}
-          <div className="relative z-20 mx-auto max-w-6xl px-4 pb-14 pt-4 text-center sm:px-6 sm:pt-8">
-            <div className="mx-auto inline-flex items-center gap-2 rounded-full border border-[#22D3EE]/35 bg-[#22D3EE]/10 px-3.5 py-1.5 text-[12px] font-semibold text-[#67E8F9] backdrop-blur">
-              <span className="h-2 w-2 rounded-full bg-[var(--chamber-emerald)]" />
-              <span>{tr('PRISMUV 3.3 · 1-LINE JS (<4KB) + GEO & AI CITATION RADAR', 'PrismUV 3.3 · 单行 <4KB 脚本 · 真实流量与 GEO 增长雷达')}</span>
-            </div>
-
-            <h1 className={`font-display mx-auto mt-5 text-[clamp(2.1rem,4.6vw,3.7rem)] font-bold leading-[1.1] tracking-[-0.03em] text-white ${lang === 'zh' ? 'max-w-4xl' : 'max-w-3xl'}`}>
+          {/* Centered Hero + Wide Prismatic Observatory Stage */}
+          <div className="relative z-20 mx-auto max-w-6xl px-4 pb-12 pt-2 text-center sm:px-6 sm:pt-4">
+            <h1 className="font-display mx-auto max-w-3xl text-[clamp(2.1rem,4.6vw,3.7rem)] font-bold leading-[1.1] tracking-[-0.03em] text-white">
               {lang === 'zh' ? (
                 <>
-                  <span className="block">PrismUV · 只看真实人类数据，</span>
+                  <span className="block">PrismUV: 只看真实人类数据，</span>
                   <span className="prism-headline-refract">护航广告收益与 AI 搜索增长</span>
                 </>
               ) : (
                 <>
-                  PrismUV — Pure human <span className="prism-headline-refract">web analytics</span> &amp; AI crawler radar.
+                  PrismUV: Pure human <span className="prism-headline-refract">web analytics</span> &amp; AI crawler radar.
                 </>
               )}
             </h1>
 
-            <p className="mx-auto mt-5 max-w-2xl text-[15.5px] leading-relaxed text-[#B2CBD2]">
+            <p className="mx-auto mt-4 max-w-2xl text-[15.5px] leading-relaxed text-[#B2CBD2]">
               {tr(
-                'Optical web analytics, AI crawler analytics, and a Plausible & GA4 alternative in one <4KB script. Separate real humans, GPTBot/OAI-SearchBot/ClaudeBot, and bots in real time with Fail-Open AdSense defense, Creem/Stripe RPV, Sitemap GEO, and 36 MCP tools.',
-                '引入一行不到 4KB 的脚本，毫秒级分离真实访客、大模型爬虫与机房刷量。内置 300ms Fail-Open AdSense 防护、Creem / Stripe 真实营收归因与全站 GEO 体检，让网站数据与 AI 引用一目了然。'
+                'One <4KB script separating real humans, AI crawlers, and bots with Fail-Open AdSense protection, RPV attribution, and 36 MCP tools.',
+                '引入一行不到 4KB 的脚本，毫秒级分离真实访客、大模型爬虫与机房刷量，内置 300ms AdSense 防护、营收归因与 GEO 体检。'
               )}
             </p>
 
@@ -458,8 +388,8 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             {/* 1-Line Single-JS Drop-In Pill */}
             <div className="mx-auto mt-6 flex max-w-3xl flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-[#071120]/85 px-4 py-3 text-left backdrop-blur">
               <div className="min-w-0 flex-1">
-                <div className="text-[12px] font-semibold uppercase tracking-wider text-[var(--chamber-emerald)]">
-                  {tr('1-Line Zero-Config Install — No Extra Attributes', '一行代码零配置接入 — 自动下发站点与防护策略')}
+                <div className="text-[13px] font-semibold text-[var(--chamber-emerald)]">
+                  {tr('1-Line Zero-Config Install · No extra attributes', '一行代码零配置接入 · 自动下发站点与防护策略')}
                 </div>
                 <div className="mt-0.5 overflow-x-auto whitespace-nowrap font-mono text-[12.5px] text-[#E6F4F1]">{singleLine}</div>
               </div>
@@ -475,50 +405,8 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
 
             {/* Wide Glowing Prismatic Frame holding Live Interactive Traffic Physics Stage */}
             <div className="prism-frame mx-auto mt-9 text-left">
-              <div className="prism-frame-inner p-2 sm:p-3">
+              <div className="prism-frame-inner min-h-[360px] p-2 sm:min-h-[420px] sm:p-3">
                 <OpticalBeamCanvas />
-              </div>
-            </div>
-          </div>
-
-          {/* Interactive Pauseable Live Telemetry Event Strip (WCAG 2.2.2 compliant) */}
-          <div
-            className="relative z-20 border-y border-white/10 bg-[var(--chamber-deep)]/90 py-2.5"
-            onMouseEnter={() => setTickerHovered(true)}
-            onMouseLeave={() => setTickerHovered(false)}
-          >
-            <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
-              <div className="grid min-w-0 flex-1 gap-2 md:grid-cols-3">
-                {visibleTickerSlots.map((ev, idx) => (
-                  <div
-                    key={`${ev.tag}-${idx}`}
-                    className={`items-center gap-2 truncate rounded-md border border-white/10 bg-white/[0.03] px-3 py-1.5 font-mono text-[12px] text-[#D5E7EA] ${
-                      idx === 0 ? 'flex' : 'hidden md:flex'
-                    }`}
-                  >
-                    <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: ev.c }} />
-                    <span className="truncate">{ev.txt}</span>
-                  </div>
-                ))}
-              </div>
-              <div className="flex shrink-0 items-center gap-1.5">
-                <button
-                  type="button"
-                  aria-pressed={tickerPaused}
-                  aria-label={tickerPaused ? tr('Resume live stream feed', '恢复实时播报') : tr('Pause live stream feed', '暂停实时播报')}
-                  onClick={() => setTickerPaused((p) => !p)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-white/15 bg-white/5 text-[#D5E7EA] hover:bg-white/10 hover:text-white"
-                >
-                  {tickerPaused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
-                </button>
-                <button
-                  type="button"
-                  aria-label={tr('Next telemetry event', '下一条实时动态')}
-                  onClick={() => setTickerIdx((prev) => (prev + 1) % liveEvents.length)}
-                  className="inline-flex h-9 w-9 items-center justify-center rounded-md border border-white/15 bg-white/5 text-[#D5E7EA] hover:bg-white/10 hover:text-white"
-                >
-                  <ChevronRight className="h-3.5 w-3.5" />
-                </button>
               </div>
             </div>
           </div>

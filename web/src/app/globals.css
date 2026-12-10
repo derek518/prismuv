@@ -168,8 +168,8 @@ p {
 }
 
 .font-display {
-  font-family: var(--font-display), var(--font-sans), sans-serif;
-  letter-spacing: -0.025em;
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.028em;
 }
 
 .font-mono {

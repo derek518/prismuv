@@ -196,6 +196,7 @@ export function UtmBuilderClient({ faqs }: { faqs: PublicFaqItem[] }) {
       source: utmSource || 'unset',
       medium: utmMedium || 'unset',
     });
+    trackPublicEvent('tool_run_success', { tool: 'utm-builder', format: 'url' });
     setTimeout(() => setCopiedUrl(false), 1800);
   };
 
@@ -205,6 +206,7 @@ export function UtmBuilderClient({ faqs }: { faqs: PublicFaqItem[] }) {
     navigator.clipboard?.writeText(md);
     setCopiedMarkdown(true);
     trackPublicEvent('copy_utm_url', { format: 'markdown' });
+    trackPublicEvent('tool_run_success', { tool: 'utm-builder', format: 'markdown' });
     setTimeout(() => setCopiedMarkdown(false), 1800);
   };
 

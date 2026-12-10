@@ -89,6 +89,7 @@ export function RobotsAiCheckerClient({
       }
       setResult(data as RobotsCheckResult);
       trackPublicEvent('public_robots_check', { origin: data.origin });
+      trackPublicEvent('tool_run_success', { tool: 'robots-txt-ai-checker', origin: data.origin });
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('Unable to check /robots.txt right now.', '暂时无法读取 /robots.txt。'));
     } finally {
