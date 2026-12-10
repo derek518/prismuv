@@ -55,6 +55,7 @@ export default function WorkspaceSettingsPage() {
   const [tokNotice, setTokNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [whNotice, setWhNotice] = useState('');
   const [digestPreview, setDigestPreview] = useState<WeeklyDigestPreviewResponse | null>(null);
+  const [digestErr, setDigestErr] = useState('');
   const [digestBusy, setDigestBusy] = useState('');
   const [digestNotice, setDigestNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [copied, setCopied] = useState('');
@@ -109,6 +110,13 @@ export default function WorkspaceSettingsPage() {
 
       if (digRes.status === 'fulfilled') {
         setDigestPreview(digRes.value);
+        setDigestErr('');
+      } else {
+        setDigestErr(
+          digRes.reason instanceof Error
+            ? digRes.reason.message
+            : tr('Failed to load weekly ROI digest preview', '加载每周 ROI 简报预览失败')
+        );
       }
     } finally {
       setLoading(false);
@@ -691,12 +699,20 @@ export default function WorkspaceSettingsPage() {
             <div className="flex flex-wrap items-center gap-2">
               <span
                 className={`rounded-full px-2.5 py-1 font-mono text-[11px] font-semibold ${
-                  digestPreview?.email_enabled
+                  digestErr && !digestPreview
+                    ? 'bg-rose-500/15 text-[var(--spec-bot)]'
+                    : !digestPreview
+                    ? 'bg-white/10 text-[var(--ink-secondary)]'
+                    : digestPreview.email_enabled
                     ? 'bg-emerald-500/15 text-[var(--spec-human)]'
                     : 'bg-amber-500/15 text-amber-300'
                 }`}
               >
-                {digestPreview?.email_enabled
+                {digestErr && !digestPreview
+                  ? tr('Preview Unavailable', '简报预览加载失败')
+                  : !digestPreview
+                  ? tr('Checking Mailer...', '检查邮件网关状态...')
+                  : digestPreview.email_enabled
                   ? digestPreview.email_provider === 'resend'
                     ? tr('Resend Email Active', 'Resend 邮件已就绪')
                     : tr('SMTP Email Active', 'SMTP 邮件已就绪')
@@ -720,6 +736,15 @@ export default function WorkspaceSettingsPage() {
               </button>
             </div>
           </div>
+
+          {digestErr && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-rose-500/40 bg-[var(--spec-bot-soft)] px-3.5 py-2 text-[12.5px] text-[var(--spec-bot)]">
+              <span>{digestErr}</span>
+              <button type="button" onClick={() => void loadAll()} className="underline">
+                {tr('Retry', '重试')}
+              </button>
+            </div>
+          )}
 
           {digestNotice && (
             <div

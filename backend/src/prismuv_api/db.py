@@ -5625,7 +5625,7 @@ class PrismRepository:
         user_id: str,
         period: str = "7d",
     ) -> dict[str, Any]:
-        portfolio = self.get_portfolio_overview(user_id, period=period)
+        portfolio = self.get_fleet_overview(user_id, period=period)
         sites = list(portfolio.get("sites") or [])
         site_ids = [str(s["site_id"]) for s in sites if s.get("site_id")]
 

@@ -6915,6 +6915,33 @@ def test_wave0_password_reset_digest_funnel_and_multiperiod_demo(tmp_path: Path,
         assert funnel_all["external_only"] is False
         assert funnel_all["stages"][0]["users"] == 2
 
+    # 3. Verify real PrismRepository.get_weekly_roi_digest_for_user invokes get_fleet_overview (no missing attribute)
+    from prismuv_api.db import PrismRepository
+
+    class _DummyCursor:
+        def fetchall(self):
+            return []
+
+    class _DummyConn:
+        def execute(self, *_args, **_kwargs):
+            return _DummyCursor()
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    class _DummyPool:
+        def connection(self):
+            return _DummyConn()
+
+    real_repo = PrismRepository.__new__(PrismRepository)
+    real_repo.pool = _DummyPool()
+    digest_empty = real_repo.get_weekly_roi_digest_for_user("00000000-0000-0000-0000-000000000001", period="7d")
+    assert digest_empty["period"] == "7d"
+    assert digest_empty["totals"]["sites_count"] == 0
+
 
 
 
