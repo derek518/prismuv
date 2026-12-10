@@ -56,15 +56,24 @@ async function run() {
     }
     const score = Number(data.readiness_score ?? 0);
     document.getElementById('geo-score').textContent = `${score}/100`;
+    if (typeof data.word_count === 'number' && data.word_count > 0) {
+      document.getElementById('dom-words').textContent = String(data.word_count);
+    }
 
-    const signals = data.signals || {};
-    document.getElementById('chk-llms').textContent = signals.has_llms_txt ? 'Found (200)' : 'Missing';
+    const metrics = data.metrics || {};
+    const llmsStatus = Number(metrics.llms_status || 0);
+    document.getElementById('chk-llms').textContent =
+      llmsStatus === 200 ? 'Found (200)' : (llmsStatus > 0 ? `HTTP ${llmsStatus}` : 'Missing');
 
-    const bots = data.crawler_access || {};
-    const oaiOk = bots['OAI-SearchBot'] !== false;
-    const claudeOk = bots['ClaudeBot'] !== false;
-    document.getElementById('chk-bots').textContent =
-      oaiOk && claudeOk ? 'Allowed' : `${!oaiOk ? 'OAI Blocked ' : ''}${!claudeOk ? 'Claude Blocked' : ''}`.trim();
+    const bots = data.bot_access || {};
+    if (Object.keys(bots).length === 0) {
+      document.getElementById('chk-bots').textContent = 'Unknown';
+    } else {
+      const oaiOk = bots['OAI-SearchBot'] !== 'blocked';
+      const claudeOk = bots['ClaudeBot'] !== 'blocked';
+      document.getElementById('chk-bots').textContent =
+        oaiOk && claudeOk ? 'Allowed' : `${!oaiOk ? 'OAI Blocked ' : ''}${!claudeOk ? 'Claude Blocked' : ''}`.trim();
+    }
 
     scoreRow.hidden = false;
     checksEl.hidden = false;

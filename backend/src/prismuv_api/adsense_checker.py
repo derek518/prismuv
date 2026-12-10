@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 import re
 from typing import Any
 from urllib.parse import urlparse
@@ -130,8 +131,20 @@ def inspect_adsense_ivt_readiness(normalized_url: str) -> dict[str, Any]:
     parsed = urlparse(normalized_url)
     origin = f"{parsed.scheme}://{parsed.netloc}"
 
-    # 1. Fetch /ads.txt
-    ads_status, ads_hdrs, ads_body = _safe_fetch(f"{origin}/ads.txt", user_agent=_BROWSER_UA)
+    # Execute independent HTTP probes concurrently so slow hosts stay bounded (~7s vs ~28s).
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        f_ads = pool.submit(_safe_fetch, f"{origin}/ads.txt", user_agent=_BROWSER_UA)
+        f_rob = pool.submit(_safe_fetch, f"{origin}/robots.txt", user_agent=_BROWSER_UA)
+        f_mp = pool.submit(_safe_fetch, normalized_url, user_agent=_MEDIAPARTNERS_UA)
+        f_br = pool.submit(_safe_fetch, normalized_url, user_agent=_BROWSER_UA)
+        ads_status, ads_hdrs, ads_body = f_ads.result()
+        rob_status, _rob_hdrs, rob_body = f_rob.result()
+        mp_status, mp_hdrs, mp_body = f_mp.result()
+        br_status, br_hdrs, br_body = f_br.result()
+
+    origin_reachable = any(s > 0 for s in (ads_status, rob_status, mp_status, br_status))
+
+    # 1. Inspect /ads.txt
     if ads_status == 200:
         ads_parsed = parse_ads_txt(ads_body, content_type=ads_hdrs.get("content-type", ""))
         ads_parsed["status_code"] = 200
@@ -147,33 +160,44 @@ def inspect_adsense_ivt_readiness(normalized_url: str) -> dict[str, Any]:
             "has_google_cert_id": False,
         }
 
-    # 2. Fetch /robots.txt
-    rob_status, _rob_hdrs, rob_body = _safe_fetch(f"{origin}/robots.txt", user_agent=_BROWSER_UA)
+    # 2. Inspect /robots.txt (RFC 9309: 200 -> parse rules; 404/410 -> default_allowed; 0/5xx -> unverified)
     bot_names = [b[0] for b in _ADSENSE_BOT_MATRIX]
-    robots_raw = parse_robots_txt(rob_body if rob_status == 200 else "", tracked_bots=bot_names)
-    robots_access = {bot: robots_raw.get(bot, "default_allowed") != "blocked" for bot in bot_names}
+    robots_verified = rob_status in {200, 404, 410}
+    if robots_verified:
+        robots_raw = parse_robots_txt(rob_body if rob_status == 200 else None, tracked_bots=bot_names)
+        robots_access = {bot: robots_raw.get(bot, "default_allowed") != "blocked" for bot in bot_names}
+    else:
+        robots_access = {bot: False for bot in bot_names}
     crawlers = [
         {
             "bot": bot,
             "purpose": purpose,
-            "robots_allowed": robots_access.get(bot, True),
+            "robots_allowed": robots_access.get(bot, False),
+            "robots_state": (
+                "allowed"
+                if robots_access.get(bot, False)
+                else ("blocked" if robots_verified else "unverified")
+            ),
         }
         for bot, purpose in _ADSENSE_BOT_MATRIX
     ]
 
-    # 3. Probe target URL specifically as Mediapartners-Google
-    mp_status, mp_hdrs, mp_body = _safe_fetch(normalized_url, user_agent=_MEDIAPARTNERS_UA)
+    # 3. Mediapartners-Google probe evaluation
     mp_challenged = _is_cf_challenged(mp_status, mp_hdrs, mp_body)
     mp_accessible = 200 <= mp_status < 400 and not mp_challenged
 
-    # 4. Probe target URL as normal desktop browser to detect AdSense client IDs, Cloudflare proxy & PrismUV SDK
-    br_status, br_hdrs, br_body = _safe_fetch(normalized_url, user_agent=_BROWSER_UA)
+    # 4. Desktop browser HTML signals (strict ca-pub-* & explicit script attributes)
+    br_lower = br_body.lower()
     behind_cf = bool(br_hdrs.get("cf-ray") or "cloudflare" in br_hdrs.get("server", "").lower())
-    adsense_pub_ids = list(dict.fromkeys(re.findall(r"(pub-\d{10,20})", br_body)))
-    has_adsense_script = "pagead2.googlesyndication.com" in br_body.lower() or bool(adsense_pub_ids)
-    prismuv_installed = ("prismuv.js" in br_body.lower()) or ("/f.js" in br_body.lower())
-    adguard_configured = ("data-adguard" in br_body.lower()) or ("adguard" in br_body.lower()) or (
-        "prismuv.js" in br_body.lower() and "ca-pub-" in br_body.lower()
+    adsense_pub_ids = list(
+        dict.fromkeys(m.lower() for m in re.findall(r"ca-(pub-\d{10,20})", br_body, flags=re.IGNORECASE))
+    )
+    has_adsense_script = "pagead2.googlesyndication.com" in br_lower or bool(adsense_pub_ids)
+    prismuv_installed = ("prismuv.js" in br_lower) or ("/f.js" in br_lower)
+    adguard_configured = (
+        ("data-adguard=" in br_lower)
+        or ("data-adclient=" in br_lower)
+        or (prismuv_installed and "ca-pub-" in br_lower)
     )
 
     pub_mismatch = bool(
@@ -182,36 +206,44 @@ def inspect_adsense_ivt_readiness(normalized_url: str) -> dict[str, Any]:
         and not any(pid in ads_parsed["google_pub_ids"] for pid in adsense_pub_ids)
     )
 
-    # 5. Scoring across 3 pillars (max 100 pts)
-    ads_txt_score = 0
-    if ads_parsed["found"] and not ads_parsed["is_html_fallback"]:
-        ads_txt_score += 15
-    if ads_parsed["google_pub_ids"] and not pub_mismatch:
-        ads_txt_score += 15
-    elif ads_parsed["google_pub_ids"]:
-        ads_txt_score += 5
-    if ads_parsed["has_google_cert_id"]:
-        ads_txt_score += 5
+    # 5. Scoring across 3 pillars (max 100 pts; unreachable targets score 0 cleanly)
+    if not origin_reachable:
+        ads_txt_score = 0
+        crawler_score = 0
+        ivt_score = 0
+        total_score = 0
+    else:
+        ads_txt_score = 0
+        if ads_parsed["found"] and not ads_parsed["is_html_fallback"]:
+            ads_txt_score += 15
+        if ads_parsed["google_pub_ids"] and not pub_mismatch:
+            ads_txt_score += 15
+        elif ads_parsed["google_pub_ids"]:
+            ads_txt_score += 5
+        if ads_parsed["has_google_cert_id"]:
+            ads_txt_score += 5
 
-    crawler_score = 0
-    if robots_access.get("Mediapartners-Google", True):
-        crawler_score += 12
-    if robots_access.get("AdsBot-Google", True):
-        crawler_score += 8
-    if mp_accessible:
-        crawler_score += 15
+        crawler_score = 0
+        if robots_verified and robots_access.get("Mediapartners-Google", False):
+            crawler_score += 12
+        if robots_verified and robots_access.get("AdsBot-Google", False):
+            crawler_score += 8
+        if mp_accessible:
+            crawler_score += 15
 
-    ivt_score = 0
-    if br_status > 0 and br_status < 400:
-        ivt_score += 10
-    if prismuv_installed:
-        ivt_score += 15 if adguard_configured else 10
-    elif not has_adsense_script:
-        ivt_score += 5
-    if all(robots_access.get(b, True) for b in ("Googlebot", "OAI-SearchBot", "PerplexityBot")):
-        ivt_score += 5
+        ivt_score = 0
+        if 200 <= br_status < 400:
+            ivt_score += 10
+        if prismuv_installed:
+            ivt_score += 15 if adguard_configured else 10
+        elif not has_adsense_script and 200 <= br_status < 400:
+            ivt_score += 5
+        if robots_verified and all(
+            robots_access.get(b, False) for b in ("Googlebot", "OAI-SearchBot", "PerplexityBot")
+        ):
+            ivt_score += 5
 
-    total_score = min(100, ads_txt_score + crawler_score + ivt_score)
+        total_score = min(100, ads_txt_score + crawler_score + ivt_score)
 
     checks: list[dict[str, str]] = [
         {
@@ -280,18 +312,26 @@ def inspect_adsense_ivt_readiness(normalized_url: str) -> dict[str, Any]:
             "pillar": "crawler_access",
             "status": (
                 "pass"
-                if robots_access.get("Mediapartners-Google", True) and robots_access.get("AdsBot-Google", True)
-                else "fail"
+                if (robots_verified and robots_access.get("Mediapartners-Google") and robots_access.get("AdsBot-Google"))
+                else ("warn" if (origin_reachable and not robots_verified) else "fail")
             ),
             "title": (
                 "robots.txt permits Mediapartners-Google & AdsBot-Google"
-                if robots_access.get("Mediapartners-Google", True) and robots_access.get("AdsBot-Google", True)
-                else "robots.txt blocks AdSense crawlers"
+                if (robots_verified and robots_access.get("Mediapartners-Google") and robots_access.get("AdsBot-Google"))
+                else (
+                    "Could not verify /robots.txt"
+                    if not robots_verified
+                    else "robots.txt blocks AdSense crawlers"
+                )
             ),
             "detail": (
                 "Google contextual ad targeting & landing-page quality crawlers are unblocked."
-                if robots_access.get("Mediapartners-Google", True) and robots_access.get("AdsBot-Google", True)
-                else "Blocking Mediapartners-Google reduces ad relevance, RPM, and policy verification."
+                if (robots_verified and robots_access.get("Mediapartners-Google") and robots_access.get("AdsBot-Google"))
+                else (
+                    f"HTTP {rob_status or 'unreachable'} while fetching {origin}/robots.txt — verify origin reachability and ensure Mediapartners-Google is allowed."
+                    if not robots_verified
+                    else "Blocking Mediapartners-Google reduces ad relevance, RPM, and policy verification."
+                )
             ),
         },
         {
@@ -336,6 +376,8 @@ def inspect_adsense_ivt_readiness(normalized_url: str) -> dict[str, Any]:
     return {
         "url": normalized_url,
         "origin": origin,
+        "origin_reachable": origin_reachable,
+        "robots_status": rob_status,
         "readiness_score": total_score,
         "pillar_scores": {
             "ads_txt": ads_txt_score,

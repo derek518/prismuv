@@ -34,6 +34,7 @@ interface AdsenseCrawlerItem {
   bot: string;
   purpose: string;
   robots_allowed: boolean;
+  robots_state?: 'allowed' | 'blocked' | 'unverified' | string;
 }
 
 interface AdsenseAuditResponse {
@@ -329,10 +330,16 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
                       className={`shrink-0 rounded px-2 py-0.5 font-mono text-[11px] font-bold ${
                         c.robots_allowed
                           ? 'bg-emerald-500/15 text-[#10F5A0]'
+                          : c.robots_state === 'unverified'
+                          ? 'bg-amber-500/15 text-amber-300'
                           : 'bg-rose-500/20 text-[#FB7185]'
                       }`}
                     >
-                      {c.robots_allowed ? tr('Allowed', '放行') : tr('Blocked', '拦截')}
+                      {c.robots_allowed
+                        ? tr('Allowed', '放行')
+                        : c.robots_state === 'unverified'
+                        ? tr('Unverified', '未连通')
+                        : tr('Blocked', '拦截')}
                     </span>
                   </div>
                 ))}

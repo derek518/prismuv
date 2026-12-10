@@ -218,6 +218,8 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
       const res = await apiFetch<{
         verified: boolean;
         checked_url?: string;
+        user_plan?: string;
+        bonus_applied?: boolean;
         bonus_monthly_events?: number;
         effective_free_monthly_events?: number;
         reason?: string;
@@ -227,10 +229,16 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
         if (res.site) onSiteUpdated(res.site);
         setBadgeNotice({
           kind: 'ok',
-          text: tr(
-            `Badge verified on ${res.checked_url || 'homepage'}! Free monthly quota unlocked: 300,000 events/mo.`,
-            `已在 ${res.checked_url || '网站首页'} 检测到认证徽章！免费版每月事件额度已自动解锁为 300,000 条。`
-          ),
+          text:
+            res.bonus_applied === false
+              ? tr(
+                  `Badge verified cleanly on ${res.checked_url || 'homepage'}! Your ${res.user_plan || 'paid'} plan already includes full quota.`,
+                  `已在 ${res.checked_url || '网站首页'} 核验通过认证徽章！当前订阅档位已包含更高事件额度，随时可切回 Free 档也保留权益。`
+                )
+              : tr(
+                  `Badge verified on ${res.checked_url || 'homepage'}! Free monthly quota unlocked: 300,000 events/mo.`,
+                  `已在 ${res.checked_url || '网站首页'} 检测到认证徽章！免费版每月事件额度已自动解锁为 300,000 条。`
+                ),
         });
       } else {
         setBadgeNotice({
@@ -710,7 +718,7 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
                     ['badge-md', tr('GitHub README Markdown', 'GitHub README Markdown'), mdSnippet],
                   ] as const
                 ).map(([key, title, code]) => (
-                  <div key={key} className="space-y-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3">
+                  <div key={key} className="min-w-0 space-y-1.5 rounded-md border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[12px] font-semibold text-[var(--ink-secondary)]">{title}</span>
                       <button
@@ -722,7 +730,7 @@ export function SiteIntegrateTab({ site, onSiteUpdated }: SiteIntegrateTabProps)
                         {copied === key ? tr('Copied', '已复制') : tr('Copy', '复制')}
                       </button>
                     </div>
-                    <pre tabIndex={0} className="overflow-x-auto font-mono text-[11px] text-[var(--ink-primary)]">
+                    <pre tabIndex={0} className="max-w-full overflow-x-auto font-mono text-[11px] text-[var(--ink-primary)]">
                       {code}
                     </pre>
                   </div>

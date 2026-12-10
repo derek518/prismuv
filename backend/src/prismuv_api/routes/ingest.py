@@ -323,7 +323,12 @@ def create_ingest_router(repo: PrismRepository, batcher: EventBatcher, settings:
             client_ip=client_ip,
         )
         mode = site.get("adguard_mode") or "shadow"
-        allow_ads, is_shadow = evaluate_adguard_decision(scored.score, scored.verdict, mode)
+        allow_ads, is_shadow = evaluate_adguard_decision(
+            scored.score,
+            scored.verdict,
+            mode,
+            crawler_category=scored.crawler_category,
+        )
         return JSONResponse(
             content={
                 "verdict": scored.verdict,

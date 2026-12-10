@@ -16,8 +16,8 @@ Cookieless privacy analytics (<4KB), Cloudflare-safe Fail-Open AdSense IVT shiel
 
 1. **Zero Cloudflare Proxy Self-Bans**: Unlike legacy PHP click blockers that rely on `REMOTE_ADDR`, PrismUV safely respects `CF-Connecting-IP` and uses a multi-signal client + ASN scoring engine. Real visitors never lose ads behind Cloudflare proxy.
 2. **No Synchronous External IP-API 503s**: Detection runs asynchronously via PrismUV's `<4KB` script and 300ms Fail-Open `/t/v` endpoint—your PHP workers never stall waiting on rate-limited third-party IP lookups.
-3. **Mediapartners-Google Explicitly Protected**: AdSense contextual crawlers (`Mediapartners-Google`, `AdsBot-Google`) are automatically bypassed from suppression rules.
-4. **AI Search Crawler Edge Reporting**: Optionally forward non-blocking (`timeout: 0.4s`) shutdown hits from `OAI-SearchBot`, `GPTBot`, `ClaudeBot`, and `PerplexityBot` straight to your PrismUV AI Visibility dashboard.
+3. **Mediapartners-Google Explicitly Protected**: AdSense contextual crawlers (`Mediapartners-Google`, `AdsBot-Google`) are automatically verified and allowed server-side by PrismUV without polluting full-page caches.
+4. **AI Search Crawler Edge Reporting**: Optionally forward non-blocking (`fastcgi_finish_request` + `timeout: 1.0s`) shutdown hits from `OAI-SearchBot`, `GPTBot`, `ClaudeBot`, and `PerplexityBot` straight to your PrismUV AI Visibility dashboard.
 
 == Installation ==
 

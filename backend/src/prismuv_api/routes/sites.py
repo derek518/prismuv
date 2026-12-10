@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections import deque
 import csv
 import io
 import json
@@ -30,10 +31,16 @@ from prismuv_api.mailer import (
     render_weekly_roi_digest_email,
     send_email,
 )
-from prismuv_api.plans import check_quota_or_402
+from prismuv_api.plans import FREE_BADGE_BONUS_EVENTS, PLAN_LIMITS, check_quota_or_402
 from prismuv_api.scheduler import sync_telemetry_to_autosite_hub
 from prismuv_api.security import safe_http_request, validate_public_http_url
 from prismuv_api.webhooks import send_single_webhook
+
+_BADGE_VERIFY_HITS: dict[str, deque[float]] = {}
+
+
+def reset_badge_verify_rate_limit() -> None:
+    _BADGE_VERIFY_HITS.clear()
 
 
 class CreateSiteRequest(BaseModel):
@@ -556,17 +563,38 @@ def create_sites_router(
     ) -> dict[str, Any]:
         require_site_access(site_id, user, write=True)
         patch = body.model_dump(exclude_none=True)
+        existing = (
+            repo.get_site(site_id)
+            if any(k in patch for k in ("domains", "public_share_slug", "public_share_enabled"))
+            else None
+        )
         if "domains" in patch:
             patch["domains"] = _normalize_domains(patch["domains"])
+            if not patch["domains"]:
+                raise HTTPException(status_code=400, detail="At least one valid domain is required")
         if "public_share_slug" in patch:
             slug_clean = _slugify_site_id(patch["public_share_slug"])
             if slug_clean in _RESERVED_SITE_IDS:
                 raise HTTPException(status_code=400, detail="Reserved public_share_slug")
             patch["public_share_slug"] = slug_clean
         if patch.get("public_share_enabled") and not patch.get("public_share_slug"):
-            existing = repo.get_site(site_id)
             if existing and not existing.get("public_share_slug"):
                 patch["public_share_slug"] = site_id
+
+        # Reset previously verified badge status if domains, public share slug, or share toggle turned invalid.
+        if existing is not None:
+            domains_changed = (
+                "domains" in patch and list(patch["domains"]) != list(existing.get("domains") or [])
+            )
+            slug_changed = (
+                "public_share_slug" in patch
+                and str(patch["public_share_slug"]) != str(existing.get("public_share_slug") or "")
+            )
+            share_disabled = "public_share_enabled" in patch and not bool(patch["public_share_enabled"])
+            if (domains_changed or slug_changed or share_disabled) and existing.get("badge_verified_at"):
+                patch["badge_verified_at"] = None
+                patch["badge_verified_url"] = ""
+
         updated = repo.update_site(site_id, patch)
         return {"site": _sanitize_site_for_user(updated, user)}
 
@@ -605,6 +633,18 @@ def create_sites_router(
         user: dict[str, Any] = Depends(require_user),
     ) -> dict[str, Any]:
         _require_write_token(user)
+        now_m = time.monotonic()
+        uid_key = str(user.get("id") or "")
+        hits = _BADGE_VERIFY_HITS.setdefault(uid_key, deque())
+        while hits and hits[0] < now_m - 600.0:
+            hits.popleft()
+        if len(hits) >= 6:
+            raise HTTPException(
+                status_code=429,
+                detail="Too many badge verification checks. Please wait a few minutes before retrying.",
+            )
+        hits.append(now_m)
+
         site = require_site_access(site_id, user, write=True)
         slug = str(site.get("public_share_slug") or "").strip()
         if not site.get("public_share_enabled") or not slug:
@@ -615,47 +655,61 @@ def create_sites_router(
         domains = list(site.get("domains") or [])
         if not domains:
             raise HTTPException(status_code=400, detail="Site has no configured domain to verify.")
-        target_url = f"https://{str(domains[0]).strip().removeprefix('https://').removeprefix('http://').rstrip('/')}/"
-        try:
-            resp = safe_http_request(
-                "GET",
-                target_url,
-                headers={"User-Agent": "PrismUV-Badge-Verifier/1.0 (+https://prismuv.com)"},
-                timeout=8.0,
-                max_redirects=3,
-            )
-            html = resp.text or ""
-        except HTTPException:
-            raise
-        except Exception as exc:
-            return {
-                "verified": False,
-                "checked_url": target_url,
-                "reason": f"Could not reach {target_url}: {exc}",
-            }
 
-        lower = html.lower()
         slug_l = slug.lower()
         slug_enc_l = quote(slug, safe="").lower()
-        matched = (
-            f"prismuv.com/live/{slug_l}" in lower
-            or f"prismuv.com/live/{slug_enc_l}" in lower
-            or f"verified-badge.svg?slug={slug_l}" in lower
-            or f"verified-badge.svg?slug={slug_enc_l}" in lower
-        )
-        if not matched:
-            return {
-                "verified": False,
-                "checked_url": target_url,
-                "reason": f"Could not find link to prismuv.com/live/{slug} or verified-badge.svg on {target_url}.",
-            }
-        updated = repo.mark_site_badge_verified(site_id, target_url)
+        last_checked = ""
+        last_err = ""
+        for raw_dom in domains[:2]:
+            dom = str(raw_dom).strip().removeprefix("https://").removeprefix("http://").rstrip("/")
+            if not dom:
+                continue
+            target_url = f"https://{dom}/"
+            last_checked = target_url
+            try:
+                resp = safe_http_request(
+                    "GET",
+                    target_url,
+                    headers={"User-Agent": "PrismUV-Badge-Verifier/1.0 (+https://prismuv.com)"},
+                    timeout=8.0,
+                    max_redirects=3,
+                )
+            except HTTPException:
+                raise
+            except Exception as exc:
+                last_err = f"Could not reach {target_url}: {exc}"
+                continue
+
+            if int(resp.status_code) >= 400:
+                last_err = f"{target_url} returned HTTP {resp.status_code}."
+                continue
+            lower = (resp.text or "").lower()
+            matched = (
+                f"prismuv.com/live/{slug_l}" in lower
+                or f"prismuv.com/live/{slug_enc_l}" in lower
+                or f"verified-badge.svg?slug={slug_l}" in lower
+                or f"verified-badge.svg?slug={slug_enc_l}" in lower
+            )
+            if matched:
+                updated = repo.mark_site_badge_verified(site_id, target_url)
+                plan_key = str(user.get("plan") or "free").strip().lower()
+                is_free = plan_key == "free"
+                base_free = int(PLAN_LIMITS["free"]["monthly_events"])
+                return {
+                    "verified": True,
+                    "checked_url": target_url,
+                    "user_plan": plan_key,
+                    "bonus_applied": is_free,
+                    "bonus_monthly_events": FREE_BADGE_BONUS_EVENTS if is_free else 0,
+                    "effective_free_monthly_events": base_free + FREE_BADGE_BONUS_EVENTS,
+                    "site": _sanitize_site_for_user(updated or site, user),
+                }
+            last_err = f"Could not find link to prismuv.com/live/{slug} or verified-badge.svg on {target_url}."
+
         return {
-            "verified": True,
-            "checked_url": target_url,
-            "bonus_monthly_events": 200_000,
-            "effective_free_monthly_events": 300_000,
-            "site": _sanitize_site_for_user(updated or site, user),
+            "verified": False,
+            "checked_url": last_checked,
+            "reason": last_err or "Could not verify badge on site homepage.",
         }
 
     @router.get("/sites/{site_id}/overview")

@@ -488,6 +488,8 @@ class PrismRepository:
             "public_share_slug",
             "public_share_enabled",
             "primary_goal_event",
+            "badge_verified_at",
+            "badge_verified_url",
             "autosite_sync_enabled",
             "status",
         }

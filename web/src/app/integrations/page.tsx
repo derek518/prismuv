@@ -2,23 +2,23 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ArrowRight, Code2, Cpu, ShieldCheck, Terminal } from 'lucide-react';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
-import { PublicDarkShell, PublicFaqSection, type PublicFaqItem } from '@/components/PublicDarkShell';
+import { PublicDarkShell, PublicFaqSection, SafeAtText, type PublicFaqItem } from '@/components/PublicDarkShell';
 import { INTEGRATION_GUIDES } from '@/lib/integrations-data';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Analytics & AI Crawler Integrations: Next.js & CF',
+  title: 'Analytics & AI Crawler Integrations: Next.js, CF, WordPress & Chrome',
   description:
-    'Copy-paste setup guides for connecting PrismUV 3.9 KB cookieless analytics, /_t first-party proxies, and AI crawler telemetry in Next.js and Cloudflare.',
+    'Copy-paste guides & official downloads for PrismUV: Next.js App Router, Cloudflare Workers /_t proxy, WordPress AdGuard plugin, and Chrome GEO extension.',
   alternates: { canonical: '/integrations' },
   openGraph: {
     url: `${base}/integrations`,
     type: 'website',
-    title: 'Framework Integrations & Edge Setup Guides · PrismUV',
+    title: 'Framework Integrations, WordPress Plugin & Chrome GEO Checker · PrismUV',
     description:
-      'Step-by-step Next.js App Router, Cloudflare Workers /_t proxy, CSP, and MCP setup blueprints.',
+      'Step-by-step Next.js, Cloudflare Workers /_t proxy, WordPress AdSense IVT plugin, Chrome GEO Checker, and MCP setup guides.',
   },
 };
 
@@ -87,7 +87,7 @@ export default function IntegrationsHubPage() {
           </h1>
 
           <p className="max-w-[76ch] text-[15.5px] leading-relaxed text-[#CFE0E5]">
-            Deploy cookieless Clean Human analytics, 300ms Fail-Open AdGuard protection, and real-time `OAI-SearchBot` / `ClaudeBot` / `PerplexityBot` edge capture in under 5 minutes.
+            <SafeAtText text="Deploy cookieless Clean Human analytics, 300ms Fail-Open AdGuard protection, and real-time `OAI-SearchBot` / `ClaudeBot` / `PerplexityBot` edge capture in under 5 minutes." />
           </p>
         </section>
 
@@ -96,7 +96,7 @@ export default function IntegrationsHubPage() {
             <Link
               key={guide.slug}
               href={`/integrations/${guide.slug}`}
-              className="panel group flex flex-col justify-between border border-[#18314D] bg-[#071222] p-6 transition-colors hover:border-[#10F5A0]/50"
+              className="panel group flex min-w-0 flex-col justify-between border border-[#18314D] bg-[#071222] p-6 transition-colors hover:border-[#10F5A0]/50"
             >
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
@@ -108,12 +108,14 @@ export default function IntegrationsHubPage() {
                 <h2 className="font-display text-[1.4rem] font-bold text-white group-hover:text-[#10F5A0]">
                   {guide.frameworkName}
                 </h2>
-                <p className="text-[14px] leading-relaxed text-[#B4CAD1]">{guide.executiveSummary}</p>
+                <p className="text-[14px] leading-relaxed text-[#B4CAD1]">
+                  <SafeAtText text={guide.executiveSummary} />
+                </p>
                 <ul className="space-y-1.5 pt-1 text-[13px] text-[#DCEAEB]">
                   {guide.capabilities.map((cap) => (
                     <li key={cap} className="flex items-start gap-2">
                       <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10F5A0]" />
-                      <span>{cap}</span>
+                      <span className="min-w-0"><SafeAtText text={cap} /></span>
                     </li>
                   ))}
                 </ul>
@@ -132,7 +134,7 @@ export default function IntegrationsHubPage() {
               <span>Using Cursor, Claude Code, or Codex CLI?</span>
             </h2>
             <p className="text-[13.5px] leading-relaxed text-[#B4CAD1]">
-              Point your AI assistant straight at our Markdown specification (`/docs/prismuv-skill.md`) or attach our 36-tool MCP Server (`npx -y prismuv-mcp`).
+              <SafeAtText text="Point your AI assistant straight at our Markdown specification (`/docs/prismuv-skill.md`) or attach our 36-tool MCP Server (`npx -y prismuv-mcp`)." />
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 md:justify-end">

@@ -6978,8 +6978,10 @@ def test_wave1_badge_quota_adsense_checker_and_bundles(tmp_path: Path, monkeypat
     import prismuv_api.adsense_checker as adsense_mod
     import prismuv_api.routes.sites as sites_mod
     from prismuv_api.routes.public_live import reset_public_audit_state
+    from prismuv_api.scoring import score_hit
 
     reset_public_audit_state()
+    sites_mod.reset_badge_verify_rate_limit()
 
     sdk_file = tmp_path / "f.js"
     sdk_file.write_text("console.log('prismuv');", encoding="utf-8")
@@ -7051,11 +7053,71 @@ def test_wave1_badge_quota_adsense_checker_and_bundles(tmp_path: Path, monkeypat
         )
         v_ok = client.post("/v1/sites/pub-tools/verify-badge").json()
         assert v_ok["verified"] is True
+        assert v_ok["bonus_applied"] is True
         assert v_ok["effective_free_monthly_events"] == 300_000
         bil_after = client.get("/v1/billing/status").json()
         assert bil_after["verified_badge_sites"] == 1
         assert bil_after["limits"]["monthly_events"] == 300_000
         assert bil_after["limits"]["badge_quota_bonus_active"] is True
+
+        # Badge SVG handles 0.0% purity accurately, empty traffic cleanly, and caches per (slug, theme)
+        orig_overview = repo.get_site_overview
+        calls = {"n": 0}
+
+        def _zero_purity_overview(sid: str, period: str = "7d") -> dict[str, Any]:
+            calls["n"] += 1
+            return {**orig_overview(sid, period), "raw_pv": 10, "purity_pct": 0.0}
+
+        monkeypatch.setattr(repo, "get_site_overview", _zero_purity_overview)
+        reset_public_audit_state()
+        svg_zero = client.get("/v1/public/verified-badge.svg?slug=pub-tools")
+        assert svg_zero.status_code == 200
+        assert "0.0% Human" in svg_zero.text
+        assert "100.0% Human" not in svg_zero.text
+        # Cached hit does not invoke repo.get_site_overview again
+        svg_zero_cached = client.get("/v1/public/verified-badge.svg?slug=pub-tools")
+        assert svg_zero_cached.status_code == 200
+        assert calls["n"] == 1
+
+        monkeypatch.setattr(
+            repo,
+            "get_site_overview",
+            lambda sid, period="7d": {**orig_overview(sid, period), "raw_pv": 0, "purity_pct": None},
+        )
+        reset_public_audit_state()
+        svg_empty = client.get("/v1/public/verified-badge.svg?slug=pub-tools")
+        assert "Verified Live" in svg_empty.text
+        monkeypatch.setattr(repo, "get_site_overview", orig_overview)
+
+        # Changing domains invalidates verified badge & resets Free quota back to 100k
+        patch_dom = client.patch("/v1/sites/pub-tools", json={"domains": ["newdomain.example"], "adguard_mode": "strict"})
+        assert patch_dom.status_code == 200
+        assert patch_dom.json()["site"]["badge_verified_at"] is None
+        bil_reset = client.get("/v1/billing/status").json()
+        assert bil_reset["limits"]["monthly_events"] == 100_000
+        assert bil_reset["limits"]["badge_quota_bonus_active"] is False
+
+        # Verified Mediapartners-Google never gets suppressed by /t/v even in strict mode, while spoofed IP is blocked
+        real_mp = score_hit(
+            user_agent="Mediapartners-Google/2.1 (+http://www.google.com/bot.html)",
+            sec_fetch_site=None,
+            signals={},
+            had_interaction=False,
+            client_ip="66.249.66.1",
+        )
+        assert real_mp.verdict == "crawler" and real_mp.crawler_category == "ad_crawler"
+        tv_real = client.post(
+            "/t/v",
+            json={"s": "pub-tools", "x": {}},
+            headers={"User-Agent": "Mediapartners-Google/2.1", "CF-Connecting-IP": "66.249.66.1"},
+        )
+        assert tv_real.status_code == 200 and tv_real.json()["allow_ads"] is True
+        tv_fake = client.post(
+            "/t/v",
+            json={"s": "pub-tools", "x": {}},
+            headers={"User-Agent": "Mediapartners-Google/2.1", "CF-Connecting-IP": "1.2.3.4"},
+        )
+        assert tv_fake.status_code == 200 and tv_fake.json()["allow_ads"] is False
 
         # 2. Public AdSense IVT Readiness Probe (/v1/public/adsense-ivt-check)
         import prismuv_api.routes.public_live as public_live_mod
@@ -7110,13 +7172,35 @@ def test_wave1_badge_quota_adsense_checker_and_bundles(tmp_path: Path, monkeypat
         assert good_json["readiness_score"] >= 90
         assert good_json["html_signals"]["prismuv_installed"] is True
 
+        # Case C: Unreachable host must score 0 and mark crawlers unverified (not Allowed)
+        monkeypatch.setattr(adsense_mod, "safe_http_request", lambda *_a, **_kw: _FakeResp(0, "", {}))
+        down_json = client.post("/v1/public/adsense-ivt-check", json={"url": "https://down-site.example"}).json()
+        assert down_json["origin_reachable"] is False
+        assert down_json["readiness_score"] == 0
+        assert down_json["crawlers"][0]["robots_allowed"] is False
+        assert down_json["crawlers"][0]["robots_state"] == "unverified"
+
+        # Case D: Prose containing plain pub-123... and word 'adguard' does not false-positive
+        def _probe_prose(_m: str, url: str, **_kw: Any):
+            if url.endswith("/ads.txt"):
+                return _FakeResp(200, "google.com, pub-3333333333333333, DIRECT, f08c47fec0942fa0", {"content-type": "text/plain"})
+            if url.endswith("/robots.txt"):
+                return _FakeResp(200, "User-agent: *\nAllow: /\n", {"content-type": "text/plain"})
+            return _FakeResp(200, "<html><body><p>Example pub-9999999999999999 and AdGuard blocker article</p></body></html>", {"content-type": "text/html"})
+
+        monkeypatch.setattr(adsense_mod, "safe_http_request", _probe_prose)
+        prose_json = client.post("/v1/public/adsense-ivt-check", json={"url": "https://prose-blog.example"}).json()
+        assert prose_json["html_signals"]["adsense_pub_ids"] == []
+        assert prose_json["html_signals"]["pub_mismatch"] is False
+        assert prose_json["html_signals"]["adguard_configured"] is False
+
         # 3. /llms.txt Wave 1 discovery & byte ceiling check
         llms_txt = client.get("/llms.txt").text
         assert "https://prismuv.com/adsense-ivt-checker" in llms_txt
         assert "https://prismuv.com/integrations/wordpress" in llms_txt
         assert len(llms_txt.encode("utf-8")) <= 8192
 
-    # 4. Packaged downloadable ZIP bundles exist and contain valid manifests
+    # 4. Packaged downloadable ZIP bundles exist and contain verified fixed code
     dl_root = Path(__file__).resolve().parents[2] / "web" / "public" / "downloads"
     wp_zip = dl_root / "prismuv-analytics-adguard.zip"
     chrome_zip = dl_root / "prismuv-chrome-geo-checker.zip"
@@ -7125,11 +7209,17 @@ def test_wave1_badge_quota_adsense_checker_and_bundles(tmp_path: Path, monkeypat
         names = set(zf.namelist())
         assert "prismuv-analytics-adguard/prismuv-analytics-adguard.php" in names
         assert "prismuv-analytics-adguard/readme.txt" in names
+        wp_php = zf.read("prismuv-analytics-adguard/prismuv-analytics-adguard.php").decode("utf-8")
+        assert "HTTP_CF_RAY" in wp_php and "fastcgi_finish_request" in wp_php
+        assert "$effective_mode = 'shadow'" not in wp_php
     with zipfile.ZipFile(chrome_zip) as zf:
         names = set(zf.namelist())
         assert "prismuv-chrome-geo-checker/manifest.json" in names
         assert "prismuv-chrome-geo-checker/popup.js" in names
         assert "prismuv-chrome-geo-checker/icons/icon128.png" in names
+        popup_js = zf.read("prismuv-chrome-geo-checker/popup.js").decode("utf-8")
+        assert "data.bot_access" in popup_js and "metrics.llms_status" in popup_js
+        assert "crawler_access" not in popup_js and "has_llms_txt" not in popup_js
 
 
 

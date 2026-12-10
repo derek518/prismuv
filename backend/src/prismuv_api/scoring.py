@@ -73,6 +73,9 @@ _CRAWLERS: list[tuple[str, str, str]] = [
     ("applebot-extended", "Applebot-Extended", "ai_training"),
     ("bytespider", "Bytespider", "ai_training"),
     ("ccbot", "CCBot", "ai_training"),
+    ("mediapartners-google", "Mediapartners-Google", "ad_crawler"),
+    ("adsbot-google-mobile", "AdsBot-Google-Mobile", "ad_crawler"),
+    ("adsbot-google", "AdsBot-Google", "ad_crawler"),
     ("googlebot", "Googlebot", "search_engine"),
     ("bingbot", "Bingbot", "search_engine"),
     ("duckduckbot", "DuckDuckBot", "search_engine"),
@@ -172,6 +175,9 @@ _CRAWLER_VERIFY_RULES: dict[str, dict[str, Any]] = {
     "Googlebot": _GOOGLE_RULE,
     "Google-Extended": _GOOGLE_RULE,
     "GoogleOther": _GOOGLE_RULE,
+    "Mediapartners-Google": _GOOGLE_RULE,
+    "AdsBot-Google": _GOOGLE_RULE,
+    "AdsBot-Google-Mobile": _GOOGLE_RULE,
     "Bingbot": _BING_RULE,
     "Applebot": _APPLE_RULE,
     "Applebot-Extended": _APPLE_RULE,
@@ -552,13 +558,21 @@ def score_hit(
     )
 
 
-def evaluate_adguard_decision(score: int, verdict: str, mode: str) -> tuple[bool, bool]:
+def evaluate_adguard_decision(
+    score: int,
+    verdict: str,
+    mode: str,
+    *,
+    crawler_category: str | None = None,
+) -> tuple[bool, bool]:
     """Return (allow_ads, is_shadow). Fail-open by default."""
     normalized = (mode or "off").lower()
     if normalized == "off":
         return True, False
     if normalized == "shadow":
         return True, True
+    if verdict == "crawler" and crawler_category == "ad_crawler":
+        return True, False
     if normalized == "loose":
         return verdict not in {"bot", "crawler"} and score < 70, False
     if normalized == "balanced":

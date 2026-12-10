@@ -239,8 +239,8 @@ export function LiveBoardClient({
                 </h2>
                 <p className="text-[13px] text-[var(--ink-secondary)]">
                   {tr(
-                    'Zero Private Revenue Exposed · Independently filters headless scrapers & datacenter ASNs via PrismUV.',
-                    '严格隔离隐私收入与内部账单 · 由 PrismUV 自动剥离机房刷量与伪装脚本后实时签发。'
+                    'Badge reports rolling 30-day purity · Zero Private Revenue Exposed · Independently filters headless scrapers & datacenter ASNs via PrismUV.',
+                    '认证徽章按近 30 天滚动人类占比实时签发 · 严格隔离隐私收入与内部账单 · 自动剥离机房刷量与伪装脚本。'
                   )}
                 </p>
               </div>
@@ -255,26 +255,29 @@ export function LiveBoardClient({
               </div>
             </div>
 
-            <details className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5 text-[12.5px]">
+            <details className="min-w-0 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-inset)] p-3.5 text-[12.5px]">
               <summary className="cursor-pointer font-semibold text-[var(--ink-primary)]">
                 {tr('Embed this Verified Certificate on Footer or README (unlocks +200K/mo free quota)', '复制验证徽章代码嵌入网站页脚或 GitHub README（免费档自动扩容至 30 万/月）')}
               </summary>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
-                {(
-                  [
+                {(() => {
+                  const encSlug = encodeURIComponent(slug);
+                  return (
                     [
-                      'html',
-                      'HTML Footer Embed',
-                      `<a href="https://prismuv.com/live/${slug}" target="_blank" rel="noopener"><img src="https://prismuv.com/v1/public/verified-badge.svg?slug=${slug}" alt="PrismUV Verified Human Traffic" height="24" /></a>`,
-                    ],
-                    [
-                      'md',
-                      'GitHub Markdown',
-                      `[![PrismUV Verified Human Traffic](https://prismuv.com/v1/public/verified-badge.svg?slug=${slug})](https://prismuv.com/live/${slug})`,
-                    ],
-                  ] as const
-                ).map(([kind, lbl, code]) => (
-                  <div key={kind} className="space-y-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5">
+                      [
+                        'html',
+                        'HTML Footer Embed',
+                        `<a href="https://prismuv.com/live/${encSlug}" target="_blank" rel="noopener"><img src="https://prismuv.com/v1/public/verified-badge.svg?slug=${encSlug}" alt="PrismUV Verified Human Traffic" height="24" /></a>`,
+                      ],
+                      [
+                        'md',
+                        'GitHub Markdown',
+                        `[![PrismUV Verified Human Traffic](https://prismuv.com/v1/public/verified-badge.svg?slug=${encSlug})](https://prismuv.com/live/${encSlug})`,
+                      ],
+                    ] as const
+                  );
+                })().map(([kind, lbl, code]) => (
+                  <div key={kind} className="min-w-0 space-y-1.5 rounded border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[11px] font-semibold text-[var(--ink-secondary)]">{lbl}</span>
                       <button
@@ -290,7 +293,7 @@ export function LiveBoardClient({
                         {copiedEmbed === kind ? tr('Copied', '已复制') : tr('Copy', '复制')}
                       </button>
                     </div>
-                    <pre tabIndex={0} className="overflow-x-auto font-mono text-[11px] text-[var(--ink-primary)]">
+                    <pre tabIndex={0} className="max-w-full overflow-x-auto font-mono text-[11px] text-[var(--ink-primary)]">
                       {code}
                     </pre>
                   </div>

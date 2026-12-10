@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Code2, Download, Terminal } from 'lucide-react';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
-import { PublicDarkShell, PublicFaqSection } from '@/components/PublicDarkShell';
+import { PublicDarkShell, PublicFaqSection, SafeAtText } from '@/components/PublicDarkShell';
 import { INTEGRATION_GUIDES, INTEGRATION_GUIDES_BY_SLUG } from '@/lib/integrations-data';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -117,12 +117,14 @@ export default async function IntegrationDetailPage({
               <Code2 className="h-3.5 w-3.5" />
               <span>Architecture Summary</span>
             </div>
-            <p className="max-w-[78ch] text-[15px] leading-relaxed text-[#E3F2F1]">{guide.executiveSummary}</p>
+            <p className="max-w-[78ch] text-[15px] leading-relaxed text-[#E3F2F1]">
+              <SafeAtText text={guide.executiveSummary} />
+            </p>
             <div className="grid gap-2 pt-1 sm:grid-cols-2">
               {guide.capabilities.map((cap) => (
                 <div key={cap} className="flex items-start gap-2 text-[13px] text-[#CFE0E5]">
                   <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#10F5A0]" />
-                  <span>{cap}</span>
+                  <span><SafeAtText text={cap} /></span>
                 </div>
               ))}
             </div>
@@ -152,7 +154,9 @@ export default async function IntegrationDetailPage({
           {guide.steps.map((step) => (
             <section key={step.title} className="panel min-w-0 space-y-3 border border-[#172C46] bg-[#071222] p-6 [overflow-wrap:anywhere]">
               <h2 className="font-display text-[1.35rem] font-bold text-white">{step.title}</h2>
-              <p className="max-w-[78ch] text-[14.5px] leading-relaxed text-[#CFE0E5]">{step.detail}</p>
+              <p className="max-w-[78ch] text-[14.5px] leading-relaxed text-[#CFE0E5]">
+                <SafeAtText text={step.detail} />
+              </p>
               <div className="min-w-0 overflow-hidden rounded-lg border border-[#1E3A58] bg-[#040914] p-4">
                 <div className="mb-2 font-mono text-[11.5px] font-semibold text-[#22D3EE]">{step.codeLabel}</div>
                 <pre className="overflow-x-auto font-mono text-[12px] leading-relaxed text-[#D8EAE7]">
@@ -174,7 +178,7 @@ export default async function IntegrationDetailPage({
               {guide.pitfalls.map((pit) => (
                 <li key={pit} className="flex items-start gap-2">
                   <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#FBBF24]" />
-                  <span className="min-w-0 [overflow-wrap:anywhere]">{pit}</span>
+                  <span className="min-w-0 [overflow-wrap:anywhere]"><SafeAtText text={pit} /></span>
                 </li>
               ))}
             </ul>

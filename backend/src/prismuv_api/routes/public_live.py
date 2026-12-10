@@ -35,6 +35,7 @@ _PUBLIC_AUDIT_HITS: dict[str, deque[float]] = {}
 _PUBLIC_TOOLS_HITS: dict[str, deque[float]] = {}
 _PUBLIC_AUDIT_CACHE: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
 _PUBLIC_ADSENSE_CACHE: OrderedDict[str, tuple[float, dict[str, Any]]] = OrderedDict()
+_PUBLIC_VERIFIED_BADGE_CACHE: OrderedDict[tuple[str, str], tuple[float, str]] = OrderedDict()
 
 _NON_HTML_SUFFIXES = (
     ".xml", ".txt", ".md", ".json", ".png", ".jpg", ".jpeg",
@@ -62,6 +63,7 @@ def reset_public_audit_state() -> None:
     _PUBLIC_TOOLS_HITS.clear()
     _PUBLIC_AUDIT_CACHE.clear()
     _PUBLIC_ADSENSE_CACHE.clear()
+    _PUBLIC_VERIFIED_BADGE_CACHE.clear()
 
 
 class PublicGeoAuditRequest(BaseModel):
@@ -483,7 +485,22 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
         slug: str = Query(min_length=1, max_length=80),
         theme: Literal["dark", "light"] = Query(default="dark"),
     ) -> Response:
-        site = repo.get_site_by_share_slug(slug.strip())
+        slug_clean = slug.strip()
+        cache_key = (slug_clean.lower(), theme)
+        now = time.monotonic()
+        cached_badge = _PUBLIC_VERIFIED_BADGE_CACHE.get(cache_key)
+        if cached_badge is not None:
+            ts, cached_svg = cached_badge
+            if (now - ts) < _PUBLIC_AUDIT_CACHE_TTL:
+                _PUBLIC_VERIFIED_BADGE_CACHE.move_to_end(cache_key)
+                return Response(
+                    content=cached_svg,
+                    media_type="image/svg+xml",
+                    headers={"Cache-Control": "public, max-age=300, s-maxage=900"},
+                )
+            _PUBLIC_VERIFIED_BADGE_CACHE.pop(cache_key, None)
+
+        site = repo.get_site_by_share_slug(slug_clean)
         if not site or not site.get("public_share_enabled"):
             svg_unverified = (
                 '<svg xmlns="http://www.w3.org/2000/svg" width="216" height="24" role="img" '
@@ -500,12 +517,20 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
                 content=svg_unverified,
                 status_code=404,
                 media_type="image/svg+xml",
-                headers={"Cache-Control": "public, max-age=120"},
+                headers={"Cache-Control": "public, max-age=30"},
             )
 
         ov = repo.get_site_overview(site["site_id"], period="30d")
-        purity_pct = round(float(ov.get("purity_pct") or 100.0), 1)
-        accent = "#10B981" if purity_pct >= 80 else ("#0284C7" if purity_pct >= 65 else "#D97706")
+        raw_pv = int(ov.get("raw_pv") or 0)
+        raw_purity = ov.get("purity_pct")
+        if raw_pv <= 0 or raw_purity is None:
+            right_label = "Verified Live"
+            accent = "#0284C7"
+        else:
+            purity_pct = max(0.0, min(100.0, round(float(raw_purity), 1)))
+            right_label = f"{purity_pct:.1f}% Human"
+            accent = "#10B981" if purity_pct >= 80.0 else ("#0284C7" if purity_pct >= 65.0 else "#D97706")
+
         is_light = theme == "light"
         left_bg = "#F1F5F9" if is_light else "#0B1728"
         left_fg = "#0F172A" if is_light else "#FFFFFF"
@@ -518,19 +543,24 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
             f'<rect x="124" width="8" height="24" fill="{left_bg}"/>'
             f'{border}'
             f'<text x="12" y="16" fill="{left_fg}" font-family="ui-sans-serif,system-ui,-apple-system,sans-serif" font-size="11.5" font-weight="600">PrismUV Verified</text>'
-            f'<text x="182" y="16" text-anchor="middle" fill="#FFFFFF" font-family="ui-sans-serif,system-ui,-apple-system,sans-serif" font-size="11.5" font-weight="700">{purity_pct:.1f}% Human</text>'
+            f'<text x="182" y="16" text-anchor="middle" fill="#FFFFFF" font-family="ui-sans-serif,system-ui,-apple-system,sans-serif" font-size="11.5" font-weight="700">{right_label}</text>'
             "</svg>"
         )
+        _PUBLIC_VERIFIED_BADGE_CACHE[cache_key] = (now, svg)
+        _PUBLIC_VERIFIED_BADGE_CACHE.move_to_end(cache_key)
+        while len(_PUBLIC_VERIFIED_BADGE_CACHE) > 400:
+            _PUBLIC_VERIFIED_BADGE_CACHE.popitem(last=False)
         return Response(
             content=svg,
             media_type="image/svg+xml",
-            headers={"Cache-Control": "public, max-age=900, s-maxage=900"},
+            headers={"Cache-Control": "public, max-age=300, s-maxage=900"},
         )
 
     @router.post("/adsense-ivt-check")
     def public_adsense_ivt_check(body: PublicAdsenseCheckRequest, request: Request) -> dict[str, Any]:
         now = time.monotonic()
         client_ip = _client_ip_from_request(request)
+        _enforce_public_tools_rate_limit(client_ip, now)
         normalized_url = _normalize_public_url(body.url)
 
         cached_entry = _PUBLIC_ADSENSE_CACHE.get(normalized_url)
@@ -541,7 +571,6 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
                 return {**cached_payload, "cached": True}
             _PUBLIC_ADSENSE_CACHE.pop(normalized_url, None)
 
-        _enforce_public_tools_rate_limit(client_ip, now)
         try:
             payload = inspect_adsense_ivt_readiness(normalized_url)
         except HTTPException:
