@@ -371,10 +371,18 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
               <Link
                 href="/app/sites/new"
+                onClick={() => emitSelfEvent('pricing_cta_clicked', { tier: 'hero_free' })}
                 className="inline-flex min-h-[44px] items-center gap-2 rounded-full bg-gradient-to-r from-[#10F5A0] to-[#22D3EE] px-6 py-3 text-[13.5px] font-bold text-[#031510] shadow-[0_10px_24px_rgba(2,8,20,0.5)] ring-1 ring-white/25 transition-transform hover:-translate-y-0.5"
               >
                 {tr('Add Your Site Free', '免费接入我的网站')}
                 <ArrowRight className="h-4 w-4" />
+              </Link>
+              <Link
+                href="/geo-audit"
+                onClick={() => emitSelfEvent('geo_audit_cta_clicked', { surface: 'hero' })}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-[#10F5A0]/35 bg-[#081A20]/80 px-5 py-3 text-[13.5px] font-semibold text-[#10F5A0] backdrop-blur hover:bg-[#0D252C]"
+              >
+                {tr('Run Free GEO Audit', '免费执行 GEO 体检')}
               </Link>
               <Link
                 href="/docs"
