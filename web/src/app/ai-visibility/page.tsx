@@ -72,6 +72,12 @@ const AI_VISIBILITY_FAQS: PublicFaqItem[] = [
     aEn: 'Weekly or after major GEO release pushes. Because 24-hour smart dedupe prevents accidental double charges, teams typically inspect core prompts once a week and correlate jumps with release pins.',
     aZh: '建议每周或每次大版本 GEO 升级上线后监测一次，结合内置 24 小时防重缓存和发版时间戳就能清晰观察引用趋势。',
   },
+  {
+    qEn: 'How can I see AI search volume and estimate ChatGPT or Google AI Overview demand?',
+    qZh: '如何查看 AI 搜索量（AI Search Volume）并估算 ChatGPT 与 Google AIO 的真实需求？',
+    aEn: 'Because AI engines do not publish a public keyword planner yet, teams see AI search volume indirectly by combining three live signals inside PrismUV: Google Search Console impressions on informational/commercial queries, edge crawler hits from OAI-SearchBot, ChatGPT-User, ClaudeBot, and PerplexityBot (/t/edge), and direct human referral UV arriving from chatgpt.com and perplexity.ai.',
+    aZh: '由于大模型尚未开放官方关键词规划工具，你可以通过 PrismUV 把三路信号合并查看：GSC 信息/商业词展示量、OAI-SearchBot / ClaudeBot 等边缘爬虫实时抓取频次，以及来自 chatgpt.com 与 perplexity.ai 的真实人类引流 UV。',
+  },
 ];
 
 export default function AiVisibilityPage() {

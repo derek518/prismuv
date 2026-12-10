@@ -8,7 +8,7 @@ import re
 from html.parser import HTMLParser
 from pathlib import PurePosixPath
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 import xml.etree.ElementTree as ET
 
 from prismuv_api.security import safe_http_request, validate_public_http_url
@@ -38,6 +38,10 @@ _RICH_SCHEMA_TYPES = {
 _AUDIT_UA = "PrismUV-GEO-Auditor/2.0 (+https://prismuv.com)"
 _WORD_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_'-]*|[\u4e00-\u9fff]")
 _SKIP_TAGS = {"script", "style", "noscript", "svg", "template"}
+_SCRIPT_SRC_RE = re.compile(r"<script\b[^>]*\bsrc=[\"']([^\"']+)[\"'][^>]*>", re.I)
+_LINK_TAG_RE = re.compile(r"<link\b([^>]+)>", re.I)
+_HREF_ATTR_RE = re.compile(r"\bhref=[\"']([^\"']+)[\"']", re.I)
+_REL_STYLESHEET_RE = re.compile(r"\brel=(?:[\"'][^\"']*\bstylesheet\b[^\"']*[\"']|stylesheet\b)", re.I)
 
 
 class _GeoHtmlExtractor(HTMLParser):
@@ -281,6 +285,66 @@ def _safe_probe(url: str, timeout: float = 5.0) -> tuple[int, str, dict[str, str
         return 0, "", {}
 
 
+def _extract_same_origin_assets(html: str, origin: str, limit: int = 4) -> list[tuple[str, str]]:
+    candidates: list[tuple[str, str]] = []
+    seen: set[str] = set()
+
+    def _add(raw_ref: str, kind: str) -> None:
+        ref = raw_ref.strip()
+        if not ref or ref.startswith(("data:", "javascript:", "mailto:")):
+            return
+        abs_url = urljoin(origin + "/", ref)
+        p = urlparse(abs_url)
+        if f"{p.scheme}://{p.netloc}" != origin:
+            return
+        path_lower = p.path.lower()
+        if not path_lower.endswith((".js", ".mjs", ".css")):
+            return
+        if abs_url in seen:
+            return
+        seen.add(abs_url)
+        candidates.append((abs_url, kind))
+
+    for m in _SCRIPT_SRC_RE.finditer(html):
+        _add(m.group(1), "js")
+    for m in _LINK_TAG_RE.finditer(html):
+        attrs = m.group(1)
+        if not _REL_STYLESHEET_RE.search(attrs):
+            continue
+        href_m = _HREF_ATTR_RE.search(attrs)
+        if href_m:
+            _add(href_m.group(1), "css")
+
+    candidates.sort(key=lambda item: 0 if "/_next/static/" in item[0] else 1)
+    return candidates[:limit]
+
+
+def _safe_asset_head(item: tuple[str, str], timeout: float = 4.0) -> tuple[str, str, int, str]:
+    asset_url, kind = item
+    try:
+        resp = safe_http_request(
+            "HEAD",
+            asset_url,
+            headers={"User-Agent": _AUDIT_UA},
+            timeout=timeout,
+            max_redirects=2,
+        )
+        status = int(resp.status_code)
+        if status == 405:
+            resp = safe_http_request(
+                "GET",
+                asset_url,
+                headers={"User-Agent": _AUDIT_UA},
+                timeout=timeout,
+                max_redirects=2,
+            )
+            status = int(resp.status_code)
+        ct = str(resp.headers.get("content-type") or "").lower()
+        return asset_url, kind, status, ct
+    except Exception:
+        return asset_url, kind, 0, ""
+
+
 def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> dict[str, Any]:
     target_url = validate_public_http_url(url)
     resp = safe_http_request(
@@ -317,6 +381,16 @@ def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> 
         (sitemap_status, sitemap_body, _),
         (press_status, _, _),
     ) = probe_res
+    sampled_assets = _extract_same_origin_assets(resp.text, origin, limit=4) if http_status == 200 else []
+    asset_results: list[tuple[str, str, int, str]] = []
+    if sampled_assets:
+        with ThreadPoolExecutor(max_workers=4) as asset_pool:
+            asset_results = list(asset_pool.map(_safe_asset_head, sampled_assets))
+    broken_assets = [
+        (a_url, a_kind, a_status, a_ct)
+        for a_url, a_kind, a_status, a_ct in asset_results
+        if a_status == 0 or a_status >= 400 or "text/html" in a_ct
+    ]
     cache_control_hdr = str(resp.headers.get("cache-control") or "").strip()
     llms_bytes = len(llms_body.encode("utf-8")) if llms_status == 200 else 0
     llms_ct = (llms_headers.get("content-type") or "").lower()
@@ -527,6 +601,33 @@ def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> 
             rec_impact="Eliminates cold-origin crawl timeouts on search bots",
             rec_action="Serve Cache-Control: public, max-age=3600, s-maxage=86400 on public HTML & /llms*.txt.",
         )
+
+    if sampled_assets:
+        if broken_assets:
+            access_score = max(0, access_score - 8)
+            sample_desc = ", ".join(
+                f"{urlparse(u).path} (HTTP {st or 'err'}{', HTML MIME' if 'text/html' in ct else ''})"
+                for u, _, st, ct in broken_assets[:3]
+            )
+            add_check(
+                "asset_integrity",
+                "access",
+                "fail",
+                "Broken Static JS/CSS Assets Detected",
+                f"{len(broken_assets)}/{len(sampled_assets)} sampled same-origin asset(s) failed or served HTML: {sample_desc}",
+                rec_priority="high",
+                rec_title="Fix broken JS/CSS chunk URLs (404 / CDN HTML cache skew)",
+                rec_impact="Prevents blank pages, failed hydration, and broken client interactivity after deploys",
+                rec_action="Purge stale HTML CDN cache or version edge cache keys by deploy/version ID so HTML matches deployed /_next/static/ hashes.",
+            )
+        else:
+            add_check(
+                "asset_integrity",
+                "access",
+                "pass",
+                "Static JS/CSS Assets Healthy",
+                f"All {len(sampled_assets)} sampled same-origin JS/CSS assets returned HTTP 200 with valid non-HTML MIME.",
+            )
 
     # 2. Schema & Metadata Score (0-25)
     schema_score = 0
@@ -923,6 +1024,8 @@ def run_live_geo_audit(url: str, *, telemetry: dict[str, Any] | None = None) -> 
             "has_image_object": parsed["has_image_object"],
             "has_faq_schema": parsed["has_faq_schema"],
             "cache_control": cache_control_hdr,
+            "assets_checked": len(sampled_assets),
+            "assets_broken": len(broken_assets),
             "edge_ai_crawls_30d": edge_ai,
             "ai_ref_uv_30d": ai_ref_uv,
             "clean_uv_30d": clean_uv_30d,

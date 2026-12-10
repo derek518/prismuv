@@ -70,6 +70,8 @@ interface PublicGeoAuditResult {
     has_image_object?: boolean;
     has_faq_schema?: boolean;
     cache_control?: string;
+    assets_checked?: number;
+    assets_broken?: number;
   };
   llms_txt_draft: string;
 }
@@ -248,8 +250,8 @@ export function GeoAuditToolClient({
           </h1>
           <p className="max-w-[74ch] text-[15.5px] leading-relaxed text-[#CFE0E5]">
             {tr(
-              'Enter any public URL to inspect how ChatGPT (OAI-SearchBot / GPTBot), ClaudeBot, PerplexityBot, and Googlebot see your page — checking robots.txt permissions, /llms.txt, /sitemap.xml, JSON-LD schema, and SSR word citability in seconds.',
-              '输入任意公开网址，几秒内检测 OAI-SearchBot、GPTBot、ClaudeBot、PerplexityBot 与 Googlebot 对你页面的真实可读性——全面排查 robots.txt、/llms.txt、/sitemap.xml、JSON-LD 结构化数据与 SSR 文本密度。'
+              'Enter any public URL to inspect how ChatGPT (OAI-SearchBot / GPTBot), ClaudeBot, PerplexityBot, and Googlebot see your page: checking robots.txt permissions, /llms.txt, /sitemap.xml, JSON-LD schema, and SSR word citability in seconds.',
+              '输入任意公开网址，几秒内检测 OAI-SearchBot、GPTBot、ClaudeBot、PerplexityBot 与 Googlebot 对你页面的真实可读性：全面排查 robots.txt、/llms.txt、/sitemap.xml、JSON-LD 结构化数据与 SSR 文本密度。'
             )}
           </p>
         </div>
@@ -314,11 +316,60 @@ export function GeoAuditToolClient({
             </div>
           </div>
 
-          <div className="mt-4 min-h-[120px]">
+          <div className="mt-4 min-h-[460px]">
           {error && (
             <div role="alert" className="flex items-start gap-2.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-4 py-3 text-[13px] text-rose-200">
               <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
               <span>{error}</span>
+            </div>
+          )}
+
+          {!loading && !result && !error && (
+            <div className="mt-2 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="rounded-xl border border-[#172A42] bg-[#06101E] p-4">
+                <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#10F5A0]">
+                  {tr('Pillar 1 · Access & Assets', '维度 1 · 抓取放行与资源')}
+                </div>
+                <p className="mt-2 text-[13px] leading-relaxed text-[#B4CAD1]">
+                  {tr(
+                    'Audits /robots.txt bot rules, /llms.txt <= 8 KB budget, /sitemap.xml, and same-origin JS/CSS chunk integrity (no 404 HTML cache skew).',
+                    '校验 /robots.txt 爬虫权限、/llms.txt <= 8 KB 预算、/sitemap.xml 及同源 JS/CSS 分片是否 200 健康。'
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#172A42] bg-[#06101E] p-4">
+                <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#22D3EE]">
+                  {tr('Pillar 2 · Schema & TDK', '维度 2 · Schema 与元数据')}
+                </div>
+                <p className="mt-2 text-[13px] leading-relaxed text-[#B4CAD1]">
+                  {tr(
+                    'Verifies <title>, meta description (50–170 chars), canonical URL, OpenGraph cards, FAQPage, and standalone JSON-LD entities.',
+                    '核验标题、摘要长度（50–170 字符）、Canonical 链接、OpenGraph 卡片与独立 JSON-LD 结构化实体。'
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl border border-[#172A42] bg-[#06101E] p-4">
+                <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#38BDF8]">
+                  {tr('Pillar 3 · SSR Citability', '维度 3 · 服务端可引用密度')}
+                </div>
+                <p className="mt-2 text-[13px] leading-relaxed text-[#B4CAD1]">
+                  {tr(
+                    'Parses clean SSR tokens rendered without client JavaScript, H1/H2 heading structure, comparison tables, and Q&A blocks.',
+                    '无需执行前端 JS 直接解析 HTML 可见词数、H1/H2 结构层次、参数对照表与问答区块。'
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl border border-dashed border-[#2A4259] bg-[#060F1C] p-4">
+                <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#FBBF24]">
+                  {tr('Pillar 4 · Live AI Signal', '维度 4 · 实测抓取与引流')}
+                </div>
+                <p className="mt-2 text-[13px] leading-relaxed text-[#B4CAD1]">
+                  {tr(
+                    'Pairs edge crawler hits (/t/edge), ChatGPT/Perplexity referral UV, and release-tagged JS/resource error telemetry inside free workspaces.',
+                    '关联边缘爬虫实测日志、AI 平台引流 UV 与按发布版本聚合的 JS 及资源加载报错监测。'
+                  )}
+                </p>
+              </div>
             </div>
           )}
 

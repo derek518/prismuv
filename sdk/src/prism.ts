@@ -411,6 +411,13 @@
     });
     addEventListener('unhandledrejection', (e) => drainItem(['r', e.reason]));
   }
+  addEventListener('error', (e) => {
+    const t = e.target as (HTMLElement & { src?: string; href?: string; tagName?: string }) | null;
+    if (t && t !== (w as any) && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) {
+      const resUrl = t.src || t.href || '';
+      if (resUrl) reportErr(`ResourceLoadError: ${t.tagName} failed to load`, resUrl, 0, 0, '');
+    }
+  }, true);
 
   // Fail-open AdGuard
   const runAdGuard = () => {

@@ -1973,6 +1973,68 @@ def test_geo_audit_scoring_and_robots_parser() -> None:
     assert any(r["priority"] == "high" for r in weak["recommendations"])
 
 
+def test_geo_audit_asset_integrity_catches_chunk_404() -> None:
+    import socket as _socket
+    from unittest.mock import MagicMock, patch
+    from prismuv_api.geo_audit import run_live_geo_audit
+
+    words = " ".join(["browser converter local privacy tool"] * 45)
+    html_with_assets = f"""<!doctype html>
+<html><head>
+<title>Offline Browser Asset Integrity Audit Demo Tool</title>
+<meta name="description" content="Verify that static Next.js webpack chunks and stylesheet URLs return HTTP 200 with executable MIME rather than stale 404 HTML." />
+<link rel="canonical" href="https://example.com/tool" />
+<link rel="stylesheet" href="/_next/static/css/app.css" />
+<script defer src="/_next/static/chunks/webpack-abc.js"></script>
+<script type="application/ld+json">{{"@context":"https://schema.org","@type":"WebApplication","name":"DemoTool"}}</script>
+</head><body>
+<h1>Browser Asset Integrity Demo</h1><h2>Overview</h2><h2>FAQ</h2>
+<p>{words}</p>
+</body></html>"""
+
+    def make_resp(url: str, status: int, text: str, headers: dict[str, str] | None = None):
+        r = MagicMock()
+        r.url = url
+        r.status_code = status
+        r.text = text
+        r.headers = headers or {}
+        return r
+
+    def make_http(broken_chunk: bool):
+        def _http(method: str, url: str, **kwargs: Any):
+            if url.endswith("/webpack-abc.js"):
+                if broken_chunk:
+                    return make_resp(url, 404, "<html>404</html>", {"content-type": "text/html; charset=utf-8"})
+                return make_resp(url, 200, "", {"content-type": "application/javascript; charset=utf-8"})
+            if url.endswith("/app.css"):
+                return make_resp(url, 200, "", {"content-type": "text/css; charset=utf-8"})
+            if url.endswith("/robots.txt"):
+                return make_resp(url, 200, "User-agent: *\nAllow: /\n", {"content-type": "text/plain"})
+            if url.endswith("/llms.txt"):
+                return make_resp(url, 200, "# Demo\n" + ("x" * 100), {"content-type": "text/markdown"})
+            if url.endswith("/sitemap.xml"):
+                return make_resp(url, 200, "<urlset><url><loc>https://example.com/</loc></url></urlset>")
+            return make_resp(url, 200, html_with_assets, {"content-type": "text/html", "cache-control": "public, s-maxage=86400"})
+        return _http
+
+    with patch("prismuv_api.security.socket.getaddrinfo", return_value=[(_socket.AF_INET, _socket.SOCK_STREAM, 6, "", ("93.184.216.34", 443))]):
+        with patch("prismuv_api.geo_audit.safe_http_request", side_effect=make_http(False)):
+            healthy = run_live_geo_audit("https://example.com/tool")
+        with patch("prismuv_api.geo_audit.safe_http_request", side_effect=make_http(True)):
+            broken = run_live_geo_audit("https://example.com/tool")
+
+    healthy_checks = {c["id"]: c["status"] for c in healthy["checks"]}
+    broken_checks = {c["id"]: c["status"] for c in broken["checks"]}
+    assert healthy_checks["asset_integrity"] == "pass"
+    assert healthy["metrics"]["assets_checked"] == 2
+    assert healthy["metrics"]["assets_broken"] == 0
+    assert broken_checks["asset_integrity"] == "fail"
+    assert broken["metrics"]["assets_checked"] == 2
+    assert broken["metrics"]["assets_broken"] == 1
+    assert broken["overall_score"] < healthy["overall_score"]
+    assert any(r["priority"] == "high" and "JS/CSS" in r["title"] for r in broken["recommendations"])
+
+
 def test_keywords_monitor_and_alignment(tmp_path: Path) -> None:
     import socket as _socket
     from unittest.mock import MagicMock, patch
