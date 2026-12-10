@@ -3,7 +3,8 @@
   "name": "PrismUV Live GEO & AI Bot Checker",
   "short_name": "PrismUV GEO",
   "version": "1.0.0",
-  "description": "Audit current tab AI search visibility (GPTBot/OAI-SearchBot/ClaudeBot robots.txt, /llms.txt, JSON-LD, SSR words) & AdSense IVT readiness.",
+  "description": "Audit any webpage's AI search visibility (llms.txt, GPTBot/ClaudeBot robots.txt, JSON-LD, SSR words) & AdSense IVT readiness.",
+  "homepage_url": "https://prismuv.com/integrations/chrome-extension",
   "permissions": ["activeTab", "scripting"],
   "host_permissions": ["https://prismuv.com/*"],
   "action": {

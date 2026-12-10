@@ -19,3 +19,4 @@ out/
 # Local ops & internal launch notes
 docker-compose.oracle.yml
 docs/DISTRIBUTION_LAUNCH_KIT.md
+store-submissions/

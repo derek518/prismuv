@@ -7287,14 +7287,22 @@ def test_wave1_badge_quota_adsense_checker_and_bundles(tmp_path: Path, monkeypat
         names = set(zf.namelist())
         assert "prismuv-analytics-adguard/prismuv-analytics-adguard.php" in names
         assert "prismuv-analytics-adguard/readme.txt" in names
+        assert "prismuv-analytics-adguard/uninstall.php" in names
         wp_php = zf.read("prismuv-analytics-adguard/prismuv-analytics-adguard.php").decode("utf-8")
+        wp_readme = zf.read("prismuv-analytics-adguard/readme.txt").decode("utf-8")
         assert "HTTP_CF_RAY" in wp_php and "fastcgi_finish_request" in wp_php
+        assert "wp_enqueue_script" in wp_php and "script_loader_tag" in wp_php
+        assert "WP_HTML_Tag_Processor" in wp_php
+        assert "phpcs:ignore" not in wp_php and "@fastcgi_finish_request" not in wp_php
         assert "$effective_mode = 'shadow'" not in wp_php
+        assert "== External services ==" in wp_readme and "https://prismuv.com/privacy" in wp_readme
     with zipfile.ZipFile(chrome_zip) as zf:
         names = set(zf.namelist())
         assert "prismuv-chrome-geo-checker/manifest.json" in names
         assert "prismuv-chrome-geo-checker/popup.js" in names
         assert "prismuv-chrome-geo-checker/icons/icon128.png" in names
+        chrome_manifest = json.loads(zf.read("prismuv-chrome-geo-checker/manifest.json").decode("utf-8"))
+        assert len(chrome_manifest["description"]) <= 132
         popup_js = zf.read("prismuv-chrome-geo-checker/popup.js").decode("utf-8")
         assert "data.bot_access" in popup_js and "metrics.llms_status" in popup_js
         assert "crawler_access" not in popup_js and "has_llms_txt" not in popup_js
