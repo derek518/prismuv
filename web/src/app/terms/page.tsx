@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   openGraph: {
     url: `${base}/terms`,
     type: 'article',
-    title: 'Terms of Service — PrismUV',
+    title: 'Terms of Service | PrismUV',
     description: 'Service terms for PrismUV Observatory, SDKs, REST API, and MCP integrations.',
   },
 };
@@ -25,7 +25,7 @@ export default function TermsOfServicePage() {
   const webPageSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    name: 'Terms of Service — PrismUV',
+    name: 'Terms of Service | PrismUV',
     url: `${base}/terms`,
     description:
       'Terms governing access to the PrismUV analytics platform, site instrumentation scripts, Fail-Open AdGuard, and subscription plans.',

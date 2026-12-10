@@ -20,7 +20,7 @@ export const metadata: Metadata = {
     type: 'website',
     title: 'Free GEO Audit Tool, GEO Tools & llms.txt Generator · PrismUV',
     description:
-      'Inspect robots.txt AI crawler permissions, /llms.txt, JSON-LD schema, and SSR citability on any live URL — plus generate a copyable llms.txt starter.',
+      'Inspect robots.txt AI crawler permissions, /llms.txt, JSON-LD schema, and SSR citability on any live URL, plus generate a copyable llms.txt starter.',
   },
 };
 

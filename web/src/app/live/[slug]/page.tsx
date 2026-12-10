@@ -28,7 +28,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const board = await fetchPublicBoard(slug);
   const rawName = (board?.site.name || slug).slice(0, 24).trim();
-  const title = `${rawName} — Live Verified Traffic Board`;
+  const title = `${rawName}: Live Verified Traffic Board`;
   const domainText = board?.site.domains?.[0] || `${slug}.com`;
   const description = `Live verified 7d analytics & AI crawler board for ${rawName} (${domainText}): clean human UV, optical purity ratio, top pages & OAI/Claude/Perplexity hits.`;
 

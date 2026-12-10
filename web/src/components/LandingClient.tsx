@@ -497,11 +497,13 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 </div>
               </div>
 
-              <DualTrackPrismChart
-                buckets={demo?.timeseries || []}
-                releases={demo?.releases || []}
-                forcePrismSplit={prismSplit}
-              />
+              <div className="min-h-[280px]">
+                <DualTrackPrismChart
+                  buckets={demo?.timeseries || []}
+                  releases={demo?.releases || []}
+                  forcePrismSplit={prismSplit}
+                />
+              </div>
             </div>
           </div>
         </section>
@@ -745,7 +747,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 </h2>
                 <p className="mt-2 max-w-[64ch] text-[15px] text-[var(--ink-secondary)]">
                   {tr(
-                    'Drop one pre-configured `/s/YOUR_SITE_ID/prismuv.js` tag into your HTML, Next.js, Vite, Astro, or WordPress root layout — zero manual script wiring.',
+                    'Drop one pre-configured `/s/YOUR_SITE_ID/prismuv.js` tag into your HTML, Next.js, Vite, Astro, or WordPress root layout, with zero manual script wiring.',
                     '只需把 `/s/你的站点ID/prismuv.js` 放进网页 `<head>` 或根布局，无需手动填复杂参数；也可让 Claude Code / Cursor 直接读取 Agent Skill 完成部署。'
                   )}
                 </p>
@@ -909,7 +911,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                 </h2>
                 <p className="mt-2 max-w-[66ch] text-[15px] text-[var(--ink-secondary)]">
                   {tr(
-                    'Explicit specs, verification dates, and operational limits — structured for engineering due diligence and AI answer engines.',
+                    'Explicit specs, verification dates, and operational limits structured for engineering due diligence and AI answer engines.',
                     '公开披露脚本体积、延迟 SLA、隐私哈希规则与使用边界，方便技术选型核对及 AI 搜索引擎准确引用。'
                   )}
                 </p>
@@ -984,7 +986,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                     {tr('Live Auditable Telemetry Proof', '可公开审计的线上真实数据样例')}
                   </dt>
                   <dd className="mt-1.5 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
-                    {tr('All headline claims map directly to production endpoints — inspect live Clean UV, IVT ratios, and edge AI crawls on our public observatory board:', '上述所有指标均可直接在公开页面或机读接口复验，欢迎查看实时运行的真实站群数据看板：')}{' '}
+                    {tr('All headline claims map directly to production endpoints; inspect live Clean UV, IVT ratios, and edge AI crawls on our public observatory board:', '上述所有指标均可直接在公开页面或机读接口复验，欢迎查看实时运行的真实站群数据看板：')}{' '}
                     <Link href="/live/lokadrop" className="inline-flex min-h-[28px] items-center font-medium text-[var(--chamber-cyan)] hover:underline">
                       /live/lokadrop
                     </Link>
@@ -1110,7 +1112,7 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex items-center gap-4">
             <PrismMark size={22} variant="dark" />
-            <span>{tr('Prismatic Aurora Optical Observatory', 'PrismUV — 面向独立站与出海 SaaS 的真实流量统计与 GEO 增长平台')}</span>
+            <span>{tr('Prismatic Aurora Optical Observatory', 'PrismUV: 面向独立站与出海 SaaS 的真实流量统计与 GEO 增长平台')}</span>
           </div>
           <div className="flex flex-wrap items-center gap-4">
             <Link href="/geo-audit" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('GEO Audit', 'GEO 体检')}</Link>

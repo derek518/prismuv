@@ -16,7 +16,7 @@ export const metadata: Metadata = {
   openGraph: {
     url: `${base}/privacy`,
     type: 'article',
-    title: 'Privacy Policy — PrismUV',
+    title: 'Privacy Policy | PrismUV',
     description:
       'Privacy-first optical analytics: daily rotating IP hashing, optional cookieless mode, and Google API Limited Use compliance.',
   },
@@ -26,7 +26,7 @@ export default function PrivacyPolicyPage() {
   const webPageSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    name: 'Privacy Policy — PrismUV',
+    name: 'Privacy Policy | PrismUV',
     url: `${base}/privacy`,
     description:
       'How PrismUV handles Google OAuth credentials, zero-plaintext-IP SHA-256 analytics hashing, telemetry retention, and user data deletion.',

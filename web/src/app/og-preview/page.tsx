@@ -54,13 +54,13 @@ const OG_FAQS: PublicFaqItem[] = [
   {
     qEn: 'How can I check Open Graph tags alongside robots.txt and JSON-LD in one pass?',
     qZh: '能不能同时检查 Open Graph、JSON-LD 结构化数据和 AI 爬虫规则？',
-    aEn: 'Run the exact same URL through `/geo-audit` and `/schema-checker` right after inspecting social previews here—all three tools are free without login.',
+    aEn: 'Run the exact same URL through `/geo-audit` and `/schema-checker` right after inspecting social previews here; all three tools are free without login.',
     aZh: '可以，紧接着在 `/geo-audit` 与 `/schema-checker` 免费跑一遍即可查清结构化数据与 AI 可见度全部指标。',
   },
   {
     qEn: 'What does twitter:card=summary vs summary_large_image change visually?',
     qZh: 'twitter:card 选 summary 与 summary_large_image 在显示上有什么差异？',
-    aEn: '`summary` places a small square thumbnail beside the headline, whereas `summary_large_image` renders a full-width 1.91:1 hero banner above the title—typically earning higher feed click-through rates for product launches.',
+    aEn: '`summary` places a small square thumbnail beside the headline, whereas `summary_large_image` renders a full-width 1.91:1 hero banner above the title, typically earning higher feed click-through rates for product launches.',
     aZh: '`summary` 只在侧边放小方图，`summary_large_image` 会在标题上方铺满整张 1.91:1 横幅大图，新产品上线传播点击率高得多。',
   },
   {

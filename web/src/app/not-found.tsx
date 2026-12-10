@@ -40,7 +40,7 @@ export default function NotFoundPage() {
           HTTP 404 · Route Outside Spectrum
         </div>
         <h1 className="font-display mt-5 text-[clamp(2rem,4vw,3rem)] font-bold tracking-[-0.025em] text-white">
-          404 — Page Not Found
+          404: Page Not Found
         </h1>
         <p className="mt-3 max-w-xl text-[15px] leading-relaxed text-[#A4C1CA]">
           The page or telemetry board you requested does not exist or has been moved. Jump straight back into PrismUV below.

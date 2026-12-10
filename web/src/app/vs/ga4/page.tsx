@@ -8,7 +8,7 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Google Analytics 4 (GA4) Alternative — PrismUV vs GA4',
+  title: 'Google Analytics 4 (GA4) Alternative: PrismUV vs GA4',
   description:
     'Switch to a GDPR compliant web analytics & Google Analytics 4 (GA4) alternative in 3.9 KB gzip. Compare bot filtering, AdSense IVT, AI crawlers & RPV.',
   alternates: {
@@ -17,7 +17,7 @@ export const metadata: Metadata = {
   openGraph: {
     url: `${base}/vs/ga4`,
     type: 'article',
-    title: 'Google Analytics 4 (GA4) Alternative — PrismUV vs GA4',
+    title: 'Google Analytics 4 (GA4) Alternative: PrismUV vs GA4',
     description:
       'Compare PrismUV v3.3 vs Google Analytics 4 across 3.9 KB script size, cookieless GDPR compliance, Fail-Open AdSense protection, AI crawlers, and verified RPV.',
   },
@@ -45,7 +45,7 @@ const VS_GA4_FAQS: PublicFaqItem[] = [
   {
     qEn: 'How does PrismUV catch automated bots that slip past Google Analytics 4?',
     qZh: 'PrismUV 如何揪出那些混进 Google Analytics 4 报表里的无头机器人？',
-    aEn: 'GA4 relies on a private auto-exclusion list and drops or miscounts headless Chromium traffic that evaluates gtag.js. PrismUV applies 3-layer scoring — client globals (`webdriver`, canvas anomalies), behavioral interaction signals, and datacenter ASN classification — separating Clean Humans from AI Crawlers, Suspects, and Bots.',
+    aEn: 'GA4 relies on a private auto-exclusion list and drops or miscounts headless Chromium traffic that evaluates gtag.js. PrismUV applies 3-layer scoring (client globals like `webdriver`, canvas anomalies, behavioral interaction signals, and datacenter ASN classification) separating Clean Humans from AI Crawlers, Suspects, and Bots.',
     aZh: '很多无头爬虫会照常执行 gtag.js 并触发跳出统计，混入 GA4 活跃用户。PrismUV 通过 WebDriver 指纹、交互启发式与机房 ASN 网段三层实时算分，把可疑和确认机房脚本拆开展示并支持广告前拦截。',
   },
   {
@@ -78,7 +78,7 @@ export default function VsGa4Page() {
   const webPageSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebPage',
-    name: 'Google Analytics 4 (GA4) Alternative — PrismUV vs GA4',
+    name: 'Google Analytics 4 (GA4) Alternative: PrismUV vs GA4',
     url: `${base}/vs/ga4`,
     description:
       'Privacy-first, GDPR compliant Google Analytics 4 (GA4) alternative in 3.9 KB gzip comparing bot filtering, AdSense IVT, AI crawlers, and Stripe/Creem RPV.',

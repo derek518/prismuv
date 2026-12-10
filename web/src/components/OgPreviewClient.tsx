@@ -53,7 +53,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
   const [liveData, setLiveData] = useState<LiveOgResponse | null>(null);
 
   // Interactive editable sandbox fields (pre-filled with realistic live defaults)
-  const [cardTitle, setCardTitle] = useState('PrismUV — Split Noisy Traffic into Pure Human Truth');
+  const [cardTitle, setCardTitle] = useState('PrismUV: Split Noisy Traffic into Pure Human Truth');
   const [cardDesc, setCardDesc] = useState(
     '1-line single-JS telemetry (<4KB gzip), 3-layer IVT bot separation, Fail-Open AdGuard, AI citation radar, Creem/Stripe RPV attribution, and 36-tool MCP server.'
   );
@@ -137,7 +137,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
           </h1>
           <p className="max-w-[76ch] text-[15.5px] leading-relaxed text-[#CFE0E5]">
             {tr(
-              'Fetch any live URL to inspect its og:title, og:description, og:image, and twitter:card tags — preview how your links unfurl across X, LinkedIn, Slack, and Discord, and copy fixed meta HTML.',
+              'Fetch any live URL to inspect its og:title, og:description, og:image, and twitter:card tags; preview how your links unfurl across X, LinkedIn, Slack, and Discord, and copy fixed meta HTML.',
               '实时抓取任意公开网页的 Open Graph 与 Twitter Card 标签，直观预览 X / LinkedIn / Slack / Discord 卡片呈现并一键复制修复后的 HTML 代码。'
             )}
           </p>

@@ -60,7 +60,7 @@ const UTM_FAQS: PublicFaqItem[] = [
   {
     qEn: 'Is any URL data entered here transmitted or stored on PrismUV servers?',
     qZh: '我在这个 UTM 工具里输入的网址会被上传保存吗？',
-    aEn: 'Zero URL inputs or batch CSV rows leave your browser—all UTM string assembly, cleanup, and CSV export run locally via standard Web URL APIs.',
+    aEn: 'Zero URL inputs or batch CSV rows leave your browser; all UTM string assembly, cleanup, and CSV export run locally via standard Web URL APIs.',
     aZh: '不会，所有链接拼接、解析、清洗和导出 CSV 全部在你本地浏览器内存瞬间完成，不向服务器上传任何业务 URL。',
   },
   {

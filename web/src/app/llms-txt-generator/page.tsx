@@ -46,7 +46,7 @@ const LLMS_FAQS: PublicFaqItem[] = [
   {
     qEn: 'Do AI crawlers like OAI-SearchBot and ClaudeBot look at /llms.txt automatically?',
     qZh: 'OAI-SearchBot 与 ClaudeBot 真的会抓 /llms.txt 吗？',
-    aEn: 'Yes — production telemetry tracked inside PrismUV shows crawlers including `ClaudeBot`, `GPTBot`, and `OAI-SearchBot` routinely fetching `/llms.txt` and Markdown documentation endpoints when linked cleanly and permitted in `robots.txt`.',
+    aEn: 'Yes. Production telemetry tracked inside PrismUV shows crawlers including `ClaudeBot`, `GPTBot`, and `OAI-SearchBot` routinely fetching `/llms.txt` and Markdown documentation endpoints when linked cleanly and permitted in `robots.txt`.',
     aZh: '会的。PrismUV 线上真实观测数据已多次记录到 `ClaudeBot`、`GPTBot` 等 AI 爬虫直接拉取 `/llms.txt` 与 `/llms-full.txt`。',
   },
   {

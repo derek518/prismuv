@@ -2,7 +2,7 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'PrismUV — Optical Web Analytics & GEO Radar',
+    name: 'PrismUV: Optical Web Analytics & GEO Radar',
     short_name: 'PrismUV',
     description:
       'Privacy-first web analytics (<4KB JS), 3-layer AdSense IVT protection, AI crawler telemetry, Sitemap GEO audits & 36 MCP tools.',
