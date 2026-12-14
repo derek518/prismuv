@@ -274,7 +274,7 @@ export function SchemaCheckerClient({
       .join('\n\n');
   }, [genDomain, genEmail, genFaqA, genFaqQ, genName, genPrice, genShotUrl]);
 
-  const runLiveScan = async (overrideUrl?: string) => {
+  const runLiveScan = async (overrideUrl?: string, isSample = false) => {
     const target = (overrideUrl ?? urlInput).trim();
     if (!target) {
       setError(tr('Enter a public https:// URL to scan.', '请输入公开可访问的 https:// 网址。'));
@@ -295,10 +295,12 @@ export function SchemaCheckerClient({
       trackPublicEvent('public_schema_check_run', {
         score: data.schema_health_score,
         array_wrapped: data.array_wrapped_count,
+        is_sample: isSample,
       });
       trackPublicEvent('tool_run_success', {
         tool: 'schema-checker',
         score: data.schema_health_score,
+        is_sample: isSample,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('Unable to scan URL schemas.', '暂时无法解析目标网页 Schema。'));
@@ -313,6 +315,7 @@ export function SchemaCheckerClient({
     navigator.clipboard?.writeText(generatedScripts);
     setCopiedGen(true);
     trackPublicEvent('copy_geo_schema', { source: 'schema_checker_generator' });
+    trackPublicEvent('tool_run_success', { tool: 'schema-checker', mode: 'generate', is_sample: false });
     setTimeout(() => setCopiedGen(false), 1800);
   };
 
@@ -401,8 +404,8 @@ export function SchemaCheckerClient({
                   <button
                     key={sample}
                     type="button"
-                    onClick={() => void runLiveScan(sample)}
-                    className="rounded border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[11.5px] text-[#CFE0E5] hover:border-[#10F5A0]/50 hover:text-white"
+                    onClick={() => void runLiveScan(sample, true)}
+                    className="min-h-[28px] rounded border border-white/15 bg-white/5 px-2.5 py-1 font-mono text-[11.5px] text-[#CFE0E5] hover:border-[#10F5A0]/50 hover:text-white"
                   >
                     {sample.replace('https://prismuv.com', '') || '/'}
                   </button>
@@ -424,8 +427,11 @@ export function SchemaCheckerClient({
                 </label>
                 <button
                   type="button"
-                  onClick={() => setRawPaste(SAMPLE_HTML_ARRAY_BUG)}
-                  className="rounded border border-white/15 bg-white/5 px-2.5 py-1 text-[11.5px] text-[#FBBF24] hover:bg-white/10"
+                  onClick={() => {
+                    setRawPaste(SAMPLE_HTML_ARRAY_BUG);
+                    trackPublicEvent('tool_run_success', { tool: 'schema-checker', mode: 'paste', is_sample: true });
+                  }}
+                  className="min-h-[28px] rounded border border-white/15 bg-white/5 px-2.5 py-1 text-[11.5px] text-[#FBBF24] hover:bg-white/10"
                 >
                   {tr('Load Array-Wrapping Anti-Pattern Sample', '载入典型数组包裹反例')}
                 </button>

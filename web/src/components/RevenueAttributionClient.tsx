@@ -117,7 +117,8 @@ export function RevenueAttributionClient({
   const copyWebhookSnippet = () => {
     navigator.clipboard?.writeText(webhookSnippets[provider]);
     setCopiedCode(true);
-    trackPublicEvent('copy_rpv_snippet', { provider });
+    trackPublicEvent('copy_rpv_snippet', { provider, is_sample: false });
+    trackPublicEvent('tool_run_success', { tool: 'revenue-attribution', action: 'copy_webhook', provider, is_sample: false });
     setTimeout(() => setCopiedCode(false), 1800);
   };
 
@@ -151,14 +152,20 @@ export function RevenueAttributionClient({
             <div className="flex flex-wrap gap-2">
               <button
                 type="button"
-                onClick={() => applyPreset(PRESET_INDIE_SAAS)}
+                onClick={() => {
+                  applyPreset(PRESET_INDIE_SAAS);
+                  trackPublicEvent('tool_run_success', { tool: 'revenue-attribution', preset: 'indie_saas', is_sample: true });
+                }}
                 className="rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-1.5 text-[12px] font-semibold text-[#10F5A0] hover:bg-emerald-500/20"
               >
                 {tr('Preset: Indie SaaS ($49 AOV)', '示例：独立站 SaaS ($49)')}
               </button>
               <button
                 type="button"
-                onClick={() => applyPreset(PRESET_HIGH_REFUND)}
+                onClick={() => {
+                  applyPreset(PRESET_HIGH_REFUND);
+                  trackPublicEvent('tool_run_success', { tool: 'revenue-attribution', preset: 'high_refund', is_sample: true });
+                }}
                 className="rounded-lg border border-amber-400/30 bg-amber-500/10 px-3 py-1.5 text-[12px] font-semibold text-[#FBBF24] hover:bg-amber-500/20"
               >
                 {tr('Preset: High-Refund Edge Case ($79)', '边界场景：高退款测试 ($79)')}

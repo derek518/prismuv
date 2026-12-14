@@ -81,13 +81,13 @@ interface AdsenseAuditResponse {
 
 export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
   const { tr } = useI18n();
-  const [urlInput, setUrlInput] = useState('https://lokadrop.com');
+  const [urlInput, setUrlInput] = useState('https://prismuv.com');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<AdsenseAuditResponse | null>(null);
   const [copiedKey, setCopiedKey] = useState('');
 
-  const runProbe = async (overrideUrl?: string) => {
+  const runProbe = async (overrideUrl?: string, isSample = false) => {
     const target = (overrideUrl ?? urlInput).trim();
     if (!target) {
       setError(tr('Enter a public domain or https:// URL first.', '请先输入公开网站域名或完整 URL。'));
@@ -110,6 +110,12 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
       trackPublicEvent('adsense_ivt_check_run', {
         score: (data as AdsenseAuditResponse).readiness_score,
         behind_cf: (data as AdsenseAuditResponse).html_signals?.behind_cloudflare,
+        is_sample: isSample,
+      });
+      trackPublicEvent('tool_run_success', {
+        tool: 'adsense-ivt-checker',
+        score: (data as AdsenseAuditResponse).readiness_score,
+        is_sample: isSample,
       });
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : tr('Diagnostic failed', '诊断失败'));
@@ -184,12 +190,12 @@ export function AdsenseIvtCheckerClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
         <div className="mt-3 flex flex-wrap items-center gap-2 text-[12px] text-[#8FB0BA]">
           <span>{tr('Try sample:', '快速试测：')}</span>
-          {(['https://lokadrop.com', 'https://valocalc.com', 'https://prismuv.com'] as const).map((ex) => (
+          {(['https://prismuv.com', 'https://wordpress.org', 'https://cloudflare.com'] as const).map((ex) => (
             <button
               key={ex}
               type="button"
-              onClick={() => void runProbe(ex)}
-              className="rounded-md border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11.5px] text-[#C8DDE0] hover:border-[#10F5A0]/50 hover:text-white"
+              onClick={() => void runProbe(ex, true)}
+              className="min-h-[28px] rounded-md border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-[11.5px] text-[#C8DDE0] hover:border-[#10F5A0]/50 hover:text-white"
             >
               {ex.replace('https://', '')}
             </button>

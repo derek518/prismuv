@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { EnglishDocNotice } from '@/components/EnglishDocNotice';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { PrismMark } from '@/components/PrismMark';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
@@ -58,11 +59,17 @@ export default function TermsOfServicePage() {
             <Link href="/" className="inline-flex min-h-[40px] items-center px-2 hover:text-white">
               Home
             </Link>
+            <Link href="/about" className="inline-flex min-h-[40px] items-center px-2 hover:text-white">
+              About
+            </Link>
             <Link href="/docs" className="inline-flex min-h-[40px] items-center px-2 hover:text-white">
               Docs
             </Link>
             <Link href="/privacy" className="inline-flex min-h-[40px] items-center px-2 hover:text-white">
               Privacy
+            </Link>
+            <Link href="/contact" className="inline-flex min-h-[40px] items-center px-2 hover:text-white">
+              Contact
             </Link>
             <Link
               href="/login"
@@ -75,6 +82,9 @@ export default function TermsOfServicePage() {
       </header>
 
       <main id="main-content" className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+        <div className="mb-6">
+          <EnglishDocNotice />
+        </div>
         <div className="border-b border-[#14253B] pb-6">
           <p className="font-mono text-[12px] uppercase tracking-wider text-[#22D3EE]">
             Effective Date: December 3, 2026
@@ -134,8 +144,8 @@ export default function TermsOfServicePage() {
             </h2>
             <p className="mt-3 max-w-[56ch]">
               Questions about these Terms or data handling can be sent to{' '}
-              <a href="mailto:derek518@gmail.com" className="inline-flex min-h-[26px] items-center text-[#10F5A0] hover:underline">
-                derek518@gmail.com
+              <a href="mailto:hello@prismuv.com" className="inline-flex min-h-[26px] items-center text-[#10F5A0] hover:underline">
+                hello@prismuv.com
               </a>
               .
             </p>
@@ -148,6 +158,8 @@ export default function TermsOfServicePage() {
           <span>PrismUV · https://prismuv.com</span>
           <div className="flex flex-wrap items-center gap-4">
             <Link href="/" className="inline-flex min-h-[36px] items-center hover:text-white">Home</Link>
+            <Link href="/about" className="inline-flex min-h-[36px] items-center hover:text-white">About</Link>
+            <Link href="/contact" className="inline-flex min-h-[36px] items-center hover:text-white">Contact</Link>
             <Link href="/privacy" className="inline-flex min-h-[36px] items-center hover:text-white">Privacy Policy</Link>
             <Link href="/docs" className="inline-flex min-h-[36px] items-center hover:text-white">Docs</Link>
           </div>

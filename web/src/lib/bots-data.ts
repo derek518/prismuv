@@ -253,7 +253,7 @@ export const AI_BOTS: AiBotProfile[] = [
     searchVisibilityImpact: 'High — primary web crawler supporting Claude search retrieval & Anthropic indexing.',
     recommendedPolicy: 'allow',
     recommendedLabel: 'Allow Public Docs & Guides',
-    metaTitle: 'ClaudeBot Crawler Guide: robots.txt, Crawl-Delay & WAF',
+    metaTitle: 'ClaudeBot Guide: robots.txt, Crawl-Delay & WAF',
     metaDescription:
       'Manage Anthropic ClaudeBot safely with robots.txt allow/disallow rules, Crawl-delay throttling, Cloudflare Verified Bot skips, and edge logs.',
     h1Title: 'ClaudeBot Crawler: Anthropic robots.txt Policy, Crawl-Delay & WAF Configuration',

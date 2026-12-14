@@ -523,7 +523,7 @@ export function SiteFunnelsTab({ siteId, period, pages = [] }: SiteFunnelsTabPro
                 </div>
                 <div className="h-3.5 w-full overflow-hidden rounded-full bg-[var(--bg-inset)]">
                   <div
-                    className="h-full rounded-full transition-all duration-500"
+                    className="h-full rounded-full transition-[width] duration-500"
                     style={{
                       width: `${Math.max(step.from_start_pct, step.visitors > 0 ? 3 : 0)}%`,
                       background: 'linear-gradient(90deg, var(--spec-human) 0%, var(--spec-crawler) 100%)',

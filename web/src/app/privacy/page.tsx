@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ClearLocalDataButton } from '@/components/ClearLocalDataButton';
+import { EnglishDocNotice } from '@/components/EnglishDocNotice';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { PrismMark } from '@/components/PrismMark';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
@@ -7,9 +9,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy',
+  title: 'Privacy Policy & On-Device Storage',
   description:
-    'How PrismUV handles Google OAuth credentials, zero-plaintext-IP SHA-256 analytics hashing, telemetry retention, and user data deletion.',
+    'How PrismUV handles Google OAuth, daily rotating SHA-256 IP hashes, browser localStorage keys, data deletion controls, and retention.',
   alternates: {
     canonical: '/privacy',
   },
@@ -18,7 +20,7 @@ export const metadata: Metadata = {
     type: 'article',
     title: 'Privacy Policy | PrismUV',
     description:
-      'Privacy-first optical analytics: daily rotating IP hashing, optional cookieless mode, and Google API Limited Use compliance.',
+      'Privacy-first optical analytics: daily rotating IP hashing, browser storage controls, and Google API Limited Use compliance.',
   },
 };
 
@@ -29,7 +31,7 @@ export default function PrivacyPolicyPage() {
     name: 'Privacy Policy | PrismUV',
     url: `${base}/privacy`,
     description:
-      'How PrismUV handles Google OAuth credentials, zero-plaintext-IP SHA-256 analytics hashing, telemetry retention, and user data deletion.',
+      'How PrismUV handles Google OAuth credentials, daily rotating SHA-256 IP hashes, browser localStorage keys, and user data deletion.',
   };
   const breadcrumbSchema = {
     '@context': 'https://schema.org',
@@ -59,11 +61,17 @@ export default function PrivacyPolicyPage() {
             <Link href="/" className="inline-flex min-h-[40px] items-center px-2 hover:text-white">
               Home
             </Link>
+            <Link href="/about" className="inline-flex min-h-[40px] items-center px-2 hover:text-white">
+              About
+            </Link>
             <Link href="/docs" className="inline-flex min-h-[40px] items-center px-2 hover:text-white">
               Docs
             </Link>
             <Link href="/terms" className="inline-flex min-h-[40px] items-center px-2 hover:text-white">
               Terms
+            </Link>
+            <Link href="/contact" className="inline-flex min-h-[40px] items-center px-2 hover:text-white">
+              Contact
             </Link>
             <Link
               href="/login"
@@ -76,12 +84,15 @@ export default function PrivacyPolicyPage() {
       </header>
 
       <main id="main-content" className="mx-auto max-w-3xl px-4 py-12 sm:px-6">
+        <div className="mb-6">
+          <EnglishDocNotice />
+        </div>
         <div className="border-b border-[#14253B] pb-6">
           <p className="font-mono text-[12px] uppercase tracking-wider text-[#10F5A0]">
-            Effective Date: December 3, 2026
+            Effective Date: December 14, 2026
           </p>
           <h1 className="font-display mt-2 text-[clamp(1.85rem,3vw,2.4rem)] font-bold text-white">
-            PrismUV Privacy Policy
+            PrismUV Privacy Policy &amp; Local Storage Disclosure
           </h1>
           <p className="mt-3 max-w-[56ch] text-[15px] leading-relaxed text-[#B4CAD1]">
             PrismUV (&ldquo;we&rdquo;, &ldquo;our&rdquo;, &ldquo;us&rdquo;) operates the optical web analytics,
@@ -89,7 +100,7 @@ export default function PrivacyPolicyPage() {
             <a href="https://prismuv.com" className="inline-flex min-h-[26px] items-center text-[#22D3EE] hover:underline">
               https://prismuv.com
             </a>
-            . This Privacy Policy describes what data we collect, how it is processed, and how you can control or delete it.
+            . This Privacy Policy explains what data we collect, what browser storage keys our site writes, and how you can clear or delete data.
           </p>
         </div>
 
@@ -133,7 +144,7 @@ export default function PrivacyPolicyPage() {
                 <strong className="text-white">No plaintext IP storage:</strong> Visitor IP addresses are transformed immediately in memory into daily rotating SHA-256 digests (<code className="font-mono text-[13px] text-[#22D3EE]">ip_hash</code> and <code className="font-mono text-[13px] text-[#22D3EE]">ip24_hash</code>) before database persistence.
               </li>
               <li>
-                <strong className="text-white">Cookieless option:</strong> Sites instrumented with PrismUV can run in strict cookieless mode with ephemeral session tokens and no cross-site tracking.
+                <strong className="text-white">Strict cookieless option:</strong> Sites instrumented with <code className="font-mono text-[13px] text-[#22D3EE]">data-cookieless=&quot;always&quot;</code> avoid all persistent client-side storage and generate ephemeral per-load identifiers only.
               </li>
               <li>
                 <strong className="text-white">Minimal technical telemetry:</strong> Page URLs, referrers, device/viewport metadata, Core Web Vitals, bot/crawler verdicts, and builder-configured custom events.
@@ -141,17 +152,44 @@ export default function PrivacyPolicyPage() {
             </ul>
           </section>
 
+          <section id="local-storage" className="py-7">
+            <h2 className="font-display text-[1.25rem] font-bold text-white">
+              4. Browser On-Device Storage Keys &amp; Cookies
+            </h2>
+            <p className="mt-3 max-w-[56ch]">
+              When visiting <code className="font-mono text-[13px] text-[#22D3EE]">prismuv.com</code> in standard first-party mode, our web interface and self-telemetry SDK use zero third-party advertising cookies and only the exact browser keys listed below:
+            </p>
+            <ul className="mt-3 max-w-[56ch] list-disc space-y-2 pl-5">
+              <li>
+                <code className="font-mono text-[13px] text-[#10F5A0]">prismuv_theme</code> (<code className="font-mono text-[12.5px]">localStorage</code>): Remembers your darkroom or daylight UI preference locally.
+              </li>
+              <li>
+                <code className="font-mono text-[13px] text-[#10F5A0]">prismuv_lang</code> (<code className="font-mono text-[12.5px]">localStorage</code>): Remembers your English or Chinese interface selection locally.
+              </li>
+              <li>
+                <code className="font-mono text-[13px] text-[#10F5A0]">_pr_vid</code> &amp; <code className="font-mono text-[13px] text-[#10F5A0]">_pr_sid</code> (<code className="font-mono text-[12.5px]">localStorage</code>): First-party pseudonymous visitor ID and 30-minute rolling session ID created by our <code className="font-mono text-[12.5px]">/s/prismuv/prismuv.js</code> script in default mode (not stored on sites configured with <code className="font-mono text-[12.5px]">data-cookieless=&quot;always&quot;</code>).
+              </li>
+              <li>
+                <code className="font-mono text-[13px] text-[#10F5A0]">prismuv_session</code> (<code className="font-mono text-[12.5px]">HttpOnly</code> signed cookie): Strictly functional authentication session set only when signing in to your Observatory workspace at <code className="font-mono text-[12.5px]">/login</code>.
+              </li>
+            </ul>
+            <p className="mt-3 max-w-[56ch] text-[14px] text-[#9BB6C0]">
+              We do not use IndexedDB or third-party ad-targeting cookies on <code className="font-mono text-[12.5px]">prismuv.com</code>. You can clear all local storage keys written by PrismUV immediately below:
+            </p>
+            <ClearLocalDataButton />
+          </section>
+
           <section className="py-7">
             <h2 className="font-display text-[1.25rem] font-bold text-white">
-              4. Retention, Security &amp; Data Deletion Requests
+              5. Retention, Security &amp; Data Deletion Requests
             </h2>
             <p className="mt-3 max-w-[56ch]">
               Raw telemetry events are stored in PostgreSQL partitioned tables with a default 90-day retention window, alongside aggregated daily statistics. Traffic uses TLS encryption in transit, API tokens and passwords use scrypt/SHA-256 cryptographic hashing, and sessions use signed HttpOnly cookies.
             </p>
             <p className="mt-3 max-w-[56ch]">
               You can remove any monitored site directly inside your Observatory workspace at any time. To request full account deletion or privacy inquiries, email{' '}
-              <a href="mailto:derek518@gmail.com" className="inline-flex min-h-[26px] items-center text-[#10F5A0] hover:underline">
-                derek518@gmail.com
+              <a href="mailto:hello@prismuv.com" className="inline-flex min-h-[26px] items-center text-[#10F5A0] hover:underline">
+                hello@prismuv.com
               </a>
               .
             </p>
@@ -164,6 +202,8 @@ export default function PrivacyPolicyPage() {
           <span>PrismUV · https://prismuv.com</span>
           <div className="flex flex-wrap items-center gap-4">
             <Link href="/" className="inline-flex min-h-[36px] items-center hover:text-white">Home</Link>
+            <Link href="/about" className="inline-flex min-h-[36px] items-center hover:text-white">About</Link>
+            <Link href="/contact" className="inline-flex min-h-[36px] items-center hover:text-white">Contact</Link>
             <Link href="/terms" className="inline-flex min-h-[36px] items-center hover:text-white">Terms of Service</Link>
             <Link href="/docs" className="inline-flex min-h-[36px] items-center hover:text-white">Docs</Link>
           </div>

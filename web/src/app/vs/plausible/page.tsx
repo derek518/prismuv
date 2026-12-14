@@ -7,9 +7,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Plausible Alternative: PrismUV vs Plausible, Umami & GA4',
+  title: 'Plausible Alternative: PrismUV vs Plausible & GA4',
   description:
-    'Looking for a Plausible Analytics alternative? Compare PrismUV vs Plausible, Umami & GA4 across bot filtering, AdSense IVT, AI crawlers, RPV & MCP.',
+    'Compare PrismUV vs Plausible, Umami & GA4 across bot filtering, AdSense IVT shield, verified AI crawlers, Stripe/Creem Net RPV & MCP tools.',
   alternates: {
     canonical: '/vs/plausible',
   },

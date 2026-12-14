@@ -310,9 +310,9 @@ export default {
     slug: 'wordpress',
     frameworkName: 'WordPress',
     badge: 'Official Plugin · AdSense & Cloudflare Safe',
-    metaTitle: 'WordPress Privacy Analytics & AdSense IVT Plugin (Cloudflare Safe)',
+    metaTitle: 'WordPress Privacy Analytics & AdSense IVT Plugin',
     metaDescription:
-      'Replace crashing PHP click blockers on WordPress with PrismUV: Cloudflare CF-Connecting-IP safe, Mediapartners-Google protected, <4KB script, zero 503 IP-API failures.',
+      'Replace crashing PHP click blockers on WordPress: Cloudflare CF-Connecting-IP safe, Mediapartners-Google protected, under 4KB script, zero 503 errors.',
     h1Title: 'WordPress Cookieless Analytics & Cloudflare-Safe AdSense IVT Protection Plugin',
     executiveSummary:
       'Install the lightweight official PrismUV WordPress plugin (`v1.0.0`) to track clean human visitors and AI search crawlers (`OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`) while fixing two common WordPress AdSense plugin failures: Cloudflare proxy shared-IP false bans and synchronous IP-API 503 crashes.',
@@ -367,7 +367,7 @@ wp plugin install https://prismuv.com/downloads/prismuv-analytics-adguard.zip --
     slug: 'chrome-extension',
     frameworkName: 'Chrome Extension (GEO & AI Bot Checker)',
     badge: 'Browser Companion · Manifest V3 Extension',
-    metaTitle: 'PrismUV Chrome Extension: Instant GEO & AI Crawler Audit',
+    metaTitle: 'Chrome Extension: Instant GEO & AI Crawler Audit',
     metaDescription:
       'Audit any live webpage from Chrome: inspect SSR words, JSON-LD Schema, /llms.txt, and OAI-SearchBot/ClaudeBot robots.txt rules in 1 click.',
     h1Title: 'PrismUV Chrome Extension: Live GEO Readiness & AI Crawler Checker',
@@ -414,9 +414,9 @@ wp plugin install https://prismuv.com/downloads/prismuv-analytics-adguard.zip --
     slug: 'vercel',
     frameworkName: 'Vercel & Guarded Ad Pixels',
     badge: 'First-Party /_t Proxy · Vercel Rewrites + guardPixel()',
-    metaTitle: 'Vercel First-Party /_t Analytics Proxy & guardPixel() Setup',
+    metaTitle: 'Vercel /_t First-Party Proxy & guardPixel() Setup',
     metaDescription:
-      'Serve PrismUV via Vercel /_t rewrites to stop 15-30% ad-blocker drops, log AI crawlers cleanly in Edge Middleware, and gate Meta/Google Ads pixels with guardPixel().',
+      'Serve PrismUV via Vercel /_t rewrites to stop ad-blocker drops, log AI crawlers in Edge Middleware, and gate Google/Meta Ads pixels with guardPixel().',
     h1Title: 'Vercel First-Party /_t Proxy, AI Edge Telemetry & guardPixel() Conversion Gate',
     executiveSummary:
       'Eliminate third-party script blockers on Vercel in two steps using first-party `/_t/*` rewrites (`vercel.json`) paired with non-blocking Edge Middleware (`event.waitUntil`), then wrap Meta `fbq` or Google Ads `gtag` calls in `window.prismuv.guardPixel()` (300ms Fail-Open) so automated datacenter bots never pollute paid ad ROAS.',

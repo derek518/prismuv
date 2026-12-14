@@ -219,9 +219,11 @@ export function PublicDarkShell({
             <Link href="/vs/ga4" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('vs GA4', '对比 GA4')}</Link>
             <Link href="/docs" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Docs', '文档')}</Link>
             <Link href="/press" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">Press Kit</Link>
-            <Link href="/live/lokadrop" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">LokaDrop Live</Link>
+            <Link href="/live/prismuv" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Live Board', '实时公开看板')}</Link>
             <a href="/llms.txt" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">/llms.txt</a>
             <a href="/llms-full.txt" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">/llms-full.txt</a>
+            <Link href="/about" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('About', '关于我们')}</Link>
+            <Link href="/contact" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Contact', '联系我们')}</Link>
             <Link href="/privacy" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Privacy', '隐私政策')}</Link>
             <Link href="/terms" className="inline-flex min-h-[32px] items-center py-1 hover:text-white">{tr('Terms', '服务条款')}</Link>
           </div>

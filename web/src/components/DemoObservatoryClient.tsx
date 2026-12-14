@@ -171,14 +171,14 @@ export function DemoObservatoryClient() {
           <div className="min-w-0 space-y-2">
             <div className="inline-flex flex-wrap items-center gap-2 rounded-full border border-emerald-400/30 bg-emerald-500/10 px-3 py-1 text-[12px] font-semibold text-[#10F5A0]">
               <Sparkles className="h-3.5 w-3.5" />
-              <span>{tr('Zero-Login Live Observatory · Sample Fleet Site: lokadrop.com', '免登录交互沙盒 · 真实样本站数据：lokadrop.com')}</span>
+              <span>{tr('Interactive 24h / 7d / 30d Telemetry · Sample Fleet: acme-tools.example', '免登录交互沙盒 · 真实样本站数据：acme-tools.example')}</span>
             </div>
-            <h1 className="font-display text-[clamp(1.65rem,3vw,2.35rem)] font-bold leading-tight text-white">
+            <h2 className="font-display text-[clamp(1.35rem,2.4vw,1.85rem)] font-bold leading-tight text-white">
               {tr(
-                'Inspect Every PrismUV Workspace Module Before Adding 1 Line of JS',
-                '无需注册，先体验完整的 5 维站长增长观测台'
+                'Switch Windows, Simulate AdGuard Policies & Apply Copilot Tasks',
+                '无需注册，实时切换 5 维站长增长观测台'
               )}
-            </h1>
+            </h2>
             <p className="max-w-3xl text-[14px] leading-relaxed text-[#A9C3CA]">
               {tr(
                 'Switch time windows (24h / 7d / 30d), toggle AdGuard IVT policies, inspect verified vs. spoofed AI crawlers, and apply Growth Copilot actions interactively.',
@@ -280,7 +280,7 @@ export function DemoObservatoryClient() {
       )}
 
       {loading && !data ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid min-h-[680px] content-start gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {[1, 2, 3, 4].map((n) => (
             <div key={n} className="h-28 animate-pulse rounded-xl border border-[#14253B] bg-[#081224]" />
           ))}
@@ -433,7 +433,7 @@ export function DemoObservatoryClient() {
                       <button
                         type="button"
                         onClick={() => setMapOpen(true)}
-                        className="text-[12px] font-semibold text-[#38BDF8] hover:underline"
+                        className="inline-flex min-h-[24px] items-center text-[12px] font-semibold text-[#38BDF8] hover:underline"
                       >
                         {tr('Open interactive map →', '打开全球热力图 →')}
                       </button>

@@ -186,6 +186,7 @@ export function UtmBuilderClient({ faqs }: { faqs: PublicFaqItem[] }) {
     setUtmCampaign(preset.campaign);
     setUtmContent(preset.content);
     setUtmTerm(preset.term);
+    trackPublicEvent('tool_run_success', { tool: 'utm-builder', preset: preset.label, is_sample: true });
   };
 
   const copyBuiltUrl = () => {
@@ -195,8 +196,9 @@ export function UtmBuilderClient({ faqs }: { faqs: PublicFaqItem[] }) {
     trackPublicEvent('copy_utm_url', {
       source: utmSource || 'unset',
       medium: utmMedium || 'unset',
+      is_sample: false,
     });
-    trackPublicEvent('tool_run_success', { tool: 'utm-builder', format: 'url' });
+    trackPublicEvent('tool_run_success', { tool: 'utm-builder', format: 'url', is_sample: false });
     setTimeout(() => setCopiedUrl(false), 1800);
   };
 
@@ -205,8 +207,8 @@ export function UtmBuilderClient({ faqs }: { faqs: PublicFaqItem[] }) {
     const md = `[${utmCampaign || 'Campaign Link'}](${builtResult.url})`;
     navigator.clipboard?.writeText(md);
     setCopiedMarkdown(true);
-    trackPublicEvent('copy_utm_url', { format: 'markdown' });
-    trackPublicEvent('tool_run_success', { tool: 'utm-builder', format: 'markdown' });
+    trackPublicEvent('copy_utm_url', { format: 'markdown', is_sample: false });
+    trackPublicEvent('tool_run_success', { tool: 'utm-builder', format: 'markdown', is_sample: false });
     setTimeout(() => setCopiedMarkdown(false), 1800);
   };
 
@@ -227,6 +229,7 @@ export function UtmBuilderClient({ faqs }: { faqs: PublicFaqItem[] }) {
 
   const downloadCsv = () => {
     if (!batchRows.length) return;
+    trackPublicEvent('tool_download_clicked', { tool: 'utm-builder', file: 'utm-campaign-links.csv', rows: batchRows.length, is_sample: false });
     const header = 'utm_source,utm_medium,utm_campaign,label,final_url\n';
     const body = batchRows
       .map((r) =>
@@ -566,7 +569,7 @@ export function UtmBuilderClient({ faqs }: { faqs: PublicFaqItem[] }) {
             <div className="text-[#CFE0E5]">
               <strong className="text-white">Track UTM &amp; ChatGPT referrals without bot inflation:</strong> PrismUV’s 3.9 KB cookieless SDK groups `utm_source`, `utm_medium`, `utm_campaign` alongside Stripe/Creem Net RPV.
             </div>
-            <Link href="/revenue-attribution" className="inline-flex items-center gap-1 font-semibold text-[#10F5A0] hover:underline">
+            <Link href="/revenue-attribution" className="inline-flex min-h-[24px] items-center gap-1 font-semibold text-[#10F5A0] hover:underline">
               Explore Net RPV Attribution <ArrowRight className="h-3.5 w-3.5" />
             </Link>
           </div>
@@ -633,13 +636,13 @@ export function UtmBuilderClient({ faqs }: { faqs: PublicFaqItem[] }) {
           <div className="rounded-lg border border-[#18314D] bg-[#06101E] p-4 space-y-2">
             <h3 className="font-display text-[1.05rem] font-bold text-white">Never Add UTM Tags to Internal Links</h3>
             <p className="text-[13px] leading-relaxed text-[#B4CAD1]">
-              Tagging internal navbar or footer links with `utm_source=homepage` overwrites the true incoming Google Search, ChatGPT, or newsletter attribution mid-session—making paid acquisition look invisible. Reserve UTM query parameters strictly for off-site campaigns, newsletters, social profiles, and directory submissions.
+              Tagging internal navbar or footer links with <code className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.9em] text-[#E6F8F5]">utm_source=homepage</code> overwrites the true incoming Google Search, ChatGPT, or newsletter attribution mid-session—making paid acquisition look invisible. Reserve UTM query parameters strictly for off-site campaigns, newsletters, social profiles, and directory submissions.
             </p>
           </div>
           <div className="rounded-lg border border-[#18314D] bg-[#06101E] p-4 space-y-2">
             <h3 className="font-display text-[1.05rem] font-bold text-white">Keep Canonical Tags Clean on UTM URLs</h3>
             <p className="text-[13px] leading-relaxed text-[#B4CAD1]">
-              When `?utm_source=...` links earn external backlinks on Reddit or X, ensure every destination page emits a clean parameter-free `<link rel="canonical" href="https://yourdomain.com/path" />` so link equity consolidates cleanly without duplicate-URL index bloat.
+              When <code className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.9em] text-[#E6F8F5]">?utm_source=...</code> links earn external backlinks on Reddit or X, ensure every destination page emits a clean parameter-free <code className="rounded bg-white/10 px-1 py-0.5 font-mono text-[0.9em] text-[#E6F8F5]">{'<link rel="canonical" href="https://yourdomain.com/path" />'}</code> so link equity consolidates cleanly without duplicate-URL index bloat.
             </p>
           </div>
         </div>

@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Code2, Download, Terminal } from 'lucide-react';
+import { AlertCircle, ArrowLeft, ArrowRight, CheckCircle2, Code2, Terminal } from 'lucide-react';
+import { EnglishDocNotice } from '@/components/EnglishDocNotice';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { PublicDarkShell, PublicFaqSection, SafeAtText } from '@/components/PublicDarkShell';
+import { TrackedDownloadLink } from '@/components/TrackedDownloadLink';
 import { INTEGRATION_GUIDES, INTEGRATION_GUIDES_BY_SLUG } from '@/lib/integrations-data';
 import { getSiteBaseUrl } from '@/lib/siteUrl';
 
@@ -96,6 +98,7 @@ export default async function IntegrationDetailPage({
     <>
       <JsonLdScripts idPrefix={`int-${guide.slug}`} schemas={[techArticleSchema, howToSchema, breadcrumbSchema, faqSchema]} />
       <PublicDarkShell activePath={`/integrations/${guide.slug}`} ctaSource={`integration_${guide.slug}`}>
+        <EnglishDocNotice />
         <section className="space-y-5">
           <div className="flex flex-wrap items-center gap-2.5 text-[12.5px] text-[#8FB0BA]">
             <Link href="/integrations" className="inline-flex items-center gap-1 font-semibold text-[#10F5A0] hover:underline">
@@ -130,14 +133,11 @@ export default async function IntegrationDetailPage({
             </div>
             {guide.downloadUrl && (
               <div className="flex flex-wrap items-center gap-3 pt-2">
-                <a
+                <TrackedDownloadLink
                   href={guide.downloadUrl}
-                  download
-                  className="inline-flex min-h-[42px] items-center gap-2 rounded-xl bg-[#10F5A0] px-5 py-2.5 text-[13.5px] font-bold text-[#031510] hover:opacity-90"
-                >
-                  <Download className="h-4 w-4" />
-                  <span>{guide.downloadLabel || 'Download Official Package'}</span>
-                </a>
+                  label={guide.downloadLabel || 'Download Official Package'}
+                  tool={guide.slug}
+                />
                 <Link
                   href="/adsense-ivt-checker"
                   className="inline-flex min-h-[42px] items-center gap-1.5 rounded-xl border border-white/20 bg-white/5 px-4 py-2.5 text-[13px] font-semibold text-white hover:bg-white/10"

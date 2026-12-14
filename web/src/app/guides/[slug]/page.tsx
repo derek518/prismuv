@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { AlertCircle, ArrowLeft, ArrowRight, BookOpen, ShieldCheck, Terminal } from 'lucide-react';
+import { EnglishDocNotice } from '@/components/EnglishDocNotice';
 import { JsonLdScripts } from '@/components/JsonLdScripts';
 import { PublicDarkShell, PublicFaqSection, SafeAtText } from '@/components/PublicDarkShell';
 import { ENGINEERING_GUIDES, ENGINEERING_GUIDES_BY_SLUG } from '@/lib/guides-data';
@@ -85,6 +86,7 @@ export default async function GuideArticlePage({
     <>
       <JsonLdScripts idPrefix={`guide-${guide.slug}`} schemas={[techArticleSchema, breadcrumbSchema, faqSchema]} />
       <PublicDarkShell activePath="/guides" ctaSource={`guide_${guide.slug}`}>
+        <EnglishDocNotice />
         {/* Breadcrumb + Article Hero */}
         <section className="space-y-5">
           <div className="flex flex-wrap items-center gap-3 text-[12.5px] text-[#8FB0BA]">

@@ -327,7 +327,7 @@ export function AdGuardLandingClient({
               {tr('Enable Free AdGuard Shield', '免费开启 AdGuard 护航')}
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <Link href="/live/lokadrop" className="btn-secondary">
+            <Link href="/live/prismuv" className="btn-secondary">
               {tr('Inspect Live IVT Board Sample', '看真实公开站 IVT 数据')}
             </Link>
           </div>

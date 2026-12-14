@@ -360,9 +360,9 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
   {
     slug: 'pvuv-ai',
     competitorName: 'PVUV.ai',
-    metaTitle: 'PVUV.ai Alternative: PrismUV vs PVUV.ai (2026 Comparison)',
+    metaTitle: 'PVUV.ai Alternative: PrismUV vs PVUV.ai (2026)',
     metaDescription:
-      'Compare PrismUV vs PVUV.ai across bot filtering, AdSense Fail-Open protection, verified AI crawler & Fake Bot detection, Creem/Stripe Net RPV, and zero-conflict tracking.',
+      'Compare PrismUV vs PVUV.ai across bot filtering, 300ms AdSense Fail-Open shield, verified AI crawlers, Fake Bot checks, and Creem/Stripe Net RPV.',
     badge: 'Comparison · Simple Counter vs Pure Human & Revenue Observatory',
     h1Title: 'PVUV.ai Alternative for Site Builders: PrismUV vs. PVUV.ai Side-by-Side',
     executiveVerdict:
@@ -450,9 +450,9 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
   {
     slug: 'profound',
     competitorName: 'Profound',
-    metaTitle: 'Profound Alternative for Indie & SaaS Teams: PrismUV vs Profound (2026)',
+    metaTitle: 'Profound Alternative: PrismUV vs Profound (2026)',
     metaDescription:
-      'Compare PrismUV vs Profound: self-serve $0–$29/mo & MIT self-hosting (with verified AI crawler IP logs, real human analytics, AdGuard & Net RPV) vs enterprise annual contracts.',
+      'Compare PrismUV vs Profound: self-serve $0-$29/mo & MIT self-hosting with verified AI crawler logs, human analytics, AdGuard IVT & Net RPV.',
     badge: 'Comparison · Enterprise AI Suite vs Accessible First-Party Observatory',
     h1Title: 'Profound Alternative Without Enterprise Contracts: PrismUV vs. Profound',
     executiveVerdict:
@@ -537,9 +537,9 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
   {
     slug: 'datafast',
     competitorName: 'DataFast',
-    metaTitle: 'DataFast Alternative (Verified Dec 2026): PrismUV vs DataFast',
+    metaTitle: 'DataFast Alternative: PrismUV vs DataFast (2026)',
     metaDescription:
-      'Compare PrismUV vs DataFast (2026): verified Stripe/Creem Net RPV, 300ms Fail-Open AdSense IVT shield, AI crawler telemetry, GEO audits & self-hosted MIT.',
+      'Compare PrismUV vs DataFast (2026): verified Stripe/Creem Net RPV, 300ms AdSense IVT shield, AI crawler telemetry, GEO audits & MIT self-hosting.',
     badge: 'Comparison · Revenue-First Indie & Publisher Analytics (Verified Dec 2026)',
     h1Title: 'DataFast Alternative for Publishers & SaaS Builders: PrismUV vs. DataFast',
     executiveVerdict:
@@ -590,7 +590,7 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
   {
     slug: 'rybbit',
     competitorName: 'Rybbit',
-    metaTitle: 'Rybbit Analytics Alternative (Verified Dec 2026): PrismUV vs Rybbit',
+    metaTitle: 'Rybbit Alternative: PrismUV vs Rybbit (2026)',
     metaDescription:
       'Compare PrismUV vs Rybbit Analytics (2026): cookieless MIT web analytics plus AdSense pre-bid IVT defense, edge AI crawler telemetry & Net RPV.',
     badge: 'Comparison · Modern Open-Source Analytics (Verified Dec 2026)',
@@ -634,9 +634,9 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
   {
     slug: 'peec-ai',
     competitorName: 'Peec AI',
-    metaTitle: 'Peec AI Alternative (Verified Dec 2026): PrismUV vs Peec AI',
+    metaTitle: 'Peec AI Alternative: PrismUV vs Peec AI (2026)',
     metaDescription:
-      'Compare PrismUV vs Peec AI (2026): combine Google AI Overview & ChatGPT citations with real edge AI crawler hits, human conversions & Creem/Stripe RPV.',
+      'Compare PrismUV vs Peec AI (2026): pair ChatGPT & Google AI citations with real edge AI crawler hits, clean conversions, and Creem/Stripe RPV.',
     badge: 'Comparison · AI Search Visibility & GEO Execution (Verified Dec 2026)',
     h1Title: 'Peec AI Alternative With Real Crawler Telemetry & Revenue Loop: PrismUV vs. Peec AI',
     executiveVerdict:
@@ -678,7 +678,7 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
   {
     slug: 'otterly',
     competitorName: 'Otterly.AI',
-    metaTitle: 'Otterly.AI Alternative (Verified Dec 2026): PrismUV vs Otterly.AI',
+    metaTitle: 'Otterly Alternative: PrismUV vs Otterly.AI (2026)',
     metaDescription:
       'Compare PrismUV vs Otterly.AI (2026): live AI citation monitor, Chrome GEO Checker extension, robots.txt/llms.txt tools & clean human RPV analytics.',
     badge: 'Comparison · AI Search Monitoring & Chrome GEO Toolkit (Verified Dec 2026)',
@@ -722,9 +722,9 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
   {
     slug: 'clickcease',
     competitorName: 'ClickCease',
-    metaTitle: 'ClickCease Alternative for AdSense Publishers (Verified Dec 2026)',
+    metaTitle: 'ClickCease Alternative for AdSense (2026)',
     metaDescription:
-      'Compare PrismUV vs ClickCease (2026): ClickCease shields Google Ads PPC spend; PrismUV defends AdSense publishers & tool sites with 300ms Fail-Open AdGuard.',
+      'Compare PrismUV vs ClickCease (2026): ClickCease shields Google Ads PPC; PrismUV protects AdSense sites with 300ms Fail-Open AdGuard defense.',
     badge: 'Comparison · Publisher IVT vs. Advertiser Click-Fraud (Verified Dec 2026)',
     h1Title: 'ClickCease Alternative for AdSense & Content Tool Sites: PrismUV vs. ClickCease',
     executiveVerdict:
@@ -766,9 +766,9 @@ export const VS_COMPARISONS: VsComparisonSpec[] = [
   {
     slug: 'ahrefs-web-analytics',
     competitorName: 'Ahrefs Web Analytics',
-    metaTitle: 'Ahrefs Web Analytics Alternative (Verified Dec 2026): PrismUV vs Ahrefs',
+    metaTitle: 'Ahrefs Web Analytics Alternative: PrismUV (2026)',
     metaDescription:
-      'Compare PrismUV vs Ahrefs Web Analytics (2026): keep full data ownership in PostgreSQL, add 300ms AdSense IVT shielding, edge AI crawler telemetry & Creem/Stripe RPV.',
+      'Compare PrismUV vs Ahrefs Web Analytics (2026): keep PostgreSQL ownership, add 300ms AdSense IVT shielding, AI crawler logs & Creem/Stripe RPV.',
     badge: 'Comparison · SEO Suite Free Analytics vs. Open-Core Revenue & IVT Observatory (Verified Dec 2026)',
     h1Title: 'Ahrefs Web Analytics Alternative With Full Ownership & AdSense Shield: PrismUV vs. Ahrefs',
     executiveVerdict:

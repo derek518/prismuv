@@ -9,9 +9,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'AI Crawler Directory: GPTBot, OAI-SearchBot & ClaudeBot',
+  title: 'AI Crawler Directory: GPTBot, OAI-SearchBot, Claude',
   description:
-    'Technical directory covering OAI-SearchBot, GPTBot, ChatGPT-User, ClaudeBot, PerplexityBot, Google-Extended & Bytespider with robots.txt & WAF rules.',
+    'Technical directory covering OAI-SearchBot, GPTBot, ChatGPT-User, ClaudeBot, PerplexityBot, Google-Extended & Bytespider with robots.txt rules.',
   alternates: { canonical: '/bots' },
   openGraph: {
     url: `${base}/bots`,

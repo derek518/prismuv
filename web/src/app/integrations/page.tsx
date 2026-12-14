@@ -9,9 +9,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Analytics & AI Crawler Integrations: Next.js, CF, WordPress & Chrome',
+  title: 'Integrations: Next.js, CF Workers, WP & Chrome',
   description:
-    'Copy-paste guides & official downloads for PrismUV: Next.js App Router, Cloudflare Workers /_t proxy, WordPress AdGuard plugin, and Chrome GEO extension.',
+    'Setup guides & downloads for PrismUV: Next.js App Router, Cloudflare Workers /_t proxy, WordPress IVT plugin, and Chrome GEO extension.',
   alternates: { canonical: '/integrations' },
   openGraph: {
     url: `${base}/integrations`,

@@ -6,9 +6,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Integration Docs, REST API & MCP Analytics (36 Tools)',
+  title: 'Integration Docs, REST API & 36-Tool MCP Server',
   description:
-    'Integrate PrismUV in 1 line (/s/{site_id}/prismuv.js) and query MCP analytics or AI agent analytics via 36 tools, /llms-full.txt & REST API.',
+    'Install PrismUV in 1 line (/s/{site_id}/prismuv.js) and query clean human analytics or GEO diagnostics via 36 MCP tools and /v1 REST API.',
   alternates: {
     canonical: '/docs',
   },

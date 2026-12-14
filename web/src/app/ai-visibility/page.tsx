@@ -10,7 +10,7 @@ const base = getSiteBaseUrl();
 export const metadata: Metadata = {
   title: 'AI Visibility Tools, LLM SEO & AI Overview Tracker',
   description:
-    'Compare AI visibility tools, LLM SEO, and answer engine optimization tool workflows with an AI overview tracker, ChatGPT rank tracker & AI citation tracker.',
+    'Compare AI visibility and answer engine optimization tools: track Google AI Overviews, ChatGPT citations, OAI-SearchBot crawls & Net RPV.',
   alternates: {
     canonical: '/ai-visibility',
   },

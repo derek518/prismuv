@@ -245,7 +245,7 @@ def build_public_demo_payload(period: str = "7d") -> dict[str, Any]:
                 "Add a 4-row Privacy Proof comparison table near the top of /tools/pdf-redactor.",
                 "Expose clean canonical summary inside /llms.txt pointing to /tools/pdf-redactor.",
             ],
-            "copy_snippet": "## PDF Redactor\n- URL: https://lokadrop.com/tools/pdf-redactor\n- Architecture: Client-side Canvas pixelation + bitmap flatten (zero server uploads).",
+            "copy_snippet": "## PDF Redactor\n- URL: https://acme-tools.example/tools/pdf-redactor\n- Architecture: Client-side Canvas pixelation + bitmap flatten (zero server uploads).",
             "status": "open",
         },
         {
@@ -260,7 +260,7 @@ def build_public_demo_payload(period: str = "7d") -> dict[str, Any]:
                 "Switch AdGuard policy from Shadow -> Balanced in Site Protection Settings.",
                 "Whitelist official OAI-SearchBot & PerplexityBot ASN edges via Workers.",
             ],
-            "copy_snippet": '<script defer src="https://prismuv.com/s/lokadrop/prismuv.js" data-adguard="balanced" data-adclient="ca-pub-XXXXXXXXXXXX"></script>',
+            "copy_snippet": '<script defer src="https://prismuv.com/s/acme-tools/prismuv.js" data-adguard="balanced" data-adclient="ca-pub-XXXXXXXXXXXX"></script>',
             "status": "open",
         },
         {
@@ -290,7 +290,7 @@ def build_public_demo_payload(period: str = "7d") -> dict[str, Any]:
                 "Pass session cookie visitor_id metadata into Creem/Stripe checkout.",
                 "Compare 7d before/after RPV anchored on Release v2.4.2.",
             ],
-            "copy_snippet": "metadata: { site_id: 'lokadrop', visitor_id: window.prismuv?.vid?.() }",
+            "copy_snippet": "metadata: { site_id: 'acme-tools', visitor_id: window.prismuv?.vid?.() }",
             "status": "applied",
         },
     ]
@@ -390,9 +390,9 @@ def build_public_demo_payload(period: str = "7d") -> dict[str, Any]:
     return {
         "period": clean_period,
         "site": {
-            "site_id": "demo-lokadrop",
-            "name": "LokaDrop Matrix (Demo)",
-            "domain": "lokadrop.com",
+            "site_id": "demo-acme-tools",
+            "name": "Acme Tools Fleet (Demo)",
+            "domain": "acme-tools.example",
             "period": clean_period,
         },
         "summary": {

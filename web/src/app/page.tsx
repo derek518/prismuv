@@ -7,9 +7,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'PrismUV: Pure Human Web Analytics & AI Crawler GEO Radar',
+  title: 'Pure Human Web Analytics & AI Crawler GEO Radar',
   description:
-    'PrismUV delivers real time web analytics & AI search analytics in 1 line (<4KB). Separate humans, AI crawlers & bots with AdGuard IVT, GEO & 36 MCP tools.',
+    'Real-time web analytics & AI crawler radar in 1 script (<4.5KB): isolate bots with 300ms AdGuard IVT, track Net RPV, and audit GEO.',
   alternates: {
     canonical: '/',
   },
@@ -18,7 +18,7 @@ export const metadata: Metadata = {
     type: 'website',
     title: 'PrismUV: Pure Human Web Analytics & AI Crawler GEO Radar',
     description:
-      'Deploy privacy-first web analytics & AI crawler analytics in 1 line (/s/YOUR_SITE/prismuv.js). Plausible alternative with Fail-Open AdGuard & Growth Copilot.',
+      'Deploy cookieless analytics & AI crawler radar in 1 line (/s/YOUR_SITE/prismuv.js) with Fail-Open AdGuard, RPV attribution & 36 MCP tools.',
   },
 };
 

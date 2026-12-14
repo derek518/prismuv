@@ -7,7 +7,7 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Free Open Graph Preview & Social Meta Checker',
+  title: 'Open Graph Preview & Social Meta Checker',
   description:
     'Inspect live Open Graph and Twitter Card metadata, preview X, LinkedIn, Slack & Discord link cards, and generate crisp HTML meta tags.',
   alternates: { canonical: '/og-preview' },

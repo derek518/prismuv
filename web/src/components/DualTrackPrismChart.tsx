@@ -241,7 +241,7 @@ export function DualTrackPrismChart({
                   type="button"
                   aria-pressed={on}
                   onClick={() => setLayers((prev) => ({ ...prev, [item.key]: !prev[item.key] }))}
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium transition-all ${
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[12px] font-medium transition-colors ${
                     on
                       ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--ink-primary)] shadow-2xs'
                       : 'border-[var(--border-hairline)] bg-[var(--bg-inset)] text-[var(--ink-muted)] opacity-60'

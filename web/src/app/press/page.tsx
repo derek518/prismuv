@@ -11,7 +11,7 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Press Kit, Architecture Facts & Official Screenshots',
+  title: 'Press Kit, Architecture & Official Screenshots',
   description: PRISMUV_PRESS_FACTS.seoDescription,
   alternates: {
     canonical: '/press',
@@ -47,7 +47,7 @@ export default function PressPage() {
     name: 'PrismUV',
     url: `${base}/`,
     email: 'hello@prismuv.com',
-    logo: `${base}/icon.png`,
+    logo: `${base}/icon-512.png`,
     sameAs: [
       'https://github.com/derek518/prismuv',
       'https://www.npmjs.com/package/prismuv-mcp',

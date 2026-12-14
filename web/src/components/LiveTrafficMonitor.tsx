@@ -151,7 +151,7 @@ export function LiveTrafficMonitor({ siteId, onSelectSession }: LiveTrafficMonit
                     title={`${m.label}: ${m.clean} clean, ${m.crawler} crawler, ${m.bot} bot`}
                   >
                     <div
-                      className="flex w-full flex-col-reverse overflow-hidden rounded-t-[2px] transition-all duration-300 group-hover:brightness-110"
+                      className="flex w-full flex-col-reverse overflow-hidden rounded-t-[2px] transition-[filter,opacity] duration-300 group-hover:brightness-110"
                       style={{ height: `${hPct}%` }}
                     >
                       {total === 0 ? (

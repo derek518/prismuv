@@ -208,7 +208,7 @@ export default function LoginPage() {
 
         <div className="flex flex-wrap items-center gap-5 text-[13px] text-[#8DB2BA]">
           <Link href="/docs" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Docs Portal', '接入文档')}</Link>
-          <Link href="/live/lokadrop" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Public Verified Board', '公开可审计看板')}</Link>
+          <Link href="/live/prismuv" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Public Verified Board', '公开可审计看板')}</Link>
           <Link href="/privacy" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Privacy', '隐私政策')}</Link>
           <Link href="/terms" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Terms', '服务条款')}</Link>
         </div>

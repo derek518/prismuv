@@ -11,7 +11,7 @@ const base = getSiteBaseUrl();
 export const metadata: Metadata = {
   title: 'AI Crawler robots.txt Checker & Rule Generator',
   description:
-    'Check how your robots.txt handles GPTBot, OAI-SearchBot, ClaudeBot & PerplexityBot. Generate clean rules allowing AI search citations while blocking scrapers.',
+    'Test GPTBot, OAI-SearchBot, ClaudeBot & PerplexityBot access in robots.txt and generate clean rules allowing AI citations while blocking scrapers.',
   alternates: {
     canonical: '/robots-txt-ai-checker',
   },

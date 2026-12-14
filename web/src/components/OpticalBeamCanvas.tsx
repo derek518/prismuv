@@ -477,7 +477,7 @@ export function OpticalBeamCanvas() {
         <button
           type="button"
           onClick={() => setAttackActive(true)}
-          className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1 font-semibold transition-all ${
+          className={`inline-flex items-center gap-1.5 rounded-md border px-3 py-1 font-semibold transition-colors ${
             attackActive
               ? 'border-rose-400 bg-rose-500/25 text-rose-200'
               : 'border-rose-400/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'

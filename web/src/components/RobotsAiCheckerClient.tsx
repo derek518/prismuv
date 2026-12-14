@@ -68,7 +68,7 @@ export function RobotsAiCheckerClient({
   const [policies, setPolicies] = useState<Record<string, 'allow' | 'block'>>(DEFAULT_BOT_POLICIES);
   const [copiedRule, setCopiedRule] = useState(false);
 
-  const runCheck = async (overrideUrl?: string) => {
+  const runCheck = async (overrideUrl?: string, isSample = false) => {
     const target = (overrideUrl ?? urlInput).trim();
     if (!target) {
       setError(tr('Enter a public domain or https:// URL first.', '请先输入公开域名或网址。'));
@@ -88,8 +88,8 @@ export function RobotsAiCheckerClient({
         throw new Error(data.detail || `Robots check failed (HTTP ${resp.status})`);
       }
       setResult(data as RobotsCheckResult);
-      trackPublicEvent('public_robots_check', { origin: data.origin });
-      trackPublicEvent('tool_run_success', { tool: 'robots-txt-ai-checker', origin: data.origin });
+      trackPublicEvent('public_robots_check', { origin: data.origin, is_sample: isSample });
+      trackPublicEvent('tool_run_success', { tool: 'robots-txt-ai-checker', origin: data.origin, is_sample: isSample });
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('Unable to check /robots.txt right now.', '暂时无法读取 /robots.txt。'));
     } finally {
@@ -202,17 +202,17 @@ export function RobotsAiCheckerClient({
             <span className="text-[#7E9BA6]">{tr('Try live example:', '快捷测试：')}</span>
             <button
               type="button"
-              onClick={() => void runCheck('https://prismuv.com')}
-              className="rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#10F5A0] hover:border-[#10F5A0]/50"
+              onClick={() => void runCheck('https://prismuv.com', true)}
+              className="min-h-[28px] rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#10F5A0] hover:border-[#10F5A0]/50"
             >
               prismuv.com
             </button>
             <button
               type="button"
-              onClick={() => void runCheck('https://lokadrop.com')}
-              className="rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#22D3EE] hover:border-[#22D3EE]/50"
+              onClick={() => void runCheck('https://cloudflare.com', true)}
+              className="min-h-[28px] rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#22D3EE] hover:border-[#22D3EE]/50"
             >
-              lokadrop.com
+              cloudflare.com
             </button>
           </div>
 

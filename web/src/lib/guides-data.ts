@@ -56,7 +56,7 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
     readingTime: '9 min read',
     updatedDate: '2026-12-05',
     title: 'How to Rank in ChatGPT Search & Perplexity: The 2026 Technical GEO Playbook',
-    metaTitle: 'How to Rank in ChatGPT Search & Perplexity (GEO Guide)',
+    metaTitle: 'How to Rank in ChatGPT Search & Perplexity',
     metaDescription:
       'Technical GEO playbook covering OAI-SearchBot access, <=8KB llms.txt, standalone JSON-LD, /press entities, SSR density, and edge caching.',
     verdictSummary:
@@ -191,9 +191,9 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
     readingTime: '8 min read',
     updatedDate: '2026-12-05',
     title: 'llms.txt vs llms-full.txt: Size Budgets, Markdown MIME Headers & Stack Recipes',
-    metaTitle: 'llms.txt vs llms-full.txt Spec, 8KB Budget & Caching',
+    metaTitle: 'llms.txt vs llms-full.txt Spec & 8KB Budget',
     metaDescription:
-      'Learn how to structure <= 8 KB /llms.txt indexes alongside exhaustive /llms-full.txt catalogs, configure text/markdown MIME headers, and build CI size gates.',
+      'Structure 8 KB /llms.txt indexes and full /llms-full.txt catalogs with text/markdown headers, ETag caching rules, and automated CI size gates.',
     verdictSummary:
       'Keep your root /llms.txt under 8,192 UTF-8 bytes as a structured Markdown map leading with Key facts and top curated URLs, serve it with text/markdown; charset=utf-8 and public CDN caching, and offload exhaustive feature inventories, regional tables, and FAQs into /llms-full.txt.',
     primaryToolCta: { label: 'Generate llms.txt From Your Sitemap', href: '/llms-txt-generator' },
@@ -321,7 +321,7 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
     readingTime: '8 min read',
     updatedDate: '2026-12-05',
     title: 'Allowing OAI-SearchBot & ClaudeBot Without Exposing Training Data (robots.txt + Cloudflare WAF)',
-    metaTitle: 'Allow OAI-SearchBot & ClaudeBot in robots.txt & WAF',
+    metaTitle: 'Allow OAI-SearchBot & ClaudeBot in robots.txt',
     metaDescription:
       'Separate AI search crawlers (OAI-SearchBot, ClaudeBot, PerplexityBot) from training bots (GPTBot, CCBot) in robots.txt and Cloudflare WAF.',
     verdictSummary:
@@ -457,7 +457,7 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
     readingTime: '8 min read',
     updatedDate: '2026-12-05',
     title: 'Stopping Datacenter Bots Before Google AdSense Loads: 300ms Fail-Open IVT Architecture',
-    metaTitle: 'AdSense Invalid Traffic & Bot Protection (300ms Guide)',
+    metaTitle: 'AdSense IVT & Bot Protection (300ms Fail-Open)',
     metaDescription:
       'Stop datacenter bots and headless scrapers before Google AdSense loads using 3-layer IVT scoring and a strict 300ms Fail-Open timeout.',
     verdictSummary:
@@ -585,9 +585,9 @@ export const ENGINEERING_GUIDES: EngineeringGuide[] = [
     readingTime: '11 min read',
     updatedDate: '2026-12-10',
     title: 'We Measured Real AI Crawler-to-Referral Ratios & AdSense IVT Traffic Across Independent Web Tools (2026 Benchmark)',
-    metaTitle: '2026 Benchmark: Real AI Crawler-to-Referral Ratios & AdSense IVT',
+    metaTitle: '2026 Benchmark: AI Crawl-to-Referral & AdSense IVT',
     metaDescription:
-      'Original 30-day empirical telemetry across 8 web properties: 18.8% clean JS human rate, 29.4% spoofed OAI-SearchBot UAs, and 190:1 overall AI crawl-to-referral ratios.',
+      '30-day empirical study across 8 sites: 18.8% clean JS human share, 29.4% spoofed OAI-SearchBot hits, and 190:1 overall AI crawl-to-referral ratios.',
     verdictSummary:
       'Across a rolling 30-day sample of 5,273 JavaScript pageviews and 14,600+ edge bot hits across 8 active web properties instrumented by PrismUV, only 18.8% of JS sessions proved Clean Human while 80.9% triggered automated bot or proxy signals (39.4% navigator.webdriver=true; 37.0% datacenter ASNs). At the network edge, verified AI crawls outnumbered clean AI human referrals by 190.4:1 overall (~35.5:1 for OpenAI live retrieval bots), while 29.4% of claimed OAI-SearchBot traffic failed official IP/ASN checks.',
     primaryToolCta: { label: 'Run Free AdSense & IVT Check', href: '/adsense-ivt-checker' },

@@ -7,9 +7,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Technical GEO Playbooks, llms.txt & AdSense IVT Guides',
+  title: 'Technical GEO Playbooks, llms.txt & AdSense IVT',
   description:
-    'Engineering playbooks on ranking in ChatGPT Search and Perplexity, structuring <=8KB llms.txt, configuring AI robots.txt + Cloudflare WAF, and protecting Google AdSense.',
+    'Engineering playbooks on ChatGPT Search & Perplexity GEO, <=8KB llms.txt structure, AI robots.txt + Cloudflare WAF, and AdSense protection.',
   alternates: {
     canonical: '/guides',
   },

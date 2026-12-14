@@ -8,9 +8,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Answer Engine Optimization Tool & AI Citation Tracker',
+  title: 'Answer Engine Optimization & AI Citation Tracker',
   description:
-    'Answer engine optimization tool, AI citation tracker & ChatGPT rank tracker: learn how to rank in AI Overviews with robots.txt, llms.txt & verified RPV.',
+    'Answer engine optimization tool & AI citation tracker: monitor AI Overviews, ChatGPT citations, OAI-SearchBot crawls, llms.txt & Net RPV.',
   alternates: {
     canonical: '/answer-engine-optimization',
   },

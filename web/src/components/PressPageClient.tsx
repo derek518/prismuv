@@ -4,6 +4,7 @@ import React from 'react';
 import Link from 'next/link';
 import { ArrowRight, CheckCircle2, ShieldCheck, Terminal } from 'lucide-react';
 import { useI18n } from '@/components/I18nProvider';
+import { EnglishDocNotice } from '@/components/EnglishDocNotice';
 import { PublicDarkShell, SafeAtText, trackPublicEvent } from '@/components/PublicDarkShell';
 import { PRISMUV_PRESS_FACTS, PRISMUV_SCREENSHOTS } from '@/lib/press-data';
 
@@ -12,6 +13,7 @@ export function PressPageClient() {
 
   return (
     <PublicDarkShell activePath="/press" ctaSource="press">
+      <EnglishDocNotice />
       <section className="space-y-4 border-b border-[#14253B] pb-8">
         <p className="font-mono text-[12px] uppercase tracking-wider text-[#10F5A0]">
           {tr('Official Press Kit & Verified Specs · Dec 2026', '官方媒体包与核验参数 · 2026-12')}

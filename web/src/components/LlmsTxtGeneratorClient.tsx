@@ -52,7 +52,7 @@ export function LlmsTxtGeneratorClient({
   const [tab, setTab] = useState<'llms' | 'full' | 'pages'>('llms');
   const [copiedKey, setCopiedKey] = useState('');
 
-  const runGenerate = async (overrideUrl?: string) => {
+  const runGenerate = async (overrideUrl?: string, isSample = false) => {
     const target = (overrideUrl ?? urlInput).trim();
     if (!target) {
       setError(tr('Enter a public domain or https:// URL first.', '请先输入公开网站域名或 https:// 网址。'));
@@ -72,8 +72,8 @@ export function LlmsTxtGeneratorClient({
         throw new Error(data.detail || `Generation failed (HTTP ${resp.status})`);
       }
       setResult(data as LlmsGenerateResult);
-      trackPublicEvent('public_llms_txt_generated', { pages: data.pages_inspected });
-      trackPublicEvent('tool_run_success', { tool: 'llms-txt-generator', pages: data.pages_inspected });
+      trackPublicEvent('public_llms_txt_generated', { pages: data.pages_inspected, is_sample: isSample });
+      trackPublicEvent('tool_run_success', { tool: 'llms-txt-generator', pages: data.pages_inspected, is_sample: isSample });
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('Unable to inspect sitemap right now.', '暂时无法解析目标网站。'));
     } finally {
@@ -93,6 +93,7 @@ export function LlmsTxtGeneratorClient({
   };
 
   const downloadFile = (filename: string, content: string) => {
+    trackPublicEvent('tool_download_clicked', { tool: 'llms-txt-generator', file: filename, is_sample: false });
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const href = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -179,17 +180,17 @@ export function LlmsTxtGeneratorClient({
               <span className="text-[#7E9BA6]">{tr('Try live sitemap:', '一键体验真实站点：')}</span>
               <button
                 type="button"
-                onClick={() => void runGenerate('https://prismuv.com')}
-                className="rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#10F5A0] hover:border-[#10F5A0]/50"
+                onClick={() => void runGenerate('https://prismuv.com', true)}
+                className="min-h-[28px] rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#10F5A0] hover:border-[#10F5A0]/50"
               >
                 prismuv.com
               </button>
               <button
                 type="button"
-                onClick={() => void runGenerate('https://lokadrop.com')}
-                className="rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#22D3EE] hover:border-[#22D3EE]/50"
+                onClick={() => void runGenerate('https://cloudflare.com', true)}
+                className="min-h-[28px] rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#22D3EE] hover:border-[#22D3EE]/50"
               >
-                lokadrop.com
+                cloudflare.com
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#B4CAD1]">

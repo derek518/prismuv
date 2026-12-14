@@ -7,9 +7,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Free AdSense IVT, ads.txt & Mediapartners-Google Checker',
+  title: 'Free AdSense IVT, ads.txt & Mediapartners Checker',
   description:
-    'Check your /ads.txt Google publisher ID, test whether Cloudflare WAF blocks Mediapartners-Google, and audit pre-bid IVT bot protection free.',
+    'Check /ads.txt Google publisher IDs, test whether Cloudflare WAF blocks Mediapartners-Google, and audit pre-bid IVT bot protection free.',
   alternates: {
     canonical: '/adsense-ivt-checker',
   },

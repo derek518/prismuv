@@ -235,7 +235,7 @@ export function PublicToolDeepGuide({
           </a>
           <figcaption className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-[12.5px] text-[#9CB7C0]">
             <span>{shot.caption}</span>
-            <Link href="/press" className="font-semibold text-[#10F5A0] hover:underline">
+            <Link href="/press" className="inline-flex min-h-[24px] items-center font-semibold text-[#10F5A0] hover:underline">
               Official Press Screenshot ({shot.width}x{shot.height})
             </Link>
           </figcaption>

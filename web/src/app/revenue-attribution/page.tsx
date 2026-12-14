@@ -9,9 +9,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Stripe & Creem Net RPV Revenue Attribution Calculator',
+  title: 'Stripe & Creem Net RPV Attribution Calculator',
   description:
-    'Track Stripe and Creem net revenue per visitor (RPV) after refunds by traffic source and ChatGPT AI referrals using signed webhooks and 1 cookieless script.',
+    'Track Stripe and Creem net revenue per visitor (RPV) after refunds by channel and AI referrals via signed webhooks and 1 cookieless script.',
   alternates: {
     canonical: '/revenue-attribution',
   },

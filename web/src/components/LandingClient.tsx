@@ -587,13 +587,13 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   <span className="inline-flex rounded border border-emerald-400/25 bg-[var(--spec-human-soft)] px-2 py-0.5 font-mono text-[12px] font-semibold text-[var(--spec-human)]">
                     SAMPLE TELEMETRY
                   </span>
-                  <span>{demo ? `${demo.site.name} · ${demo.site.domain}` : 'LokaDrop Matrix · lokadrop.com'}</span>
+                  <span>{demo ? `${demo.site.name} · ${demo.site.domain}` : 'PrismUV Official · prismuv.com'}</span>
                 </div>
                 <Link
-                  href="/live/lokadrop"
+                  href="/live/prismuv"
                   className="inline-flex min-h-[36px] items-center text-[13px] font-semibold text-[var(--spec-crawler)] hover:underline"
                 >
-                  {tr('Open Public Verified Board ->', '查看 LokaDrop 实时公开看板 ->')}
+                  {tr('Open Public Verified Board ->', '查看 PrismUV 实时公开看板 ->')}
                 </Link>
               </div>
 
@@ -1114,8 +1114,8 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
                   </dt>
                   <dd className="mt-1.5 text-[14px] leading-relaxed text-[var(--ink-secondary)]">
                     {tr('All headline claims map directly to production endpoints; inspect live Clean UV, IVT ratios, and edge AI crawls on our public observatory board:', '上述所有指标均可直接在公开页面或机读接口复验，欢迎查看实时运行的真实站群数据看板：')}{' '}
-                    <Link href="/live/lokadrop" className="inline-flex min-h-[28px] items-center font-medium text-[var(--chamber-cyan)] hover:underline">
-                      /live/lokadrop
+                    <Link href="/live/prismuv" className="inline-flex min-h-[28px] items-center font-medium text-[var(--chamber-cyan)] hover:underline">
+                      /live/prismuv
                     </Link>
                     {' · '}
                     <a href="/llms-full.txt" className="inline-flex min-h-[28px] items-center font-medium text-[var(--chamber-emerald)] hover:underline">
@@ -1271,7 +1271,9 @@ export function LandingClient({ faqItems }: { faqItems: FaqItem[] }) {
             <a href="/robots.txt" className="inline-flex min-h-[36px] items-center hover:text-white">robots.txt</a>
             <a href="/docs/prismuv-skill.md" className="inline-flex min-h-[36px] items-center hover:text-white">SKILL.md</a>
             <Link href="/press" className="inline-flex min-h-[36px] items-center hover:text-white">Press Kit</Link>
-            <Link href="/live/lokadrop" className="inline-flex min-h-[36px] items-center hover:text-white">LokaDrop Live</Link>
+            <Link href="/live/prismuv" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Live Board', '实时公开看板')}</Link>
+            <Link href="/about" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('About', '关于我们')}</Link>
+            <Link href="/contact" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Contact', '联系我们')}</Link>
             <Link href="/privacy" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Privacy', '隐私政策')}</Link>
             <Link href="/terms" className="inline-flex min-h-[36px] items-center hover:text-white">{tr('Terms', '服务条款')}</Link>
             {currentUser ? (

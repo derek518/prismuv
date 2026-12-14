@@ -63,7 +63,7 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
   const [imageBroken, setImageBroken] = useState(false);
   const [copiedMeta, setCopiedMeta] = useState(false);
 
-  const inspectUrl = async (override?: string) => {
+  const inspectUrl = async (override?: string, isSample = false) => {
     const target = (override ?? urlInput).trim();
     if (!target) {
       setError(tr('Enter a public http:// or https:// URL.', '请输入可公开访问的网址。'));
@@ -90,8 +90,8 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
       setCardDomain(typed.resolved.domain || 'example.com');
       setTwitterCard(typed.resolved.card_type === 'summary' ? 'summary' : 'summary_large_image');
       setImageBroken(false);
-      trackPublicEvent('public_og_check_run', { score: typed.score });
-      trackPublicEvent('tool_run_success', { tool: 'og-preview', score: typed.score });
+      trackPublicEvent('public_og_check_run', { score: typed.score, is_sample: isSample });
+      trackPublicEvent('tool_run_success', { tool: 'og-preview', score: typed.score, is_sample: isSample });
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('Unable to inspect URL right now.', '暂时无法抓取目标页面。'));
     } finally {
@@ -176,15 +176,15 @@ export function OgPreviewClient({ faqs }: { faqs: PublicFaqItem[] }) {
               <span className="text-[#7E9BA6]">{tr('Try example:', '一键测试：')}</span>
               <button
                 type="button"
-                onClick={() => void inspectUrl('https://prismuv.com')}
-                className="rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[#10F5A0] hover:border-[#10F5A0]/50"
+                onClick={() => void inspectUrl('https://prismuv.com', true)}
+                className="min-h-[28px] rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[#10F5A0] hover:border-[#10F5A0]/50"
               >
                 prismuv.com
               </button>
               <button
                 type="button"
-                onClick={() => void inspectUrl('https://prismuv.com/geo-audit')}
-                className="rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[#22D3EE] hover:border-[#22D3EE]/50"
+                onClick={() => void inspectUrl('https://prismuv.com/geo-audit', true)}
+                className="min-h-[28px] rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[#22D3EE] hover:border-[#22D3EE]/50"
               >
                 prismuv.com/geo-audit
               </button>

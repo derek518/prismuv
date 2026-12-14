@@ -94,7 +94,7 @@ export function GeoAuditToolClient({
   const [copiedSdk, setCopiedSdk] = useState(false);
   const autoRanParamRef = useRef(false);
 
-  const runAudit = useCallback(async (overrideUrl?: string) => {
+  const runAudit = useCallback(async (overrideUrl?: string, isSample = false) => {
     const target = (overrideUrl ?? urlInput).trim();
     if (!target) {
       setError(tr('Please enter a public https:// URL to inspect.', '请输入一个可公开访问的 https:// 网址。'));
@@ -117,10 +117,12 @@ export function GeoAuditToolClient({
       trackPublicEvent('public_geo_audit_run', {
         score: data.readiness_score,
         llms_status: data.metrics?.llms_status,
+        is_sample: isSample,
       });
       trackPublicEvent('tool_run_success', {
         tool: 'geo-audit',
         score: data.readiness_score,
+        is_sample: isSample,
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : tr('Unable to run GEO audit right now.', '暂时无法执行 GEO 体检。'));
@@ -136,7 +138,7 @@ export function GeoAuditToolClient({
     const normalized = /^https?:\/\//i.test(rawParam) ? rawParam : `https://${rawParam}`;
     autoRanParamRef.current = true;
     setUrlInput(normalized);
-    void runAudit(normalized);
+    void runAudit(normalized, false);
   }, [runAudit]);
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -287,17 +289,17 @@ export function GeoAuditToolClient({
               <span className="text-[#7E9BA6]">{tr('Try live example:', '一键测试样例：')}</span>
               <button
                 type="button"
-                onClick={() => void runAudit('https://prismuv.com')}
-                className="rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#10F5A0] hover:border-[#10F5A0]/50"
+                onClick={() => void runAudit('https://prismuv.com', true)}
+                className="min-h-[28px] rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#10F5A0] hover:border-[#10F5A0]/50"
               >
                 prismuv.com
               </button>
               <button
                 type="button"
-                onClick={() => void runAudit('https://lokadrop.com')}
-                className="rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#22D3EE] hover:border-[#22D3EE]/50"
+                onClick={() => void runAudit('https://cloudflare.com', true)}
+                className="min-h-[28px] rounded-md border border-[#1B334D] bg-[#0B182A] px-2.5 py-1 font-mono text-[12px] text-[#22D3EE] hover:border-[#22D3EE]/50"
               >
-                lokadrop.com
+                cloudflare.com
               </button>
             </div>
             <div className="flex flex-wrap items-center gap-4 text-[12px] text-[#B4CAD1]">

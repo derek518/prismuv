@@ -8,9 +8,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'AdSense Invalid Traffic Shield & Website Bot Detection',
+  title: 'AdSense IVT Shield & Website Bot Detection',
   description:
-    'Protect Google AdSense from invalid traffic and datacenter bots with 3-layer website bot detection and 300ms Fail-Open pre-bid gating. Shadow mode included.',
+    'Protect Google AdSense from invalid traffic and datacenter bots with 3-layer bot detection and 300ms Fail-Open pre-bid gating. Shadow mode included.',
   alternates: {
     canonical: '/adguard',
   },

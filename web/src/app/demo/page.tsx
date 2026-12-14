@@ -9,9 +9,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Interactive Live Demo · Cookieless Analytics, AdGuard & GEO Radar',
+  title: 'Interactive Live Demo · Analytics, IVT & GEO Radar',
   description:
-    'Explore PrismUV without signing up: inspect live 4-band traffic purity, Fail-Open AdGuard simulation, AI crawler verification, GSC opportunities, and Creem/Stripe RPV.',
+    'Explore PrismUV without signup: inspect 4-band traffic purity, 300ms AdGuard simulation, verified vs fake AI crawlers, GSC queries & Net RPV.',
   alternates: {
     canonical: '/demo',
   },
@@ -66,9 +66,25 @@ export default function PublicDemoPage() {
   return (
     <PublicDarkShell activePath="/demo" ctaSource="demo_page">
       <JsonLdScripts idPrefix="demo-jsonld" schemas={[softwareSchema]} />
+      <section className="rounded-2xl border border-[#17304D] bg-[#081224] p-5 sm:p-7">
+        <p className="font-mono text-[12px] font-semibold uppercase tracking-wider text-[#10F5A0]">
+          Zero-Login Live Observatory · 5 Interactive Modules
+        </p>
+        <h1 className="font-display mt-2 text-[clamp(1.75rem,3.2vw,2.45rem)] font-bold leading-tight text-white">
+          PrismUV Interactive Live Observatory Demo
+        </h1>
+        <p className="mt-2.5 max-w-4xl text-[14.5px] leading-relaxed text-[#A9C3CA]">
+          Test every workflow in a live multi-period sandbox before adding one line of tracking code: separate verified clean human UV from datacenter bots and suspect proxies, simulate Fail-Open AdGuard IVT policies within 300ms, inspect verified versus spoofed AI search crawlers (`OAI-SearchBot`, `ClaudeBot`, `PerplexityBot`), triage Google Search Console strike-zone queries, and trace Creem/Stripe refund-adjusted Net RPV.
+        </p>
+        <div className="mt-4 grid gap-3 border-t border-[#14253B] pt-4 text-[12.5px] text-[#CFE0E5] sm:grid-cols-3">
+          <div><strong className="text-white">4-Band Optical Separation:</strong> Clean human UV vs. bots &amp; proxies</div>
+          <div><strong className="text-white">Fail-Open AdGuard Simulator:</strong> Loose, Balanced &amp; Strict what-if modeling</div>
+          <div><strong className="text-white">AI &amp; Net RPV Radar:</strong> Verified edge crawlers &amp; post-refund channel ROI</div>
+        </div>
+      </section>
       <Suspense
         fallback={
-          <div className="h-64 animate-pulse rounded-2xl border border-[#14253B] bg-[#081224]" />
+          <div className="min-h-[680px] animate-pulse rounded-2xl border border-[#14253B] bg-[#081224]" />
         }
       >
         <DemoObservatoryClient />
