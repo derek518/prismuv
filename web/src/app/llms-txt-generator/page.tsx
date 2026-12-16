@@ -9,16 +9,16 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'Free llms.txt Generator & Full-Site Sitemap Checker',
+  title: 'Free llms.txt Generator, Validator & Checker',
   description:
-    'Use this free llms.txt generator to build clean llms.txt and llms-full.txt files from any domain sitemap.xml. Inspect titles, meta & AI crawler discovery.',
+    'Free llms.txt generator, validator & checker: audit existing /llms.txt files (HTTP 200, MIME, <=8 KB) or build clean llms.txt & llms-full.txt from sitemap.xml.',
   alternates: {
     canonical: '/llms-txt-generator',
   },
   openGraph: {
     url: `${base}/llms-txt-generator`,
     type: 'website',
-    title: 'Free llms.txt Generator & Full-Site Sitemap Checker · PrismUV',
+    title: 'Free llms.txt Generator, Validator & Checker · PrismUV',
     description:
       'Scan your sitemap.xml and generate standards-compliant /llms.txt and /llms-full.txt files ready for ChatGPT, Claude, and Perplexity.',
   },
@@ -72,6 +72,12 @@ const LLMS_FAQS: PublicFaqItem[] = [
     qZh: '不注册账号时免费生成器单次能扫描多少个 sitemap 页面？',
     aEn: 'Unauthenticated scans inspect up to 20 high-priority HTML routes discovered from your `/sitemap.xml` per run, while authenticated workspaces batch-scan up to 50 pages and generate deployable JSON-LD bundles.',
     aZh: '免登录每次可扫描 `/sitemap.xml` 中最多 20 个核心页面提取标题与摘要；免费登录工作区支持最多 50 页批量体检与整套 JSON-LD 资产生成。',
+  },
+  {
+    qEn: 'How does the built-in llms.txt validator and checker verify an existing file?',
+    qZh: '内置的 llms.txt 校验器（Validator / Checker）会检查哪些项目？',
+    aEn: 'Whenever you run the tool against a domain, it probes live `/llms.txt` first as a validator and checker: confirming HTTP 200 availability, non-HTML MIME type (`text/markdown` or `text/plain`), byte size within the 8 KB context budget, and direct comparison against discovered `sitemap.xml` routes.',
+    aZh: '输入域名后工具会先充当 llms.txt 校验器，检查线上 `/llms.txt` 是否返回 HTTP 200、MIME 是否为非 HTML 纯文本（`text/markdown` 或 `text/plain`）、字节大小是否在 8 KB 建议阈值内，并对照 `sitemap.xml` 补充遗漏页面。',
   },
 ];
 

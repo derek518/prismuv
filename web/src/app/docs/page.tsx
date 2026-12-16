@@ -8,7 +8,7 @@ const base = getSiteBaseUrl();
 export const metadata: Metadata = {
   title: 'Integration Docs, REST API & 36-Tool MCP Server',
   description:
-    'Install PrismUV in 1 line (/s/{site_id}/prismuv.js) and query clean human analytics or GEO diagnostics via 36 MCP tools and /v1 REST API.',
+    'Install PrismUV in 1 line (/s/{site_id}/prismuv.js) for AI agent analytics, clean human telemetry, and GEO checks via 36 MCP tools & /v1 REST API.',
   alternates: {
     canonical: '/docs',
   },

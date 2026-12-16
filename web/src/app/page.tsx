@@ -103,6 +103,7 @@ export default function HomePage() {
       'https://glama.ai/mcp/servers/derek518/prismuv',
       'https://peerlist.io/derek518/project/prismuv',
       'https://mcprush.com/derek518/prismuv-mcp',
+      'https://www.saashub.com/prismuv',
     ],
   };
 

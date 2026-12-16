@@ -52,6 +52,9 @@ export default function PressPage() {
       'https://github.com/derek518/prismuv',
       'https://www.npmjs.com/package/prismuv-mcp',
       'https://glama.ai/mcp/servers/derek518/prismuv',
+      'https://peerlist.io/derek518/project/prismuv',
+      'https://mcprush.com/derek518/prismuv-mcp',
+      'https://www.saashub.com/prismuv',
     ],
     description: PRISMUV_PRESS_FACTS.fullSummary,
   };
