@@ -8,9 +8,9 @@ import { getSiteBaseUrl } from '@/lib/siteUrl';
 const base = getSiteBaseUrl();
 
 export const metadata: Metadata = {
-  title: 'AI Visibility Tools, LLM SEO & AI Overview Tracker',
+  title: 'AI Search Visibility & AI Search Volume Tracker',
   description:
-    'Compare AI visibility and answer engine optimization tools: track Google AI Overviews, ChatGPT citations, OAI-SearchBot crawls & Net RPV.',
+    'See AI search visibility, AI referral volume, Google AI Overviews & ChatGPT citations alongside OAI-SearchBot crawls and Net RPV in one 4KB tag.',
   alternates: {
     canonical: '/ai-visibility',
   },
