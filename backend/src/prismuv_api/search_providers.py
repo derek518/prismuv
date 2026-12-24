@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import ipaddress
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any
 from urllib.parse import quote, urlparse
+from zoneinfo import ZoneInfo
 
 import httpx
 
@@ -627,6 +628,88 @@ def fetch_gsc_search_analytics(
     finally:
         if owns:
             http_client.close()
+
+
+def fetch_gsc_ai_performance(
+    access_token: str,
+    property_url: str,
+    *,
+    days: int = 7,
+    client: httpx.Client | None = None,
+) -> dict[str, Any]:
+    """Compare property totals, never sums of page rows, on the same finalized PT dates."""
+    if not property_url or not 1 <= days <= 90:
+        raise ValueError("Missing GSC property or unsupported window")
+    today = datetime.now(ZoneInfo("America/Los_Angeles")).date()
+    one = timedelta(days=1)
+    url = f"{GSC_SITES_URL}/{quote(property_url, safe='')}/searchAnalytics/query"
+    http = client or httpx.Client(timeout=8.0)
+
+    def query(scope: str, start: date, end: date, dimension: str = "", state: str = "final"):
+        body = {
+            "type": "web", "scope": scope, "dataState": state,
+            "startDate": start.isoformat(), "endDate": end.isoformat(),
+            "rowLimit": 25000 if dimension == "page" else 100,
+        }
+        if dimension:
+            body["dimensions"] = [dimension]
+        response = http.post(url, headers={"Authorization": f"Bearer {access_token}"}, json=body)
+        if response.status_code != 200:
+            raise _parse_google_api_error(response)
+        data = response.json()
+        if not isinstance(data, dict) or "error" in data:
+            raise ValueError("Unexpected Google response")
+        return data
+
+    def metrics(row: dict[str, Any]) -> dict[str, Any]:
+        clicks, impressions, ctr = int(row["clicks"]), int(row["impressions"]), float(row["ctr"])
+        if min(clicks, impressions) < 0 or not 0 <= ctr <= 1:
+            raise ValueError("Invalid Google metrics")
+        return {"clicks": clicks, "impressions": impressions, "ctr": ctr}
+
+    try:
+        end = today - one
+        for scope in ("overall", "generativeAi"):
+            meta = query(scope, today - timedelta(days=14), today, "date", "all").get("metadata") or {}
+            incomplete = meta.get("firstIncompleteDate") or meta.get("first_incomplete_date")
+            # Use a conservative lag when Google omits freshness metadata.
+            end = min(end, date.fromisoformat(incomplete) - one if incomplete else today - 3 * one)
+        start = end - timedelta(days=days - 1)
+        if start < date(2026, 5, 18):
+            raise GscApiError("no_data", "The selected window precedes generative AI reporting")
+
+        def totals(scope: str):
+            rows = query(scope, start, end).get("rows")
+            if not rows:
+                raise GscApiError("no_data", "Google did not return property totals")
+            return metrics(rows[0])
+
+        overall = totals("overall")
+        ai = totals("generativeAi")
+        daily = [
+            {"date": row["keys"][0], **metrics(row)}
+            for row in query("generativeAi", start, end, "date").get("rows", [])
+        ]
+        # Omit parameterized URLs rather than merging distinct URLs into a misleading row.
+        # The independently queried property totals still include these impressions.
+        pages = []
+        for row in query("generativeAi", start, end, "page").get("rows", []):
+            page = row["keys"][0]
+            parsed = urlparse(page)
+            if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+                continue
+            if parsed.query or parsed.fragment or parsed.params or parsed.username is not None:
+                continue
+            pages.append({"page": page, **metrics(row)})
+        return {
+            "start_date": start.isoformat(), "end_date": end.isoformat(),
+            "overall": overall, "generative_ai": ai,
+            "daily": sorted(daily, key=lambda r: r["date"]),
+            "pages": sorted(pages, key=lambda r: (-r["impressions"], -r["clicks"], r["page"]))[:20],
+        }
+    finally:
+        if client is None:
+            http.close()
 
 
 def fetch_gsc_site_totals(

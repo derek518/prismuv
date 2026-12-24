@@ -2784,6 +2784,8 @@ def test_search_intel_endpoints_and_gsc_flow(tmp_path: Path) -> None:
     app = create_app(settings=cfg, repo=repo, start_scheduler=False)
 
     with TestClient(app) as client:
+        ai_path = "/v1/sites/lokadrop/gsc/ai-performance"
+        assert client.get(ai_path).status_code == 401
         client.post("/auth/login", json={"email": "owner@prismuv.com", "password": "dev-password-123"})
 
         st = client.get("/v1/sites/lokadrop/search-intel/status")
@@ -2904,7 +2906,31 @@ def test_search_intel_endpoints_and_gsc_flow(tmp_path: Path) -> None:
         assert summary["anonymized_clicks"] == 3
         assert client.get("/v1/sites/lokadrop/search-intel/status").json()["gsc"]["connected"] is True
 
+        from prismuv_api.search_providers import GscApiError
+
+        assert client.get(ai_path + "?window_days=91").status_code == 422
+        with (
+            patch("prismuv_api.routes.search_intel.exchange_gsc_refresh_token", return_value="fixture"),
+            patch("prismuv_api.routes.search_intel.fetch_gsc_ai_performance") as fetch_ai,
+        ):
+            fetch_ai.side_effect = GscApiError("gsc_error", "sensitive-upstream-text")
+            failure = client.get(ai_path)
+            assert failure.status_code == 502 and "sensitive-upstream-text" not in failure.text
+            fetch_ai.side_effect = GscApiError("no_data", "missing totals")
+            assert client.get(ai_path).status_code == 503
+            fetch_ai.side_effect = None
+            fetch_ai.return_value = {"generative_ai": {"impressions": 42}}
+            for _ in range(2):
+                report = client.get(ai_path)
+                assert report.status_code == 200 and report.json() == fetch_ai.return_value
+                assert "no-store" in report.headers["cache-control"]
+            fetch_ai.assert_called_with("fixture", "sc-domain:lokadrop.com", days=7)
+            assert fetch_ai.call_count == 3
+            assert client.get(ai_path + "?window_days=28").status_code == 200
+            assert fetch_ai.call_count == 4
+
         assert client.delete("/v1/sites/lokadrop/gsc").status_code == 200
+        assert client.get(ai_path).status_code == 404
         assert client.get("/v1/sites/lokadrop/search-intel/status").json()["gsc"]["connected"] is False
 
 

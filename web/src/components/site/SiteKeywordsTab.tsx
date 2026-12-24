@@ -21,6 +21,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { ConfirmActionButton } from '@/components/ConfirmActionButton';
+import { GscAiPerformance } from '@/components/site/GscAiPerformance';
 import { ReadyCopyPackCard } from '@/components/site/ReadyCopyPackCard';
 import { SearchGeoTrendChart } from '@/components/site/SearchGeoTrendChart';
 import { useI18n } from '@/components/I18nProvider';
@@ -1062,7 +1063,7 @@ export function SiteKeywordsTab({
               </div>
             </div>
             <div className="p-3.5">
-              <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('Page-1 Queries (Top 10)', 'Google 首页词 (≤10名)')}</div>
+              <div className="text-[11.5px] text-[var(--ink-muted)]">{tr('GSC positions 1–10', 'GSC 排名 1–10 的词')}</div>
               <div className="font-display tabular mt-0.5 text-[1.45rem] font-bold text-[var(--ink-primary)]">
                 {gscSummary.top10_queries}
               </div>
@@ -1078,6 +1079,10 @@ export function SiteKeywordsTab({
               <div className="text-[11px] text-[var(--ink-muted)]">{tr('Ready to push onto Page 1', '重点冲刺首页池')}</div>
             </div>
           </div>
+        )}
+
+        {intelStatus?.site_id === site.site_id && intelStatus.gsc.connected && gscPropertyMatchesSite && (
+          <GscAiPerformance key={site.site_id + ':' + intelStatus.gsc.property_url} siteId={site.site_id} />
         )}
 
         {/* Decision Bucket Selector + Quick Search */}

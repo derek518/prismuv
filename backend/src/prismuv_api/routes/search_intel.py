@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import base64
+from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 from datetime import datetime, timezone
 import hashlib
 import secrets
@@ -9,7 +11,8 @@ import time
 from typing import Any, Literal
 from urllib.parse import urlencode
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+import httpx
+from fastapi import APIRouter, Body, Depends, HTTPException, Query, Response
 from fastapi.responses import RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -27,6 +30,7 @@ from prismuv_api.search_providers import (
     fetch_batch_search_volume,
     fetch_dataforseo_rank,
     fetch_domain_ranked_keywords,
+    fetch_gsc_ai_performance,
     fetch_gsc_search_analytics,
     fetch_gsc_site_totals,
     fetch_serper_rank,
@@ -965,6 +969,45 @@ def create_search_intel_router(
         require_site_access(site_id, user, write=True)
         _require_write_token(user)
         return {"disconnected": repo.delete_gsc_connection(site_id)}
+
+    # Keep finalized results briefly, scoped to the current verified connection.
+    ai_cache: OrderedDict[tuple, tuple[float, dict[str, Any]]] = OrderedDict()
+    ai_cache_lock = Lock()
+
+    @router.get("/sites/{site_id}/gsc/ai-performance")
+    def gsc_ai_performance(
+        site_id: str,
+        response: Response,
+        window_days: int = Query(default=7, ge=1, le=90),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        require_site_access(site_id, user, write=False)
+        response.headers["Cache-Control"] = "private, no-store"
+        conn = repo.get_gsc_connection(site_id)
+        if not conn or not conn.get("refresh_token_enc") or not conn.get("property_url"):
+            raise HTTPException(status_code=404, detail="Connect a Search Console property first")
+        encrypted = conn["refresh_token_enc"]
+        key = (site_id, conn["property_url"], window_days, hashlib.sha256(encrypted.encode()).digest())
+        with ai_cache_lock:
+            cached = ai_cache.get(key)
+            if cached and cached[0] > time.monotonic():
+                ai_cache.move_to_end(key)
+                return cached[1]
+        try:
+            token = exchange_gsc_refresh_token(decrypt_secret(encrypted, settings.session_secret), settings)
+            report = fetch_gsc_ai_performance(token, conn["property_url"], days=window_days)
+        except GscApiError as exc:
+            if exc.code == "no_data":
+                raise HTTPException(status_code=503, detail="Finalized Google metrics unavailable") from None
+            raise HTTPException(status_code=502, detail="Search Console request failed") from None
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError, AttributeError):
+            raise HTTPException(status_code=502, detail="Search Console report unavailable") from None
+        with ai_cache_lock:
+            ai_cache[key] = (time.monotonic() + 600, report)
+            ai_cache.move_to_end(key)
+            if len(ai_cache) > 128:
+                ai_cache.popitem(last=False)
+        return report
 
     @router.get("/sites/{site_id}/gsc/queries")
     def list_gsc_queries(
