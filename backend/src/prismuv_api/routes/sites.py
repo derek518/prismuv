@@ -721,6 +721,18 @@ def create_sites_router(
         require_site_access(site_id, user, write=False)
         return repo.get_site_overview(site_id, period=period)
 
+    @router.get("/sites/{site_id}/telemetry-window")
+    def site_telemetry_window(
+        site_id: str,
+        response: Response,
+        days: int = Query(default=7, ge=1, le=90),
+        user: dict[str, Any] = Depends(require_user),
+    ) -> dict[str, Any]:
+        """Return site and page metrics for the last N completed UTC days."""
+        require_site_access(site_id, user, write=False)
+        response.headers["Cache-Control"] = "private, no-store"
+        return repo.get_telemetry_window(site_id, days=days)
+
     @router.get("/sites/{site_id}/timeseries")
     def site_timeseries(
         site_id: str,

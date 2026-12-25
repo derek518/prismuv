@@ -25,6 +25,20 @@ _ALLOWED_PERIODS: dict[str, tuple[timedelta, str]] = {
 }
 
 
+_AUTOSITE_CTA_EVENTS = (
+    "tool_download_clicked",
+    "pro_cta_clicked",
+    "cta_click",
+    "embed_code_copied",
+    "share_link_copied",
+    "summary_copied",
+    "share_card_downloaded",
+    "csv_exported",
+    "copy_1line_js",
+    "affiliate_click",
+    "reveal_opened",
+)
+
 _TOOL_LOCALES = {"en", "es", "ja", "de", "pt", "fr"}
 _NON_TOOL_ROOT_SLUGS = {
     "about",
@@ -2454,6 +2468,63 @@ class PrismRepository:
             conn.commit()
             return dict(row)
 
+    def get_telemetry_window(self, site_id: str, days: int = 7) -> dict[str, Any]:
+        """Distinct visitors for completed UTC days, plus the current unresolved error count."""
+        if not 1 <= days <= 90:
+            raise ValueError("days must be between 1 and 90")
+        end = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
+        start = end - timedelta(days=days)
+        with self.pool.connection() as conn:
+            rows = conn.execute(
+                """
+                WITH activity AS (
+                    SELECT e.path, e.ts,
+                           CASE WHEN e.event = 'pageview' THEN NULLIF(e.visitor_id, '') END AS visitor,
+                           e.channel_group = 'AI Search' AS ai_ref,
+                           (e.event = s.primary_goal_event)::int AS runs,
+                           (e.event = ANY(%(cta)s))::int AS clicks,
+                           e.revenue_usd, 0 AS crawls, 0 AS errors
+                    FROM events e JOIN sites s ON s.site_id = e.site_id
+                    WHERE e.site_id = %(site)s AND e.verdict = 'clean'
+                      AND e.ts >= %(start)s AND e.ts < %(end)s
+                    UNION ALL
+                    SELECT path, ts, NULL, FALSE, 0, 0, 0, 1, 0
+                    FROM edge_crawls
+                    WHERE site_id = %(site)s AND crawler_category IN ('ai_search', 'ai_training')
+                      AND ts >= %(start)s AND ts < %(end)s
+                    UNION ALL
+                    SELECT path, NULL, NULL, FALSE, 0, 0, 0, 0, 1
+                    FROM js_errors WHERE site_id = %(site)s AND status = 'open'
+                ), normalized AS (
+                    SELECT COALESCE(NULLIF(split_part(split_part(path, '?', 1), '#', 1), ''), '/') AS route,
+                           ts, visitor, ai_ref, runs, clicks, revenue_usd, crawls, errors FROM activity
+                )
+                SELECT route AS path, (MAX(ts) AT TIME ZONE 'UTC')::date AS latest_date,
+                       COUNT(DISTINCT visitor) AS real_uv,
+                       COUNT(DISTINCT visitor) FILTER (WHERE ai_ref) AS ai_ref_uv,
+                       COALESCE(SUM(runs), 0) AS tool_runs, COALESCE(SUM(clicks), 0) AS cta_clicks,
+                       COALESCE(SUM(revenue_usd), 0)::float AS revenue_usd,
+                       COALESCE(SUM(crawls), 0) AS edge_ai_crawls, COALESCE(SUM(errors), 0) AS open_js_errors
+                FROM normalized
+                GROUP BY GROUPING SETS ((), (route))
+                ORDER BY GROUPING(route) DESC, real_uv DESC, route
+                """,
+                {"site": site_id, "start": start, "end": end, "cta": list(_AUTOSITE_CTA_EVENTS)},
+            ).fetchall()
+        # The empty grouping set always returns one row, even when all three sources are empty.
+        total = rows.pop(0)
+        del total["path"], total["latest_date"]
+        for row in rows:
+            if row["latest_date"] is not None:
+                row["latest_date"] = row["latest_date"].isoformat()
+        return {
+            "site_id": site_id,
+            "start_date": start.date().isoformat(),
+            "end_exclusive": end.date().isoformat(),
+            **total,
+            "pages": rows,
+        }
+
     def get_autosite_sync_rows(self, metric_date: date | None = None, days_back: int = 2) -> list[dict[str, Any]]:
         if metric_date is not None:
             start_day = metric_date
@@ -2461,20 +2532,6 @@ class PrismRepository:
         else:
             end_day = datetime.now(timezone.utc).date()
             start_day = end_day - timedelta(days=max(1, int(days_back)) - 1)
-
-        cta_events = (
-            "tool_download_clicked",
-            "pro_cta_clicked",
-            "cta_click",
-            "embed_code_copied",
-            "share_link_copied",
-            "summary_copied",
-            "share_card_downloaded",
-            "csv_exported",
-            "copy_1line_js",
-            "affiliate_click",
-            "reveal_opened",
-        )
 
         with self.pool.connection() as conn:
             rows = conn.execute(
@@ -2495,7 +2552,7 @@ class PrismRepository:
                   AND e.ts < (%s::date + INTERVAL '1 day')::timestamptz
                 GROUP BY s.site_id, s.domains, s.primary_goal_event, (e.ts AT TIME ZONE 'UTC')::date, e.path
                 """,
-                (list(cta_events), start_day, end_day),
+                (list(_AUTOSITE_CTA_EVENTS), start_day, end_day),
             ).fetchall()
 
             custom_rows = conn.execute(

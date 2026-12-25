@@ -6326,6 +6326,20 @@ def test_token_scoping_403_matrix_and_fleet_filter() -> None:
         ws_hdr = {"Authorization": f"Bearer {w_scoped}"}
         wa_hdr = {"Authorization": f"Bearer {w_acct}"}
 
+        from unittest.mock import Mock
+
+        window = "/v1/sites/site-a/telemetry-window"
+        repo.get_telemetry_window = Mock(return_value={"real_uv": 4, "pages": []})
+        assert client.get(window).status_code == 401
+        assert client.get("/v1/sites/site-b/telemetry-window", headers=ws_hdr).status_code == 403
+        for invalid in (0, 91):
+            assert client.get(window, params={"days": invalid}, headers=r_hdr).status_code == 422
+        repo.get_telemetry_window.assert_not_called()
+        response = client.get(window, headers=r_hdr)
+        assert response.status_code == 200 and response.json()["real_uv"] == 4
+        assert response.headers["cache-control"] == "private, no-store"
+        repo.get_telemetry_window.assert_called_once_with("site-a", days=7)
+
         # Read-only account token gets 403 on all mutations
         assert client.post("/v1/sites", json={"name": "X", "domains": ["x.example"]}, headers=r_hdr).status_code == 403
         assert client.post("/v1/tokens", json={"name": "T", "scope": "read"}, headers=r_hdr).status_code == 403
