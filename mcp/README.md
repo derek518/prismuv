@@ -1,5 +1,7 @@
 # prismuv-mcp
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-derek518-prismuv-0d0d5833/badge.svg)](https://www.tensorblock.co/mcp/servers/github-derek518-prismuv-0d0d5833)
+
 Official 36-tool Model Context Protocol (MCP) server for **PrismUV** — privacy-first web analytics, 3-layer invalid-traffic (IVT) separation, Fail-Open AdGuard defense, AI crawler edge telemetry (`OAI-SearchBot`, `GPTBot`, `ClaudeBot`, `PerplexityBot`), Sitemap GEO audits, Google AI Overview & ChatGPT citation tracking, Growth Copilot work orders, and Creem/Stripe verified RPV attribution.
 
 - Docs & API Reference: https://prismuv.com/docs
