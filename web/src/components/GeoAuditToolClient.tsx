@@ -474,7 +474,7 @@ export function GeoAuditToolClient({
             <div className="mt-6 space-y-6 border-t border-[#182C45] pt-6">
               {/* Top Score Strip */}
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-                <div className="rounded-xl border border-[#10F5A0]/40 bg-[#071A1C] p-4 lg:col-span-1">
+                <div className="min-w-0 rounded-xl border border-[#10F5A0]/40 bg-[#071A1C] p-4 lg:col-span-1">
                   <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#10F5A0]">
                     {tr('GEO Readiness', '静态 GEO 就绪分')}
                   </div>
@@ -488,7 +488,7 @@ export function GeoAuditToolClient({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#172A42] bg-[#06101E] p-4">
+                <div className="min-w-0 rounded-xl border border-[#172A42] bg-[#06101E] p-4">
                   <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#8FB0BA]">
                     {tr('AI Crawler Access', 'AI 爬虫可达性')}
                   </div>
@@ -500,7 +500,7 @@ export function GeoAuditToolClient({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#172A42] bg-[#06101E] p-4">
+                <div className="min-w-0 rounded-xl border border-[#172A42] bg-[#06101E] p-4">
                   <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#8FB0BA]">
                     {tr('Schema & Metadata', 'Schema 与元信息')}
                   </div>
@@ -512,7 +512,7 @@ export function GeoAuditToolClient({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-[#172A42] bg-[#06101E] p-4">
+                <div className="min-w-0 rounded-xl border border-[#172A42] bg-[#06101E] p-4">
                   <div className="text-[11.5px] font-semibold uppercase tracking-wider text-[#8FB0BA]">
                     {tr('SSR Citability', 'SSR 文本可引用度')}
                   </div>
@@ -524,7 +524,7 @@ export function GeoAuditToolClient({
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-dashed border-[#2A4259] bg-[#060F1C] p-4">
+                <div className="min-w-0 rounded-xl border border-dashed border-[#2A4259] bg-[#060F1C] p-4">
                   <div className="flex items-center gap-1.5 text-[11.5px] font-semibold uppercase tracking-wider text-[#FBBF24]">
                     <Lock className="h-3.5 w-3.5" />
                     {tr('Live AI Signal', '线上 AI 实测信号')}
