@@ -7444,6 +7444,75 @@ def test_wave2_ivt_evidence_guard_pixel_proxies_and_mcp_parity(tmp_path: Path) -
         assert forbidden not in readme_txt
 
 
+def test_datacenter_proxy_asn_classification_and_scoring() -> None:
+    from prismuv_api.scoring import classify_asn_type, score_hit
+
+    hosting_cases = [
+        (207990, "HostRoyale Technologies Pvt Ltd"),
+        (203020, "HostRoyale Technologies Pvt Ltd"),
+        (207990, "truview LLC"),
+        (6079, "truview LLC"),
+        (22773, "Chiron Software LLC"),
+        (22773, "IPNetZone"),
+        (3257, "Web2Objects LLC"),
+        (3257, "EGIHosting"),
+        (36352, "HostPapa"),
+        (13335, "Cloudflare, Inc."),
+        (13335, "Cloudflare London, LLC"),
+        (45566, "Google Switzerland GmbH"),
+        (199524, "G-Core Labs S.A."),
+        (11426, "Atlas Networks Corporation"),
+        (36692, "Cisco Systems, Inc."),
+    ]
+    for asn, org in hosting_cases:
+        assert classify_asn_type(asn, org) == "datacenter", f"Expected datacenter for {(asn, org)}"
+        res = score_hit(
+            user_agent="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+            sec_fetch_site="none",
+            signals={},
+            had_interaction=False,
+            asn=asn,
+            asn_org=org,
+        )
+        assert res.asn_type == "datacenter", f"Expected datacenter score_hit for {(asn, org)}"
+        assert res.verdict == "suspect" and res.score >= 30, f"Expected suspect score for {(asn, org)}: {res}"
+
+    # Interactive human behind Cloudflare WARP stays clean.
+    warp_human = score_hit(
+        user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+        sec_fetch_site="same-origin",
+        signals={"hi": 1},
+        had_interaction=True,
+        asn=13335,
+        asn_org="Cloudflare, Inc.",
+    )
+    assert warp_human.asn_type == "datacenter"
+    assert warp_human.verdict == "clean"
+    assert warp_human.score == 25
+
+    residential_cases = [
+        (22773, "Cox Communications"),
+        (6079, "RCN"),
+        (3320, "Deutsche Telekom AG"),
+        (7922, "Comcast Cable Communications, LLC"),
+        (7018, "AT&T Enterprises, LLC"),
+        (21928, "T-Mobile USA, Inc."),
+        (5410, "Bouygues Telecom SA"),
+        (13489, "UNE EPM TELECOMUNICACIONES S.A."),
+    ]
+    for asn, org in residential_cases:
+        assert classify_asn_type(asn, org) == "residential", f"Expected residential for {(asn, org)}"
+        res = score_hit(
+            user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
+            sec_fetch_site="none",
+            signals={},
+            had_interaction=False,
+            asn=asn,
+            asn_org=org,
+        )
+        assert res.verdict == "clean", f"Expected clean residential for {(asn, org)}: {res}"
+
+
 
 
 

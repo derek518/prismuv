@@ -55,7 +55,59 @@ _DATACENTER_ORG_KEYWORDS = (
     "scaleway",
     "upcloud",
     "zenlayer",
+    "cloudflare",
+    "hostroyale",
+    "hostpapa",
+    "truview",
+    "ipnetzone",
+    "chiron software",
+    "web2objects",
+    "egihosting",
+    "g-core",
+    "google switzerland",
+    "atlas networks",
+    "cisco systems",
+    "colocrossing",
+    "packethub",
+    "stark industries",
+    "melbikomas",
+    "aeza",
+    "psychz",
+    "quadranet",
+    "sharktech",
+    "frantech",
+    "buyvm",
+    "cdn77",
+    "fastly",
+    "datacenter",
+    "data center",
+    "colocation",
+    "hosting",
+    "vps",
 )
+
+# Pure cloud, hosting, or proxy ASNs (never add shared ISP/transit ASNs like 22773, 6079, 3257).
+_DATACENTER_ASNS: frozenset[int] = frozenset({
+    14618,
+    16509,
+    15169,
+    8075,
+    14061,
+    24940,
+    16276,
+    63949,
+    20473,
+    31898,
+    45102,
+    207990,
+    203020,
+    36352,
+    13335,
+    199524,
+    45566,
+    36692,
+    11426,
+})
 
 # Known crawlers: ordered most-specific first
 _CRAWLERS: list[tuple[str, str, str]] = [
@@ -324,7 +376,7 @@ def classify_asn_type(asn: int | None, asn_org: str | None) -> str:
         for kw in _DATACENTER_ORG_KEYWORDS:
             if kw in low:
                 return "datacenter"
-    if asn in {14618, 16509, 15169, 8075, 14061, 24940, 16276, 63949, 20473, 31898, 45102}:
+    if asn in _DATACENTER_ASNS:
         return "datacenter"
     if asn:
         return "residential"
