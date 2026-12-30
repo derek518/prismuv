@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from collections import OrderedDict, deque
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from html.parser import HTMLParser
+import re
+import secrets
 import time
 from typing import Any, Literal
 from urllib.parse import urljoin, urlparse
@@ -30,6 +33,8 @@ _PUBLIC_TOOLS_MAX_PER_IP = 20
 _PUBLIC_AUDIT_CACHE_TTL = 300.0
 _PUBLIC_BADGE_CACHE_TTL = 3600.0
 _PUBLIC_AUDIT_CACHE_MAX = 200
+_PUBLIC_REPORT_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,43}$")
+_PUBLIC_REPORT_BASE_URL = "https://prismuv.com/geo-audit/r"
 
 _PUBLIC_AUDIT_HITS: dict[str, deque[float]] = {}
 _PUBLIC_TOOLS_HITS: dict[str, deque[float]] = {}
@@ -385,6 +390,8 @@ def _format_public_audit_payload(audit: dict[str, Any], *, cached: bool) -> dict
             "has_image_object": metrics.get("has_image_object", False),
             "has_faq_schema": metrics.get("has_faq_schema", False),
             "cache_control": metrics.get("cache_control", ""),
+            "assets_checked": int(metrics.get("assets_checked") or 0),
+            "assets_broken": int(metrics.get("assets_broken") or 0),
         },
         "llms_txt_draft": _build_llms_txt_draft(audit),
     }
@@ -402,6 +409,22 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
             headers={"Cache-Control": "public, max-age=120, s-maxage=600"},
         )
 
+    def _persist_public_report(normalized_url: str, payload: dict[str, Any], now: float) -> dict[str, Any]:
+        report_id = secrets.token_urlsafe(16)
+        saved = repo.save_public_geo_report(report_id, normalized_url, payload, ttl_days=30)
+        enriched = {
+            **payload,
+            "report_id": saved["report_id"],
+            "share_url": f"{_PUBLIC_REPORT_BASE_URL}/{saved['report_id']}",
+            "created_at": saved["created_at"],
+            "expires_at": saved["expires_at"],
+        }
+        _PUBLIC_AUDIT_CACHE[normalized_url] = (now, enriched)
+        _PUBLIC_AUDIT_CACHE.move_to_end(normalized_url)
+        while len(_PUBLIC_AUDIT_CACHE) > _PUBLIC_AUDIT_CACHE_MAX:
+            _PUBLIC_AUDIT_CACHE.popitem(last=False)
+        return enriched
+
     @router.post("/geo-audit")
     def public_geo_audit(body: PublicGeoAuditRequest, request: Request) -> dict[str, Any]:
         now = time.monotonic()
@@ -414,6 +437,8 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
         if cached_entry is not None:
             ts, cached_payload = cached_entry
             if (now - ts) < _PUBLIC_AUDIT_CACHE_TTL:
+                if not cached_payload.get("report_id"):
+                    return {**_persist_public_report(normalized_url, cached_payload, ts), "cached": True}
                 _PUBLIC_AUDIT_CACHE.move_to_end(normalized_url)
                 return {**cached_payload, "cached": True}
             _PUBLIC_AUDIT_CACHE.pop(normalized_url, None)
@@ -428,12 +453,37 @@ def create_public_live_router(repo: PrismRepository) -> APIRouter:
             raise HTTPException(status_code=502, detail=f"GEO audit fetch failed: {exc}") from exc
 
         payload = _format_public_audit_payload(raw_audit, cached=False)
-        _PUBLIC_AUDIT_CACHE[normalized_url] = (now, payload)
-        _PUBLIC_AUDIT_CACHE.move_to_end(normalized_url)
-        while len(_PUBLIC_AUDIT_CACHE) > _PUBLIC_AUDIT_CACHE_MAX:
-            _PUBLIC_AUDIT_CACHE.popitem(last=False)
+        return _persist_public_report(normalized_url, payload, now)
 
-        return payload
+    @router.get("/geo-audit/{report_id}")
+    def public_geo_audit_report(report_id: str) -> JSONResponse:
+        if not _PUBLIC_REPORT_TOKEN_RE.fullmatch(report_id):
+            raise HTTPException(status_code=404, detail="GEO audit report not found or expired")
+        row = repo.get_public_geo_report(report_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="GEO audit report not found or expired")
+        stored_payload = row.get("payload") if isinstance(row.get("payload"), dict) else {}
+        remaining = 600
+        try:
+            exp_dt = datetime.fromisoformat(str(row["expires_at"]).replace("Z", "+00:00"))
+            remaining = max(0, int((exp_dt - datetime.now(timezone.utc)).total_seconds()))
+        except ValueError:
+            remaining = 60
+        max_age = min(300, remaining)
+        s_maxage = min(600, remaining)
+        body = {
+            **stored_payload,
+            "report_id": row["report_id"],
+            "share_url": f"{_PUBLIC_REPORT_BASE_URL}/{row['report_id']}",
+            "created_at": row["created_at"],
+            "expires_at": row["expires_at"],
+            "read_only": True,
+            "cached": True,
+        }
+        return JSONResponse(
+            content=body,
+            headers={"Cache-Control": f"public, max-age={max_age}, s-maxage={s_maxage}"},
+        )
 
     @router.get("/geo-badge.svg")
     def public_geo_badge_svg(request: Request, url: str = Query(min_length=3, max_length=300)) -> Response:

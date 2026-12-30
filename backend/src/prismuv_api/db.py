@@ -5825,6 +5825,70 @@ class PrismRepository:
             conn.commit()
             return int(cur.rowcount or 0)
 
+    def save_public_geo_report(
+        self,
+        share_token: str,
+        normalized_url: str,
+        payload: dict[str, Any],
+        ttl_days: int = 30,
+    ) -> dict[str, Any]:
+        def _strip_nul(val: Any) -> Any:
+            if isinstance(val, str):
+                return val.replace("\x00", "")
+            if isinstance(val, list):
+                return [_strip_nul(item) for item in val]
+            if isinstance(val, dict):
+                return {str(k).replace("\x00", ""): _strip_nul(v) for k, v in val.items()}
+            return val
+
+        days = max(1, min(90, int(ttl_days)))
+        clean_url = normalized_url.replace("\x00", "")
+        clean_payload = _strip_nul(payload)
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                INSERT INTO public_geo_reports (share_token, normalized_url, payload, expires_at)
+                VALUES (%s, %s, %s::jsonb, NOW() + make_interval(days => %s))
+                RETURNING share_token, normalized_url, created_at, expires_at
+                """,
+                (share_token, clean_url, json.dumps(clean_payload), days),
+            ).fetchone()
+            conn.commit()
+        assert row is not None
+        return {
+            "report_id": row["share_token"],
+            "normalized_url": row["normalized_url"],
+            "created_at": row["created_at"].astimezone(timezone.utc).isoformat(),
+            "expires_at": row["expires_at"].astimezone(timezone.utc).isoformat(),
+        }
+
+    def get_public_geo_report(self, share_token: str) -> dict[str, Any] | None:
+        with self.pool.connection() as conn:
+            row = conn.execute(
+                """
+                SELECT share_token, normalized_url, payload, created_at, expires_at
+                FROM public_geo_reports
+                WHERE share_token = %s AND expires_at > NOW()
+                """,
+                (share_token,),
+            ).fetchone()
+        if row is None:
+            return None
+        stored = row["payload"] if isinstance(row["payload"], dict) else {}
+        return {
+            "report_id": row["share_token"],
+            "normalized_url": row["normalized_url"],
+            "payload": stored,
+            "created_at": row["created_at"].astimezone(timezone.utc).isoformat(),
+            "expires_at": row["expires_at"].astimezone(timezone.utc).isoformat(),
+        }
+
+    def purge_expired_public_geo_reports(self) -> int:
+        with self.pool.connection() as conn:
+            cur = conn.execute("DELETE FROM public_geo_reports WHERE expires_at <= NOW()")
+            conn.commit()
+            return int(cur.rowcount or 0)
+
     def enforce_data_retention(self, default_days: int = 90) -> dict[str, int]:
         """Enforce plan-based retention windows (free=30d, pro=90d, enterprise=365d) on raw telemetry."""
         from prismuv_api.plans import get_plan_limits

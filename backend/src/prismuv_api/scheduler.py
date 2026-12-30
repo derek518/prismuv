@@ -198,6 +198,9 @@ def run_daily_maintenance(repo: PrismRepository, settings: Settings) -> None:
         repo.ensure_partition_for(next_month)
         purge_fn = getattr(repo, "purge_expired_global_intel_cache", None)
         purged_cache = purge_fn() if callable(purge_fn) else 0
+        purge_reports_fn = getattr(repo, "purge_expired_public_geo_reports", None)
+        if callable(purge_reports_fn):
+            purge_reports_fn()
         retain_fn = getattr(repo, "enforce_data_retention", None)
         retention_deleted = retain_fn(default_days=settings.raw_retention_days) if callable(retain_fn) else {}
         synced = sync_telemetry_to_autosite_hub(repo, settings)

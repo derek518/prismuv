@@ -55,6 +55,7 @@ class FakeRepo:
         self.ai_citation_runs: dict[str, list[dict[str, Any]]] = {}
         self.releases: dict[str, dict[str, dict[str, Any]]] = {}
         self.global_intel_cache: dict[tuple[str, str], dict[str, Any]] = {}
+        self.public_geo_reports: dict[str, dict[str, Any]] = {}
         self.password_reset_tokens: dict[str, dict[str, Any]] = {}
         self.account_lifecycle_events: list[dict[str, Any]] = []
 
@@ -1446,6 +1447,48 @@ class FakeRepo:
             self.global_intel_cache.pop(k, None)
         return len(expired_keys)
 
+    def save_public_geo_report(
+        self,
+        share_token: str,
+        normalized_url: str,
+        payload: dict[str, Any],
+        ttl_days: int = 30,
+    ) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        exp = now + timedelta(days=max(1, min(90, int(ttl_days))))
+        self.public_geo_reports[share_token] = {
+            "report_id": share_token,
+            "normalized_url": normalized_url,
+            "payload": dict(payload),
+            "created_at": now,
+            "expires_at": exp,
+        }
+        return {
+            "report_id": share_token,
+            "normalized_url": normalized_url,
+            "created_at": now.isoformat(),
+            "expires_at": exp.isoformat(),
+        }
+
+    def get_public_geo_report(self, share_token: str) -> dict[str, Any] | None:
+        row = self.public_geo_reports.get(share_token)
+        if row is None or row["expires_at"] <= datetime.now(timezone.utc):
+            return None
+        return {
+            "report_id": row["report_id"],
+            "normalized_url": row["normalized_url"],
+            "payload": dict(row["payload"]),
+            "created_at": row["created_at"].isoformat(),
+            "expires_at": row["expires_at"].isoformat(),
+        }
+
+    def purge_expired_public_geo_reports(self) -> int:
+        now = datetime.now(timezone.utc)
+        expired = [k for k, v in self.public_geo_reports.items() if v["expires_at"] <= now]
+        for k in expired:
+            self.public_geo_reports.pop(k, None)
+        return len(expired)
+
     def create_password_reset_token(
         self, user_id: str, raw_token: str, ttl_minutes: int = 30
     ) -> datetime:
@@ -1831,6 +1874,48 @@ class FakeRepo:
         for k in expired_keys:
             self.global_intel_cache.pop(k, None)
         return len(expired_keys)
+
+    def save_public_geo_report(
+        self,
+        share_token: str,
+        normalized_url: str,
+        payload: dict[str, Any],
+        ttl_days: int = 30,
+    ) -> dict[str, Any]:
+        now = datetime.now(timezone.utc)
+        exp = now + timedelta(days=max(1, min(90, int(ttl_days))))
+        self.public_geo_reports[share_token] = {
+            "report_id": share_token,
+            "normalized_url": normalized_url,
+            "payload": dict(payload),
+            "created_at": now,
+            "expires_at": exp,
+        }
+        return {
+            "report_id": share_token,
+            "normalized_url": normalized_url,
+            "created_at": now.isoformat(),
+            "expires_at": exp.isoformat(),
+        }
+
+    def get_public_geo_report(self, share_token: str) -> dict[str, Any] | None:
+        row = self.public_geo_reports.get(share_token)
+        if row is None or row["expires_at"] <= datetime.now(timezone.utc):
+            return None
+        return {
+            "report_id": row["report_id"],
+            "normalized_url": row["normalized_url"],
+            "payload": dict(row["payload"]),
+            "created_at": row["created_at"].isoformat(),
+            "expires_at": row["expires_at"].isoformat(),
+        }
+
+    def purge_expired_public_geo_reports(self) -> int:
+        now = datetime.now(timezone.utc)
+        expired = [k for k, v in self.public_geo_reports.items() if v["expires_at"] <= now]
+        for k in expired:
+            self.public_geo_reports.pop(k, None)
+        return len(expired)
 
     def create_password_reset_token(
         self, user_id: str, raw_token: str, ttl_minutes: int = 30
@@ -4565,15 +4650,55 @@ def test_public_geo_audit_ssrf_cache_and_rate_limit(tmp_path: Path) -> None:
                 assert all("Grow AI crawl frequency" not in r["title"] for r in data1["recommendations"])
                 assert "# Example Analytics Hub" in data1["llms_txt_draft"]
                 assert "https://example.org/sitemap.xml" in data1["llms_txt_draft"]
+                assert data1["report_id"] and len(data1["report_id"]) >= 16
+                assert data1["share_url"] == f"https://prismuv.com/geo-audit/r/{data1['report_id']}"
+                assert data1["metrics"]["assets_checked"] == 0
+                assert data1["metrics"]["assets_broken"] == 0
 
-                # Second identical URL hits 5-minute TTL cache
+                # Second identical URL hits 5-minute TTL cache and reuses report_id without new DB write
                 r_ok2 = client.post("/v1/public/geo-audit", json={"url": "https://example.org/"})
                 assert r_ok2.status_code == 200
-                assert r_ok2.json()["cached"] is True
+                data2 = r_ok2.json()
+                assert data2["cached"] is True
+                assert data2["report_id"] == data1["report_id"]
                 assert calls == 1
+                assert len(repo.public_geo_reports) == 1
+
+                # Public read-only permalink returns sanitized snapshot with Cache-Control
+                r_get = client.get(f"/v1/public/geo-audit/{data1['report_id']}")
+                assert r_get.status_code == 200
+                assert "s-maxage=600" in r_get.headers.get("cache-control", "")
+                get_data = r_get.json()
+                assert get_data["read_only"] is True
+                assert get_data["report_id"] == data1["report_id"]
+                assert "site_id" not in get_data
+                assert "user_id" not in get_data
+                assert "ip_hash" not in get_data
+
+                # Invalid, short, traversal, and missing tokens all return 404
+                for bad_tok in ("short", "bad$token$0123456789", "missing_valid_token_123456"):
+                    r_miss = client.get(f"/v1/public/geo-audit/{bad_tok}")
+                    assert r_miss.status_code == 404
+
+                # Expired reports return 404 and are purged by daily cleanup
+                repo.public_geo_reports[data1["report_id"]]["expires_at"] = datetime.now(timezone.utc) - timedelta(seconds=5)
+                assert client.get(f"/v1/public/geo-audit/{data1['report_id']}").status_code == 404
+                assert repo.purge_expired_public_geo_reports() == 1
+                assert len(repo.public_geo_reports) == 0
+
+                # Regression: badge GET priming cache before POST must still mint and persist report_id
+                r_badge = client.get("/v1/public/geo-badge.svg?url=https://badge-first.org/")
+                assert r_badge.status_code == 200
+                r_after_badge = client.post("/v1/public/geo-audit", json={"url": "https://badge-first.org/"})
+                assert r_after_badge.status_code == 200
+                after_data = r_after_badge.json()
+                assert after_data["cached"] is True
+                assert after_data["report_id"] and len(after_data["report_id"]) >= 16
+                assert after_data["share_url"] == f"https://prismuv.com/geo-audit/r/{after_data['report_id']}"
+                assert client.get(f"/v1/public/geo-audit/{after_data['report_id']}").status_code == 200
 
                 # Per-IP sliding-window rate limit rejects 11th request within window
-                for idx in range(5):
+                for idx in range(4):
                     r_more = client.post("/v1/public/geo-audit", json={"url": f"https://example{idx}.org/"})
                     assert r_more.status_code == 200
                 r_limit = client.post("/v1/public/geo-audit", json={"url": "https://limit-hit.org/"})
@@ -7439,7 +7564,7 @@ def test_wave2_ivt_evidence_guard_pixel_proxies_and_mcp_parity(tmp_path: Path) -
     # Strict zero-footprint sibling isolation inside new Wave 2 assets
     launch_kit = (root / "docs" / "WAVE2_LAUNCH_KIT.md").read_text(encoding="utf-8").lower()
     readme_txt = (root / "README.md").read_text(encoding="utf-8").lower()
-    for forbidden in ("lokadrop", "valocalc", "novidraw"):
+    for forbidden in ("lokadrop", "valocalc", "novidraw", "koramesh", "cirarank"):
         assert forbidden not in launch_kit
         assert forbidden not in readme_txt
 

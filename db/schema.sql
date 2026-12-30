@@ -682,3 +682,15 @@ CREATE INDEX IF NOT EXISTS idx_account_lifecycle_internal_evt
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS badge_verified_at TIMESTAMPTZ;
 ALTER TABLE sites ADD COLUMN IF NOT EXISTS badge_verified_url TEXT NOT NULL DEFAULT '';
 
+-- Shareable read-only public GEO audit snapshots (zero site_id/user_id/PII, 30-day TTL)
+CREATE TABLE IF NOT EXISTS public_geo_reports (
+    share_token TEXT PRIMARY KEY,
+    normalized_url TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    expires_at TIMESTAMPTZ NOT NULL DEFAULT (NOW() + INTERVAL '30 days')
+);
+
+CREATE INDEX IF NOT EXISTS idx_public_geo_reports_expires_at
+    ON public_geo_reports (expires_at);
+
